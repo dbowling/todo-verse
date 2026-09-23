@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import { getProjectTasks, isTaskShownInSomeday, projectProgress, somedayView } from '../../models/selectors';
+import { useThings } from '../../state';
+import { useFilterByTags } from '../../utils/filterByTags';
+import { AppMain } from '../AppMain';
+import { ItemsList } from '../ItemsList';
+import { ProgressPie } from '../ProgressPie';
+import { sortByOrder } from './viewHelpers';
+
+// Ports `../app/templates/someday.hbs` + `../app/controllers/someday.js`.
+export function SomedayView() {
+  const { data, setView } = useThings();
+  const view = somedayView(data);
+  const [isProjectListShown, setIsProjectListShown] = useState(false);
+
+  const laterProjects = useFilterByTags(view.laterProjects);
+  const noProjectTasks = useFilterByTags(view.noProjectTasks);
+  const activeProjects = sortByOrder(view.activeProjects);
+
+  return (
+    <AppMain folder="someday" hasContent={view.hasContent}>
+      {selectBetween => (
+        <>
+          <div className="c-folder__group">
+            <ItemsList items={sortByOrder(laterProjects)} selectBetween={selectBetween} />
+            <ItemsList items={sortByOrder(noProjectTasks)} selectBetween={selectBetween} />
+          </div>
+
+          {view.hasActiveProjects && (
+            <div className="c-folder__buttons">
+              <button className="c-folder__button" onClick={() => setIsProjectListShown(shown => !shown)}>
+                {isProjectListShown ? 'Hide' : 'Show'} items from active projects
+              </button>
+            </div>
+          )}
+
+          {isProjectListShown
+            && activeProjects.map(project => {
+              const tasks = getProjectTasks(data, project.id).filter(task => isTaskShownInSomeday(task, data));
+
+              return (
+                <div className="c-folder__group" key={project.id}>
+                  <div
+                    className="c-folder__group-title c-folder__project-link"
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => setView({ project: project.id })}
+                  >
+                    <div className="c-folder__group-title-inner">
+                      <ProgressPie className="c-folder__group-icon c-folder__group-icon--project" progress={projectProgress(project, data)} />
+
+                      <div className="c-folder__group-text">{project.name}</div>
+                    </div>
+                  </div>
+
+                  <ItemsListForTasks tasks={tasks} selectBetween={selectBetween} />
+                </div>
+              );
+            })}
+        </>
+      )}
+    </AppMain>
+  );
+}
+
+function ItemsListForTasks({ tasks, selectBetween }: { tasks: ReturnType<typeof getProjectTasks>; selectBetween(element: HTMLElement): void }) {
+  const filtered = useFilterByTags(tasks);
+  return <ItemsList items={sortByOrder(filtered)} selectBetween={selectBetween} />;
+}
+
+export default SomedayView;

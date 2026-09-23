@@ -1,0 +1,74 @@
+import clsx from 'clsx';
+import { Icon } from '../Icon';
+import { DeadlineInfo } from '../DeadlineInfo';
+import { useThings } from '../../state';
+import {
+  getProject,
+  isCanceled,
+  isCompleted,
+  isProcessed,
+  isTaskShownInLogbook,
+  isTaskShownInProjectUpcoming,
+  isTaskShownInUpcoming,
+  isToday
+} from '../../models/selectors';
+import { formatDate } from '../../utils/formatDate';
+import type { Tag, Task } from '../../models/types';
+
+// Ported from `../app/templates/components/task-info.hbs` (template-only component).
+
+export interface TaskInfoProps {
+  task: Task;
+  placeholder?: string;
+  isProjectShown?: boolean;
+  /** `{{action @toggleCheckbox}}` */
+  toggleCheckbox: () => void;
+}
+
+export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: TaskInfoProps) {
+  const { data } = useThings();
+  const project = getProject(data, task.projectId);
+  const tags = task.tagIds
+    .map(tagId => data.tags.find(tag => tag.id === tagId))
+    .filter((tag): tag is Tag => Boolean(tag));
+
+  const processed = isProcessed(task);
+
+  return (
+    <div className="c-item__line">
+      <div className={clsx('c-checkbox js-checkbox', processed && 'is-checked')} onClick={toggleCheckbox}>
+        {isCompleted(task) && <Icon name="checkbox-mark" className="c-checkbox__icon" />}
+        {isCanceled(task) && <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />}
+      </div>
+
+      {isToday(task) && !processed && <Icon name="today" className="c-item__star" />}
+
+      {isTaskShownInLogbook(task, data) && task.processedAt && (
+        <div className="c-item__completed-at">{formatDate(task.processedAt)}</div>
+      )}
+
+      {(isTaskShownInUpcoming(task, data) || isTaskShownInProjectUpcoming(task)) && task.upcomingAt && (
+        <div className="c-item__upcoming-at">{formatDate(task.upcomingAt)}</div>
+      )}
+
+      {project && isProjectShown && <div className="c-item__project">{project.name || 'New project'}</div>}
+
+      <div className={clsx('c-item__name', !task.name && 'c-item__name--placeholder')} data-test-task-name>
+        {task.name || placeholder}
+      </div>
+
+      {task.notes && <Icon name="has-notes" className="c-item__has-icon" />}
+      {task.subtasks.length > 0 && <Icon name="has-subtasks" className="c-item__has-icon" />}
+
+      {tags.map(tag => (
+        <div key={tag.id} className="c-item__tag">
+          {tag.name}
+        </div>
+      ))}
+
+      {task.deadline && !isCompleted(task) && <DeadlineInfo className="c-item__deadline" deadline={task.deadline} />}
+    </div>
+  );
+}
+
+export default TaskInfo;

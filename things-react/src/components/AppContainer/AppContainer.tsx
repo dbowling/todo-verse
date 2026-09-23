@@ -1,0 +1,301 @@
+import { useRef, useState, type ReactNode } from 'react';
+import clsx from 'clsx';
+import { FloatingPortal, offset, flip, shift, useDismiss, useFloating, useFocus, useHover, useInteractions, useTransitionStyles } from '@floating-ui/react';
+import type { Status, Task, When } from '../../models/types';
+import { useItemSelector, useModal, useTaskEditor, useThings } from '../../state';
+import { useKeyboard } from '../../hooks/useKeyboard';
+import { Icon } from '../Icon';
+import { SidebarNav } from '../SidebarNav';
+import { ActionsBar } from '../ActionsBar';
+import { ShortcutsDialog } from '../ShortcutsDialog';
+import { ModalDialog } from '../ModalDialog';
+import { MoveOptions } from '../MoveOptions';
+import { WhenOptions } from '../WhenOptions';
+import { DeadlineOptions } from '../DeadlineOptions';
+
+// Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
+// plus the modal wiring from `../app/templates/application.hbs` (`{{#from-elsewhere name="modal"}}`).
+//
+// `itemSelector`/`taskEditor` services -> `useItemSelector()`/`useTaskEditor()`. `router.currentRouteName`
+// -> `useThings().view`. `ember-elsewhere`'s "modal" outlet -> `useModal()` + `ModalDialog` rendered
+// directly here. `attach-tooltip` on the floating "new task" button -> a small local floating-ui tooltip,
+// matching the approach `ActionsBar`'s internal `useTooltip()` uses. `ember-animated`'s slide-up
+// transitions on the actions bar / floating button are dropped per the conversion spec.
+
+const EXCLUDED_CREATE_TASK_VIEWS = new Set(['upcoming', 'logbook', 'trash']);
+
+function useFloatingButtonTooltip() {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const { refs, floatingStyles, context } = useFloating({
+    open: isOpen,
+    onOpenChange: setIsOpen,
+    placement: 'top',
+    middleware: [offset(8), flip(), shift()]
+  });
+
+  const hover = useHover(context, { delay: { open: 700, close: 0 } });
+  const focus = useFocus(context);
+  const dismiss = useDismiss(context);
+  const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss]);
+  const { isMounted, styles: transitionStyles } = useTransitionStyles(context, { duration: 150 });
+
+  return { refs, floatingStyles, transitionStyles, isMounted, getReferenceProps, getFloatingProps };
+}
+
+export interface AppContainerProps {
+  /** Callback args default to `useThings().actions` so `AppContainer` works with no props at all. */
+  markItemsAs?(ids: string[], status: Status, childrenStatus?: Status): void;
+  reorderItems?(ids: string[]): void;
+  setItemsWhen?(ids: string[], when: When, date?: Date | null): void;
+  setItemsDeadline?(ids: string[], deadline: Date | null): void;
+  moveTasksToInbox?(ids: string[]): void;
+  moveTasksToProject?(ids: string[], projectId: string | null): void;
+  createTask?(): string;
+  createProject?(): string;
+  deleteItems?(ids: string[]): void;
+  undeleteItems?(ids: string[]): void;
+  children?: ReactNode;
+}
+
+export function AppContainer({
+  markItemsAs,
+  reorderItems,
+  setItemsWhen,
+  setItemsDeadline,
+  moveTasksToInbox,
+  moveTasksToProject,
+  createTask,
+  createProject,
+  deleteItems,
+  undeleteItems,
+  children
+}: AppContainerProps) {
+  const { data, view, actions } = useThings();
+  const itemSelector = useItemSelector();
+  const taskEditor = useTaskEditor();
+  const { modal, openModal, closeModal } = useModal();
+
+  const doMarkItemsAs = markItemsAs ?? actions.markItemsAs;
+  const doReorderItems = reorderItems ?? actions.reorderItems;
+  const doSetItemsWhen = setItemsWhen ?? actions.setItemsWhen;
+  const doSetItemsDeadline = setItemsDeadline ?? actions.setItemsDeadline;
+  const doMoveTasksToInbox = moveTasksToInbox ?? actions.moveTasksToInbox;
+  const doMoveTasksToProject = moveTasksToProject ?? actions.moveTasksToProject;
+  const doCreateTask = createTask ?? actions.createTask;
+  const doCreateProject = createProject ?? actions.createProject;
+  const doDeleteItems = deleteItems ?? actions.deleteItems;
+  const doUndeleteItems = undeleteItems ?? actions.undeleteItems;
+
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  const [isShortcutsDialogOpen, setIsShortcutsDialogOpen] = useState(false);
+
+  const isEditing = taskEditor.task !== null;
+  const hasSelected = itemSelector.hasItems;
+  const hasSelectedProjects = itemSelector.hasProjects;
+  const isInTrashList = view === 'trash';
+
+  const canCreateTask = !isEditing && !(typeof view === 'string' && EXCLUDED_CREATE_TASK_VIEWS.has(view));
+  const isActionsBarShown = hasSelected && !isEditing;
+
+  function markSelectedItemsAs(status: Status) {
+    if (!hasSelected) {
+      return;
+    }
+    doMarkItemsAs(itemSelector.items, status);
+    itemSelector.clear();
+  }
+
+  function deleteSelectedItems() {
+    if (!hasSelected) {
+      return;
+    }
+    doDeleteItems(itemSelector.items);
+    itemSelector.clear();
+  }
+
+  function undeleteSelectedItems() {
+    if (!hasSelected) {
+      return;
+    }
+    doUndeleteItems(itemSelector.items);
+    itemSelector.clear();
+  }
+
+  function setSelectedItemsDeadline(deadline: Date | null) {
+    if (!hasSelected) {
+      return;
+    }
+    doSetItemsDeadline(itemSelector.items, deadline);
+  }
+
+  function setSelectedItemsWhen(when: When, date?: Date) {
+    if (!hasSelected) {
+      return;
+    }
+    doSetItemsWhen(itemSelector.items, when, date ?? null);
+  }
+
+  function moveSelectedTasksToInbox() {
+    if (!hasSelected || hasSelectedProjects) {
+      return;
+    }
+    doMoveTasksToInbox(itemSelector.items);
+  }
+
+  function moveSelectedTasksToProject(projectId: string | null) {
+    if (!hasSelected || hasSelectedProjects) {
+      return;
+    }
+    doMoveTasksToProject(itemSelector.items, projectId);
+  }
+
+  function createNewTask() {
+    if (!canCreateTask) {
+      return;
+    }
+
+    const id = doCreateTask();
+    itemSelector.selectOnly(id);
+
+    setTimeout(() => {
+      const task: Task | undefined = dataRef.current.tasks.find(t => t.id === id);
+      if (task) {
+        taskEditor.edit(task);
+      }
+    }, 1);
+  }
+
+  function openMoveDialog() {
+    openModal({
+      title: 'Move',
+      body: (
+        <MoveOptions
+          moveToInbox={() => {
+            moveSelectedTasksToInbox();
+            closeModal();
+          }}
+          moveToProject={projectId => {
+            moveSelectedTasksToProject(projectId);
+            closeModal();
+          }}
+        />
+      )
+    });
+  }
+
+  function openWhenDialog() {
+    openModal({
+      title: 'When',
+      body: (
+        <WhenOptions
+          setWhen={(when, date) => {
+            setSelectedItemsWhen(when, date);
+            closeModal();
+          }}
+        />
+      )
+    });
+  }
+
+  function openDeadlineDialog() {
+    openModal({
+      title: 'Deadline',
+      body: (
+        <DeadlineOptions
+          value={null}
+          setDeadline={date => {
+            setSelectedItemsDeadline(date);
+            closeModal();
+          }}
+        />
+      )
+    });
+  }
+
+  useKeyboard(
+    {
+      KeyN: () => createNewTask(),
+      'shift+Slash': () => setIsShortcutsDialogOpen(true),
+      Backspace: () => deleteSelectedItems()
+    },
+    { enabled: !isEditing }
+  );
+
+  const tooltip = useFloatingButtonTooltip();
+
+  return (
+    <div className="l-container">
+      <div className="l-container__sidebar">
+        <div className="l-container__content">
+          <SidebarNav reorderItems={doReorderItems} />
+        </div>
+
+        <div className="l-container__footer">
+          <div className="c-sidebar-actions">
+            <div className="c-sidebar-actions__item" title="Create a new list" onClick={() => doCreateProject()}>
+              <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
+
+              <div className="c-sidebar-actions__text">New Project</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className={clsx('l-container__main', isEditing && 'is-editing')} data-test-main-section>
+        {children}
+
+        {isActionsBarShown && (
+          <ActionsBar
+            isInTrashList={isInTrashList}
+            openMoveDialog={hasSelectedProjects ? null : openMoveDialog}
+            openWhenDialog={openWhenDialog}
+            openDeadlineDialog={openDeadlineDialog}
+            markAsCompleted={() => markSelectedItemsAs('completed')}
+            markAsNew={() => markSelectedItemsAs('new')}
+            markAsCanceled={() => markSelectedItemsAs('canceled')}
+            delete={deleteSelectedItems}
+            undelete={undeleteSelectedItems}
+          />
+        )}
+      </div>
+
+      {isShortcutsDialogOpen && <ShortcutsDialog close={() => setIsShortcutsDialogOpen(false)} />}
+
+      {modal && (
+        <ModalDialog title={modal.title} close={closeModal}>
+          {modal.body}
+        </ModalDialog>
+      )}
+
+      {canCreateTask && (
+        <div className="c-floating-button">
+          <div
+            ref={tooltip.refs.setReference}
+            className="c-floating-button__inner"
+            {...tooltip.getReferenceProps({ onClick: createNewTask })}
+          >
+            <Icon name="plus" className="c-floating-button__iner__icon" />
+
+            {tooltip.isMounted && (
+              <FloatingPortal>
+                <div
+                  ref={tooltip.refs.setFloating}
+                  style={{ ...tooltip.floatingStyles, ...tooltip.transitionStyles }}
+                  className="c-tooltip"
+                  {...tooltip.getFloatingProps()}
+                >
+                  Create New To-Do
+                </div>
+              </FloatingPortal>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default AppContainer;

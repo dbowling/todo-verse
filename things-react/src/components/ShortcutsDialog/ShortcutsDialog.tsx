@@ -1,0 +1,129 @@
+import { useKeyboard } from '../../hooks/useKeyboard';
+
+// Ported from `../app/components/shortcuts-dialog.js` + `../app/templates/components/shortcuts-dialog.hbs`.
+// Rendered inline by the caller (not via a portal), matching how `app-container.hbs` invokes it.
+
+export interface ShortcutsDialogProps {
+  /** `{{action @close}}` */
+  close: () => void;
+}
+
+export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
+  useKeyboard({ Escape: () => close() });
+
+  return (
+    <div className="c-fs-dialog" data-test-shortcuts>
+      <div className="c-fs-dialog__inner">
+        <div className="c-fs-dialog__body">
+          <div className="c-fs-dialog__header">
+            <div className="c-fs-dialog__buttons-wrap" />
+
+            <div className="c-fs-dialog__title">Keyboard shortcuts</div>
+
+            <div className="c-fs-dialog__buttons-wrap">
+              <button className="c-fs-dialog__close" onClick={close}>
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div className="c-shortcuts">
+            <div className="c-shortcuts__section">
+              <div className="c-shortcuts__title">Global</div>
+
+              <div className="c-shortcuts__list">
+                <div className="c-shortcuts__column">
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Create a new to-do</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">N</kbd>
+                    </div>
+                  </div>
+                </div>
+                <div className="c-shortcuts__column">
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Keyboard shortcuts</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">?</kbd>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="c-shortcuts__section">
+              <div className="c-shortcuts__title">Items list</div>
+
+              <div className="c-shortcuts__list">
+                <div className="c-shortcuts__column">
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Edit selected item</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">Enter</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Delete selected items</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">Delete</kbd>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="c-shortcuts__column">
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Select item above</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">▲</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Select item below</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">▼</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Extend selection upwards</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">⇧ Shift</kbd>
+                      <kbd className="c-shortcuts__key">▲</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Extend selection downwards</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">⇧ Shift</kbd>
+                      <kbd className="c-shortcuts__key">▼</kbd>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="c-shortcuts__section">
+              <div className="c-shortcuts__title">Editing item</div>
+
+              <div className="c-shortcuts__list">
+                <div className="c-shortcuts__column">
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Save and close</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">Esc</kbd>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default ShortcutsDialog;

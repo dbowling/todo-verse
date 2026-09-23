@@ -1,0 +1,379 @@
+import { useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import clsx from 'clsx';
+import { FloatingPortal, flip, offset, shift, useClick, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
+import type { Tag, When } from '../../models/types';
+import { getProject, projectProgress } from '../../models/selectors';
+import { useThings, useTaskEditor } from '../../state';
+import { useOutsideClick } from '../../hooks/useOutsideClick';
+import { formatDate } from '../../utils/formatDate';
+import { Icon } from '../Icon';
+import { TextInput } from '../TextInput';
+import { TextArea } from '../TextArea';
+import { SubtasksList } from '../SubtasksList';
+import { TagsField } from '../TagsField';
+import { WhenOptions } from '../WhenOptions';
+import { MoveOptions } from '../MoveOptions';
+import { DeadlineOptions } from '../DeadlineOptions';
+import { DeadlineInfo } from '../DeadlineInfo';
+import { ProgressPie } from '../ProgressPie';
+
+// Ports `../app/components/task-form.js` + `../app/templates/components/task-form.hbs`.
+//
+// Edits the shared `useTaskEditor()` draft directly (mirrors the Ember component mutating `@task`,
+// which is bound to `taskEditor.task`). `ember-basic-dropdown` popovers become `@floating-ui/react`,
+// reusing the `c-dropdown*`/`c-options*` CSS classes; the `js-items-actions` class on each dropdown's
+// content is preserved so the outside-click handling below (ported from `mixins/outside-click.js` +
+// the component's own `outsideClick` override) keeps ignoring clicks inside an open dropdown, exactly
+// like the Ember source. `router.currentRouteName` becomes `useThings().view`.
+
+export interface TaskFormProps {
+  placeholder?: string;
+  /** `stopEditing=(action "stopEditing")` — owned by the caller (`items-task`), which writes the
+   * draft back into the store and clears the editor; this component only requests that it happen. */
+  stopEditing(): void;
+}
+
+export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormProps) {
+  const { data, view, actions } = useThings();
+  const taskEditor = useTaskEditor();
+  const task = taskEditor.task;
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  const [isWhenOpen, setIsWhenOpen] = useState(false);
+  const [isMoveOpen, setIsMoveOpen] = useState(false);
+  const [isDeadlineOpen, setIsDeadlineOpen] = useState(false);
+
+  const whenFloating = useFloating({
+    open: isWhenOpen,
+    onOpenChange: setIsWhenOpen,
+    placement: 'bottom-start',
+    middleware: [offset(4), flip(), shift()]
+  });
+  const whenInteractions = useInteractions([
+    useClick(whenFloating.context),
+    useDismiss(whenFloating.context, { outsidePressEvent: 'mousedown' })
+  ]);
+
+  const moveFloating = useFloating({
+    open: isMoveOpen,
+    onOpenChange: setIsMoveOpen,
+    placement: 'bottom-start',
+    middleware: [offset(4), flip(), shift()]
+  });
+  const moveInteractions = useInteractions([
+    useClick(moveFloating.context),
+    useDismiss(moveFloating.context, { outsidePressEvent: 'mousedown' })
+  ]);
+
+  const deadlineFloating = useFloating({
+    open: isDeadlineOpen,
+    onOpenChange: setIsDeadlineOpen,
+    placement: 'bottom-start',
+    middleware: [offset(4), flip(), shift()]
+  });
+  const deadlineInteractions = useInteractions([
+    useClick(deadlineFloating.context),
+    useDismiss(deadlineFloating.context, { outsidePressEvent: 'mousedown' })
+  ]);
+
+  const outsideClickRef = useOutsideClick<HTMLDivElement>(event => {
+    const target = event.target as HTMLElement;
+    const isItemsActions = Array.from(document.querySelectorAll('.js-items-actions')).some(el =>
+      el.contains(target)
+    );
+
+    if (!isItemsActions) {
+      stopEditing();
+    }
+  });
+
+  function setRootRef(node: HTMLDivElement | null) {
+    rootRef.current = node;
+    outsideClickRef.current = node;
+  }
+
+  useEffect(() => {
+    // `didInsertElement` -> `focusInput`.
+    const inputEl = rootRef.current?.querySelector<HTMLInputElement>('.js-input');
+    inputEl?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!task) {
+    return null;
+  }
+
+  const completed = task.status === 'completed';
+  const canceled = task.status === 'canceled';
+  const processed = completed || canceled;
+  const project = getProject(data, task.projectId);
+  const itemTags = task.tagIds
+    .map(tagId => data.tags.find(tag => tag.id === tagId))
+    .filter((tag): tag is Tag => Boolean(tag));
+
+  function toggleCheckbox() {
+    const newStatus = processed ? 'new' : 'completed';
+    taskEditor.update({
+      status: newStatus,
+      processedAt: newStatus !== 'new' ? new Date() : task!.processedAt
+    });
+  }
+
+  function setWhen(when: When, date?: Date) {
+    taskEditor.update({
+      when,
+      upcomingAt: date ?? null,
+      isInbox: false,
+      ...(view === 'trash' ? { isDeleted: false } : null),
+      ...(view === 'logbook' ? { status: 'new' as const } : null)
+    });
+  }
+
+  function moveToInbox() {
+    taskEditor.update({ isInbox: true, when: 'anytime', projectId: null });
+  }
+
+  function moveToProject(projectId: string | null) {
+    let order = task!.order;
+
+    if (projectId) {
+      const lastTask = data.tasks
+        .filter(t => t.projectId === projectId)
+        .reduce<(typeof data.tasks)[number] | null>((last, t) => (!last || t.order > last.order ? t : last), null);
+      order = lastTask ? lastTask.order + 1 : 0;
+    }
+
+    taskEditor.update({ projectId, isInbox: false, order });
+  }
+
+  function addTag(tag: Tag) {
+    if (!task!.tagIds.includes(tag.id)) {
+      taskEditor.update({ tagIds: [...task!.tagIds, tag.id] });
+    }
+  }
+
+  function removeTag(tag: Tag) {
+    taskEditor.update({ tagIds: task!.tagIds.filter(tagId => tagId !== tag.id) });
+  }
+
+  function createTag(name: string): Tag {
+    const id = actions.createTag(name);
+    return { id, name };
+  }
+
+  function handleWhenReset(event: ReactMouseEvent) {
+    event.stopPropagation();
+    setWhen('anytime');
+  }
+
+  function handleMoveReset(event: ReactMouseEvent) {
+    event.stopPropagation();
+    moveToProject(null);
+  }
+
+  function handleDeadlineReset(event: ReactMouseEvent) {
+    event.stopPropagation();
+    taskEditor.update({ deadline: null });
+  }
+
+  return (
+    <div ref={setRootRef}>
+      <div className="c-item__line c-item__line--form">
+        <div className={clsx('c-checkbox js-checkbox', processed && 'is-checked')} onClick={toggleCheckbox}>
+          {completed && <Icon name="checkbox-mark" className="c-checkbox__icon" />}
+          {canceled && <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />}
+        </div>
+
+        <TextInput
+          className="c-item__input js-input"
+          placeholder={placeholder}
+          value={task.name}
+          update={name => taskEditor.update({ name })}
+          enter={() => stopEditing()}
+          escapePress={() => stopEditing()}
+          data-test-task-name-input="true"
+        />
+      </div>
+
+      <div className="c-item-form">
+        <div className="c-item-form__section c-item-form__section--notes">
+          <label className="c-item-form__notes-label" htmlFor="notes">
+            <Icon name="note" />
+          </label>
+
+          <TextArea
+            className="c-item-form__notes"
+            id="notes"
+            maxRows={10}
+            placeholder="Notes"
+            value={task.notes}
+            update={notes => taskEditor.update({ notes })}
+            escapePress={() => stopEditing()}
+          />
+        </div>
+
+        <div className="c-item-form__section c-item-form__section--box">
+          <SubtasksList items={task.subtasks} reorderItems={subtasks => taskEditor.update({ subtasks })} />
+        </div>
+
+        <div className="c-item-form__section">
+          <TagsField itemTags={itemTags} addTag={addTag} removeTag={removeTag} createTag={createTag} />
+        </div>
+
+        <div className="c-item-form__section c-item-form__section--box">
+          <div className="c-dropdown">
+            <div
+              className="c-item-form__value"
+              ref={whenFloating.refs.setReference}
+              {...whenInteractions.getReferenceProps()}
+            >
+              {task.when && !task.isInbox ? (
+                <div className="c-item-form__value-box">
+                  <Icon name={task.when} className={`c-icon c-icon--16 c-icon--${task.when}`} />
+
+                  <div className="c-item-form__value-text u-capitalize">
+                    {task.when === 'upcoming' && task.upcomingAt ? formatDate(task.upcomingAt) : task.when}
+                  </div>
+
+                  {task.when !== 'anytime' && (
+                    <div className="c-item-form__value-reset" onClick={handleWhenReset}>
+                      <Icon name="no" />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="c-item-form__placeholder">Set when</div>
+              )}
+            </div>
+
+            {isWhenOpen && (
+              <FloatingPortal>
+                <div
+                  ref={whenFloating.refs.setFloating}
+                  style={whenFloating.floatingStyles}
+                  className="c-dropdown__content js-items-actions"
+                  {...whenInteractions.getFloatingProps()}
+                >
+                  <div className="c-dropdown__content-inner">
+                    <WhenOptions
+                      selectedDate={task.upcomingAt}
+                      setWhen={(when, date) => {
+                        setWhen(when, date);
+                        setIsWhenOpen(false);
+                      }}
+                    />
+                  </div>
+                </div>
+              </FloatingPortal>
+            )}
+          </div>
+        </div>
+
+        <div className="c-item-form__section c-item-form__section--box">
+          <div className="c-dropdown">
+            <div
+              className="c-item-form__value"
+              ref={moveFloating.refs.setReference}
+              {...moveInteractions.getReferenceProps()}
+            >
+              {project ? (
+                <div className="c-item-form__value-box">
+                  <ProgressPie className="c-icon c-icon--16 c-icon--project" progress={projectProgress(project, data)} />
+
+                  <div className="c-item-form__value-text">{project.name || 'New project'}</div>
+
+                  <div className="c-item-form__value-reset" onClick={handleMoveReset}>
+                    <Icon name="no" />
+                  </div>
+                </div>
+              ) : task.isInbox ? (
+                <div className="c-item-form__value-box">
+                  <Icon name="inbox" className="c-icon c-icon--16 c-icon--inbox" />
+
+                  <div className="c-item-form__value-text u-capitalize">Inbox</div>
+                </div>
+              ) : (
+                <div className="c-item-form__placeholder">No project</div>
+              )}
+            </div>
+
+            {isMoveOpen && (
+              <FloatingPortal>
+                <div
+                  ref={moveFloating.refs.setFloating}
+                  style={moveFloating.floatingStyles}
+                  className="c-dropdown__content js-items-actions"
+                  {...moveInteractions.getFloatingProps()}
+                >
+                  <div className="c-dropdown__content-inner">
+                    <MoveOptions
+                      moveToInbox={() => {
+                        moveToInbox();
+                        setIsMoveOpen(false);
+                      }}
+                      moveToProject={projectId => {
+                        moveToProject(projectId);
+                        setIsMoveOpen(false);
+                      }}
+                    />
+                  </div>
+                </div>
+              </FloatingPortal>
+            )}
+          </div>
+        </div>
+
+        <div className="c-item-form__section c-item-form__section--box">
+          <div className="c-dropdown">
+            <div
+              className="c-item-form__value"
+              ref={deadlineFloating.refs.setReference}
+              {...deadlineInteractions.getReferenceProps()}
+            >
+              {task.deadline ? (
+                <div className="c-item-form__value-box">
+                  <Icon name="flag" className="c-icon c-icon--16 c-icon--flag" />
+
+                  <div className="c-item-form__value-text">{formatDate(task.deadline)}</div>
+
+                  <DeadlineInfo className="c-item-form__deadline" deadline={task.deadline} />
+
+                  <div className="c-item-form__value-reset" onClick={handleDeadlineReset}>
+                    <Icon name="no" />
+                  </div>
+                </div>
+              ) : (
+                <div className="c-item-form__placeholder">Add deadline</div>
+              )}
+            </div>
+
+            {isDeadlineOpen && (
+              <FloatingPortal>
+                <div
+                  ref={deadlineFloating.refs.setFloating}
+                  style={deadlineFloating.floatingStyles}
+                  className="c-dropdown__content js-items-actions"
+                  {...deadlineInteractions.getFloatingProps()}
+                >
+                  <div className="c-dropdown__content-inner">
+                    <DeadlineOptions
+                      value={task.deadline}
+                      setDeadline={date => {
+                        taskEditor.update({ deadline: date });
+                        setIsDeadlineOpen(false);
+                      }}
+                    />
+                  </div>
+                </div>
+              </FloatingPortal>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default TaskForm;

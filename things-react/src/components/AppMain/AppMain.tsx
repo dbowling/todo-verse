@@ -1,0 +1,261 @@
+import { useRef, type ReactNode } from 'react';
+import type { Project, Tag, ThingsData, View } from '../../models/types';
+import {
+  isTagShownInAnytime,
+  isTagShownInInbox,
+  isTagShownInSomeday,
+  isTagShownInToday,
+  isTagShownInUpcoming,
+  isTaskShownInProjectAnytime,
+  isTaskShownInProjectLogbook,
+  isTaskShownInProjectSomeday,
+  isTaskShownInProjectUpcoming,
+  getProjectTasks
+} from '../../models/selectors';
+import { useItemSelector, useTaskEditor, useThings } from '../../state';
+import { useKeyboard } from '../../hooks/useKeyboard';
+import { useOutsideClick } from '../../hooks/useOutsideClick';
+import { Icon } from '../Icon';
+import { ProjectForm } from '../ProjectForm';
+import { TagsFilter } from '../TagsFilter';
+import { ListPlaceholder, type PlaceholderFolder } from '../ListPlaceholder';
+
+// Ports `../app/components/app-main.js` + `../app/templates/components/app-main.hbs`.
+//
+// `itemSelector`/`taskEditor` services -> `useItemSelector()`/`useTaskEditor()`. `router.currentRouteName`
+// -> `useThings().view`. `EKMixin` keyboard bindings -> `useKeyboard()`. `OutsideClickMixin` ->
+// `useOutsideClick()`. The `selectonlyitem`/`selectitem` custom-DOM-event dance the Ember component used
+// to talk to `items-task`/`items-project` is unnecessary here: those components already call
+// `itemSelector` directly, so this component drives selection the same way, reading `.js-item` elements'
+// `data-item-id` (added to `ItemsTask`/`ItemsProject` for this purpose) to know DOM order <-> item id.
+// `ember-animated`'s `fade` transition on the placeholder swap is dropped per the conversion spec.
+
+function tagsForView(view: View, data: ThingsData): Tag[] {
+  if (typeof view !== 'string') {
+    return [];
+  }
+
+  const predicate: Partial<Record<string, (tag: Tag) => boolean>> = {
+    inbox: tag => isTagShownInInbox(tag, data),
+    today: tag => isTagShownInToday(tag, data),
+    upcoming: tag => isTagShownInUpcoming(tag, data),
+    anytime: tag => isTagShownInAnytime(tag, data),
+    someday: tag => isTagShownInSomeday(tag, data)
+  };
+
+  const fn = predicate[view];
+  return fn ? data.tags.filter(fn) : [];
+}
+
+function tagsForProject(project: Project, data: ThingsData): Tag[] {
+  const tasks = getProjectTasks(data, project.id).filter(
+    task =>
+      isTaskShownInProjectAnytime(task)
+      || isTaskShownInProjectUpcoming(task)
+      || isTaskShownInProjectSomeday(task)
+      || isTaskShownInProjectLogbook(task)
+  );
+
+  const tagIds = new Set(tasks.flatMap(task => task.tagIds));
+  return data.tags.filter(tag => tagIds.has(tag.id));
+}
+
+export interface AppMainProps {
+  folder: PlaceholderFolder;
+  project?: Project | null;
+  hasContent: boolean;
+  /** `as |selectBetween|` — render prop receiving the "select between" action to thread through `ItemsList`. */
+  children: (selectBetween: (element: HTMLElement) => void) => ReactNode;
+}
+
+export function AppMain({ folder, project = null, hasContent, children }: AppMainProps) {
+  const { data, view, setView, actions } = useThings();
+  const itemSelector = useItemSelector();
+  const taskEditor = useTaskEditor();
+
+  const isEditing = taskEditor.task !== null;
+
+  const itemSelectorRef = useRef(itemSelector);
+  itemSelectorRef.current = itemSelector;
+
+  const tags = project ? tagsForProject(project, data) : tagsForView(view, data);
+
+  function getAllItemElements(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('.js-item'));
+  }
+
+  function selectOnlyElement(element?: HTMLElement) {
+    const id = element?.dataset.itemId;
+    if (id) {
+      itemSelectorRef.current.selectOnly(id);
+    }
+  }
+
+  function selectElement(element?: HTMLElement) {
+    const id = element?.dataset.itemId;
+    if (id) {
+      itemSelectorRef.current.select(id);
+    }
+  }
+
+  function lastSelectedElement(allElements: HTMLElement[]): HTMLElement | undefined {
+    const selected = allElements.filter(el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId));
+    return selected[selected.length - 1];
+  }
+
+  function firstSelectedElement(allElements: HTMLElement[]): HTMLElement | undefined {
+    return allElements.find(el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId));
+  }
+
+  useKeyboard(
+    {
+      Enter: () => {
+        if (!itemSelector.hasItems) {
+          return;
+        }
+
+        const lastId = itemSelector.items[itemSelector.items.length - 1];
+        const project = data.projects.find(p => p.id === lastId);
+
+        if (project) {
+          setView({ project: project.id });
+          return;
+        }
+
+        const task = data.tasks.find(t => t.id === lastId);
+        if (task) {
+          taskEditor.edit(task);
+          itemSelector.selectOnly(task.id);
+        }
+      }
+    },
+    { type: 'keyup', enabled: !isEditing }
+  );
+
+  useKeyboard(
+    {
+      ArrowDown: () => {
+        const allElements = getAllItemElements();
+        if (!itemSelectorRef.current.hasItems) {
+          selectOnlyElement(allElements[0]);
+          return;
+        }
+
+        const last = lastSelectedElement(allElements);
+        const nextElement = allElements[allElements.indexOf(last as HTMLElement) + 1];
+        selectOnlyElement(nextElement || last);
+      },
+      'ArrowDown+shift': () => {
+        const allElements = getAllItemElements();
+        if (!itemSelectorRef.current.hasItems) {
+          selectOnlyElement(allElements[0]);
+          return;
+        }
+
+        const last = lastSelectedElement(allElements);
+        const nextElement = allElements[allElements.indexOf(last as HTMLElement) + 1];
+        if (nextElement) {
+          selectElement(nextElement);
+        }
+      },
+      ArrowUp: () => {
+        const allElements = getAllItemElements();
+        if (!itemSelectorRef.current.hasItems) {
+          selectOnlyElement(allElements[allElements.length - 1]);
+          return;
+        }
+
+        const first = firstSelectedElement(allElements);
+        const previousElement = allElements[allElements.indexOf(first as HTMLElement) - 1];
+        selectOnlyElement(previousElement || first);
+      },
+      'ArrowUp+shift': () => {
+        const allElements = getAllItemElements();
+        if (!itemSelectorRef.current.hasItems) {
+          selectOnlyElement(allElements[allElements.length - 1]);
+          return;
+        }
+
+        const first = firstSelectedElement(allElements);
+        const previousElement = allElements[allElements.indexOf(first as HTMLElement) - 1];
+        if (previousElement) {
+          selectElement(previousElement);
+        }
+      }
+    },
+    { type: 'keydown', enabled: !isEditing }
+  );
+
+  function handleSelectBetween(clickedElement: HTMLElement) {
+    const allElements = getAllItemElements();
+    const selectedElements = allElements.filter(
+      el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId)
+    );
+    const first = selectedElements[0];
+    const last = clickedElement === first ? selectedElements[selectedElements.length - 1] : clickedElement;
+
+    const firstIndex = allElements.indexOf(first);
+    const lastIndex = allElements.indexOf(last);
+
+    itemSelectorRef.current.clear();
+    allElements
+      .filter((_, index) => index >= firstIndex && index <= lastIndex)
+      .forEach(selectElement);
+  }
+
+  function selectBetween(clickedElement: HTMLElement) {
+    // Mirrors `scheduleOnce('afterRender', ...)`: defer until after the click's own selection
+    // (`itemSelector.select(item.id)`, called by `ItemsTask`/`ItemsProject` just before this) commits.
+    setTimeout(() => handleSelectBetween(clickedElement), 0);
+  }
+
+  const rootRef = useOutsideClick<HTMLDivElement>(event => {
+    if (!itemSelector.hasItems) {
+      return;
+    }
+
+    const target = event.target as HTMLElement;
+    const isItemsAction = Array.from(document.querySelectorAll('.js-items-actions')).some(el => el.contains(target));
+
+    if (!isItemsAction) {
+      itemSelector.clear();
+    }
+  });
+
+  return (
+    <div ref={rootRef} className="l-container__content c-folder">
+      <div className="c-folder__title-section">
+        {project ? (
+          <ProjectForm
+            project={project}
+            setProjectName={name => actions.setItemName(project.id, name)}
+            setProjectNotes={notes => actions.setItemNotes(project.id, notes)}
+            markProjectAsCompleted={status => actions.markItemsAs([project.id], 'completed', status)}
+            markProjectAsNew={() => actions.markItemsAs([project.id], 'new')}
+            deleteProject={() => {
+              actions.deleteItems([project.id]);
+              setView('today');
+            }}
+            undeleteProject={() => actions.undeleteItems([project.id])}
+            setProjectWhen={(when, date) => actions.setItemsWhen([project.id], when, date)}
+            setProjectDeadline={date => actions.setItemsDeadline([project.id], date)}
+            addItemTag={tagId => actions.addItemTag(project.id, tagId)}
+            removeItemTag={tagId => actions.removeItemTag(project.id, tagId)}
+          />
+        ) : (
+          <div className="c-folder__title">
+            <Icon name={folder as Exclude<PlaceholderFolder, 'project'>} className={`c-icon c-icon--24 c-icon--${folder}`} />
+
+            <div className="c-folder__title-text">{folder}</div>
+          </div>
+        )}
+
+        {tags.length > 0 && <TagsFilter tags={tags} />}
+      </div>
+
+      {hasContent ? children(selectBetween) : <ListPlaceholder folder={folder} />}
+    </div>
+  );
+}
+
+export default AppMain;

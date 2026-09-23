@@ -1,0 +1,129 @@
+import { useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import clsx from 'clsx';
+import type { Project, Status } from '../../models/types';
+import {
+  isCanceled,
+  isCompleted,
+  projectActiveTasks,
+  isProjectShownInLogbook,
+  isProjectShownInToday,
+  isProjectShownInUpcoming
+} from '../../models/selectors';
+import { useItemSelector, useThings } from '../../state';
+import { formatDate } from '../../utils/formatDate';
+import { Icon } from '../Icon';
+import { DeadlineInfo } from '../DeadlineInfo';
+import { ProjectCheckbox } from '../ProjectCheckbox';
+
+// Ports `../app/components/items-project.js` + `../app/templates/components/items-project.hbs`.
+//
+// `itemSelector` service -> `useItemSelector()`. `router.transitionTo('project', item)` -> `setView({ project: id })`.
+// The `{{#sortable-item}}` wrapper element lives one level up, in `ItemsList`'s `SortableItem` — this
+// component only renders what `items-project.js`'s own root renders, unchanged (`c-item js-item` plus
+// its `classNameBindings`, and `data-item-id`). The Ember component never defines an `isEditing`
+// computed property, so its `isSortable: not('isEditing')` classNameBinding is always true — replicated
+// here as an unconditional `is-sortable` class.
+
+export interface ItemsProjectProps {
+  item: Project;
+  placeholder?: string;
+  /** `selectBetween=@selectBetween` — the `app-main` "select between" action, threaded through `items-list`. */
+  selectBetween?(element: HTMLElement): void;
+}
+
+export function ItemsProject({ item, placeholder = 'New Project', selectBetween }: ItemsProjectProps) {
+  const { data, setView, actions } = useThings();
+  const itemSelector = useItemSelector();
+
+  const completed = isCompleted(item);
+  const canceled = isCanceled(item);
+  const selected = itemSelector.isSelected(item.id);
+
+  const tags = item.tagIds
+    .map(tagId => data.tags.find(tag => tag.id === tagId))
+    .filter((tag): tag is NonNullable<typeof tag> => Boolean(tag));
+
+  const activeTasksCount = projectActiveTasks(item, data).length;
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  function markProjectAsNew() {
+    actions.markItemsAs([item.id], 'new');
+  }
+
+  function markProjectAsCompleted(status?: Status) {
+    actions.markItemsAs([item.id], 'completed', status);
+  }
+
+  function selectItem(event: ReactMouseEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    const checkbox = rootRef.current?.querySelector('.js-checkbox');
+    if (checkbox?.contains(target)) {
+      return;
+    }
+
+    if (event.shiftKey && itemSelector.hasItems) {
+      itemSelector.select(item.id);
+      if (rootRef.current) {
+        selectBetween?.(rootRef.current);
+      }
+    } else if (event.metaKey) {
+      itemSelector.toggle(item.id);
+    } else {
+      itemSelector.selectOnly(item.id);
+    }
+  }
+
+  function handleDoubleClick() {
+    setView({ project: item.id });
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      data-item-id={item.id}
+      className={clsx(
+        'c-item',
+        'js-item',
+        completed && 'is-completed',
+        canceled && 'is-canceled',
+        selected && 'is-selected',
+        'is-sortable'
+      )}
+      onMouseDown={selectItem}
+      onDoubleClick={handleDoubleClick}
+    >
+      <div className="c-item__line">
+        <ProjectCheckbox project={item} markProjectAsNew={markProjectAsNew} markProjectAsCompleted={markProjectAsCompleted} />
+
+        {isProjectShownInToday(item) && <Icon name="today" className="c-item__star" />}
+
+        {isProjectShownInLogbook(item) && item.processedAt && (
+          <div className="c-item__completed-at">{formatDate(item.processedAt)}</div>
+        )}
+
+        {isProjectShownInUpcoming(item) && item.upcomingAt && (
+          <div className="c-item__upcoming-at">{formatDate(item.upcomingAt)}</div>
+        )}
+
+        <div className={clsx('c-item__name', 'c-item__name--project', !item.name && 'c-item__name--placeholder')}>
+          {item.name || placeholder}
+        </div>
+
+        {item.notes && <Icon name="has-notes" className="c-item__has-icon" />}
+
+        <div className="c-item__counter">{activeTasksCount}</div>
+
+        {tags.map(tag => (
+          <div key={tag.id} className="c-item__tag">
+            {tag.name}
+          </div>
+        ))}
+
+        {!completed && item.deadline && <DeadlineInfo className="c-item__deadline" deadline={item.deadline} />}
+      </div>
+    </div>
+  );
+}
+
+export default ItemsProject;
