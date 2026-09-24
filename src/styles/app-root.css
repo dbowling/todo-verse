@@ -1,0 +1,10 @@
+/* Full-page layout outside Storybook (which renders into a padded iframe body). `.l-container` relies on
+   `height: 100vh`, which needs `html`/`body` to have no default margin so the app fills the viewport with
+   no scrollbar. Not imported by `src/styles/index.css` (which stories also use) — only by `src/main.tsx`. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
