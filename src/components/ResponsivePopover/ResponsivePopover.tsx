@@ -1,6 +1,5 @@
 import type { CSSProperties, HTMLProps, ReactNode } from 'react';
 import { FloatingPortal } from '@floating-ui/react';
-import clsx from 'clsx';
 import { useLayout } from '../../hooks/useLayout';
 import { Sheet } from '../Sheet';
 
@@ -64,7 +63,6 @@ export function ResponsivePopover({
         title={title}
         closeTitle={closeTitle}
         close={() => onOpenChange(false)}
-        className={className}
         innerRef={anchor.refs.setFloating}
       >
         {children}
@@ -77,7 +75,12 @@ export function ResponsivePopover({
       <div
         ref={anchor.refs.setFloating}
         style={anchor.floatingStyles}
-        className={clsx('c-popover', className)}
+        // Regular-layout call sites give an explicit `className` when they need to reuse an existing
+        // dropdown/menu look verbatim (e.g. TaskForm's `c-dropdown__content`) so the DOM stays identical
+        // to the pre-ResponsivePopover markup; call sites that already used the plain popover look (e.g.
+        // ProjectCheckbox, TrashView) omit it and fall back to `c-popover`, same as before this component
+        // existed.
+        className={className ?? 'c-popover'}
         {...anchor.getFloatingProps()}
       >
         {children}

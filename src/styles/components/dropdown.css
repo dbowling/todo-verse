@@ -80,3 +80,16 @@
   white-space: nowrap;
   text-transform: capitalize;
 }
+
+/* MOBILE_SPEC.md §5.7/§7 (batch d): the ProjectForm "More" menu renders inside a `Sheet` on compact --
+   full-width, `--touch-target` (44pt) rows like `.c-options__item` above. */
+@media (max-width: 767px) {
+  .c-dropdown__item {
+    min-height: var(--touch-target);
+    padding: rem(10px) rem(8px);
+  }
+
+  .c-dropdown__item-text {
+    font-size: rem(17px);
+  }
+}

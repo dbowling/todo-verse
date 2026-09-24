@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  FloatingPortal,
   offset,
   flip,
   shift,
@@ -13,6 +12,7 @@ import { trashItems } from '../../models/selectors';
 import { useThings } from '../../state';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
+import { ResponsivePopover } from '../ResponsivePopover';
 
 // Ports `../app/templates/trash.hbs` + `../app/controllers/trash.js`.
 //
@@ -52,32 +52,27 @@ export function TrashView() {
               Empty Trash
             </button>
 
-            {isPopoverOpen && (
-              <FloatingPortal>
-                <div
-                  ref={refs.setFloating}
-                  style={floatingStyles}
-                  className="c-popover"
-                  {...getFloatingProps()}
-                >
-                  <div className="c-popover__inner">
-                    <div className="c-popover__title">
-                      Are you sure you want to remove the items in the Trash permanently?
-                    </div>
-
-                    <div
-                      className="c-popover__option c-popover__option--danger"
-                      onClick={() => {
-                        setIsPopoverOpen(false);
-                        actions.destroyDeletedItems();
-                      }}
-                    >
-                      Empty Trash
-                    </div>
-                  </div>
+            <ResponsivePopover
+              open={isPopoverOpen}
+              onOpenChange={setIsPopoverOpen}
+              anchor={{ refs, floatingStyles, getFloatingProps }}
+            >
+              <div className="c-popover__inner">
+                <div className="c-popover__title">
+                  Are you sure you want to remove the items in the Trash permanently?
                 </div>
-              </FloatingPortal>
-            )}
+
+                <div
+                  className="c-popover__option c-popover__option--danger"
+                  onClick={() => {
+                    setIsPopoverOpen(false);
+                    actions.destroyDeletedItems();
+                  }}
+                >
+                  Empty Trash
+                </div>
+              </div>
+            </ResponsivePopover>
           </div>
 
           <ItemsList items={sorted} isSortable={false} selectBetween={selectBetween} />

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, within } from 'storybook/test';
 import type { Project } from '../../models/types';
 import {
   sampleCompletedProject,
@@ -7,6 +7,7 @@ import {
   sampleProject,
   projects
 } from '../../fixtures/sampleData';
+import { tap } from '../../test/touch';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ProjectForm } from './ProjectForm';
 
@@ -78,5 +79,44 @@ export const NoActiveTasks: Story = {
 export const Deleted: Story = {
   args: {
     project: deletedProject
+  }
+};
+
+// MOBILE_SPEC.md §5.7/§7 (batch d): the "More" menu (with its nested When/Deadline menus) moves to a
+// `Sheet` on compact. Its nested menus replace the sheet content — with a "Back" button in the header —
+// instead of stacking a second sheet.
+export const MoreMenuCompact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+
+    const trigger = canvasElement.querySelector<HTMLElement>('.c-item-form__dropdown-trigger');
+    if (!trigger) {
+      throw new Error('Could not find the "More" menu trigger');
+    }
+    tap(trigger);
+
+    const dialog = await body.findByRole('dialog');
+    // Let the `drop-fade-above` entrance animation finish before measuring (it starts translated).
+    await Promise.all(dialog.getAnimations().map(animation => animation.finished));
+    // A bottom sheet: its bottom edge sits flush with the viewport's bottom edge.
+    const view = canvasElement.ownerDocument.defaultView!;
+    expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0);
+    expect(await body.findByText('More')).toBeInTheDocument();
+
+    const whenItem = await body.findByText('When');
+    tap(whenItem);
+
+    // Replaced in place — still a single sheet, not a second one stacked on top.
+    expect(body.getAllByRole('dialog')).toHaveLength(1);
+    expect(await body.findByText('Back')).toBeInTheDocument();
+    expect(body.queryByText('More')).not.toBeInTheDocument();
+    expect(await body.findByText('today')).toBeInTheDocument();
+
+    const backButton = await body.findByText('Back');
+    tap(backButton);
+
+    expect(await body.findByText('More')).toBeInTheDocument();
+    expect(body.queryByText('today')).not.toBeInTheDocument();
   }
 };

@@ -28,3 +28,8 @@ export const NoActiveProjects: Story = {
     things: { initialData: { tasks: [], projects: [], tags: [] } } satisfies ThingsStoryParameters
   }
 };
+
+// MOBILE_SPEC.md §5.7/§7 (batch d): full-width, `--touch-target` rows when rendered inside a `Sheet`.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } }
+};

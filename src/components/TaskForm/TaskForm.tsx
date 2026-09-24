@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
 import {
-  FloatingPortal,
   flip,
   offset,
   shift,
@@ -27,6 +26,7 @@ import { MoveOptions } from '../MoveOptions';
 import { DeadlineOptions } from '../DeadlineOptions';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProgressPie } from '../ProgressPie';
+import { ResponsivePopover } from '../ResponsivePopover';
 
 // Ports `../app/components/task-form.js` + `../app/templates/components/task-form.hbs`.
 //
@@ -272,26 +272,27 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
               )}
             </div>
 
-            {isWhenOpen && (
-              <FloatingPortal>
-                <div
-                  ref={whenFloating.refs.setFloating}
-                  style={whenFloating.floatingStyles}
-                  className="c-dropdown__content js-items-actions"
-                  {...whenInteractions.getFloatingProps()}
-                >
-                  <div className="c-dropdown__content-inner">
-                    <WhenOptions
-                      selectedDate={task.upcomingAt}
-                      setWhen={(when, date) => {
-                        setWhen(when, date);
-                        setIsWhenOpen(false);
-                      }}
-                    />
-                  </div>
-                </div>
-              </FloatingPortal>
-            )}
+            <ResponsivePopover
+              open={isWhenOpen}
+              onOpenChange={setIsWhenOpen}
+              anchor={{
+                refs: whenFloating.refs,
+                floatingStyles: whenFloating.floatingStyles,
+                getFloatingProps: whenInteractions.getFloatingProps
+              }}
+              title="When"
+              className="c-dropdown__content js-items-actions"
+            >
+              <div className="c-dropdown__content-inner">
+                <WhenOptions
+                  selectedDate={task.upcomingAt}
+                  setWhen={(when, date) => {
+                    setWhen(when, date);
+                    setIsWhenOpen(false);
+                  }}
+                />
+              </div>
+            </ResponsivePopover>
           </div>
         </div>
 
@@ -326,29 +327,30 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
               )}
             </div>
 
-            {isMoveOpen && (
-              <FloatingPortal>
-                <div
-                  ref={moveFloating.refs.setFloating}
-                  style={moveFloating.floatingStyles}
-                  className="c-dropdown__content js-items-actions"
-                  {...moveInteractions.getFloatingProps()}
-                >
-                  <div className="c-dropdown__content-inner">
-                    <MoveOptions
-                      moveToInbox={() => {
-                        moveToInbox();
-                        setIsMoveOpen(false);
-                      }}
-                      moveToProject={projectId => {
-                        moveToProject(projectId);
-                        setIsMoveOpen(false);
-                      }}
-                    />
-                  </div>
-                </div>
-              </FloatingPortal>
-            )}
+            <ResponsivePopover
+              open={isMoveOpen}
+              onOpenChange={setIsMoveOpen}
+              anchor={{
+                refs: moveFloating.refs,
+                floatingStyles: moveFloating.floatingStyles,
+                getFloatingProps: moveInteractions.getFloatingProps
+              }}
+              title="Move"
+              className="c-dropdown__content js-items-actions"
+            >
+              <div className="c-dropdown__content-inner">
+                <MoveOptions
+                  moveToInbox={() => {
+                    moveToInbox();
+                    setIsMoveOpen(false);
+                  }}
+                  moveToProject={projectId => {
+                    moveToProject(projectId);
+                    setIsMoveOpen(false);
+                  }}
+                />
+              </div>
+            </ResponsivePopover>
           </div>
         </div>
 
@@ -376,26 +378,27 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
               )}
             </div>
 
-            {isDeadlineOpen && (
-              <FloatingPortal>
-                <div
-                  ref={deadlineFloating.refs.setFloating}
-                  style={deadlineFloating.floatingStyles}
-                  className="c-dropdown__content js-items-actions"
-                  {...deadlineInteractions.getFloatingProps()}
-                >
-                  <div className="c-dropdown__content-inner">
-                    <DeadlineOptions
-                      value={task.deadline}
-                      setDeadline={date => {
-                        taskEditor.update({ deadline: date });
-                        setIsDeadlineOpen(false);
-                      }}
-                    />
-                  </div>
-                </div>
-              </FloatingPortal>
-            )}
+            <ResponsivePopover
+              open={isDeadlineOpen}
+              onOpenChange={setIsDeadlineOpen}
+              anchor={{
+                refs: deadlineFloating.refs,
+                floatingStyles: deadlineFloating.floatingStyles,
+                getFloatingProps: deadlineInteractions.getFloatingProps
+              }}
+              title="Deadline"
+              className="c-dropdown__content js-items-actions"
+            >
+              <div className="c-dropdown__content-inner">
+                <DeadlineOptions
+                  value={task.deadline}
+                  setDeadline={date => {
+                    taskEditor.update({ deadline: date });
+                    setIsDeadlineOpen(false);
+                  }}
+                />
+              </div>
+            </ResponsivePopover>
           </div>
         </div>
       </div>

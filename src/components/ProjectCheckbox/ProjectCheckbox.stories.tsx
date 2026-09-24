@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, within } from 'storybook/test';
 import { ProjectCheckbox } from './ProjectCheckbox';
 import { projects, tasks } from '../../fixtures/sampleData';
+import { tap } from '../../test/touch';
 import type { Project } from '../../models/types';
 
 const activeProject = projects.find(project => project.id === 'prjwebsite00000') as Project;
@@ -67,4 +68,28 @@ export const Canceled: Story = {
 
 export const Big: Story = {
   args: { project: activeProject, isBig: true }
+};
+
+// MOBILE_SPEC.md §5.7/§7 (batch d): the "mark as completed" confirmation moves to a `Sheet` on compact —
+// two full-width, `--touch-target` buttons.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  args: { project: activeProject },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+
+    const checkbox = canvasElement.querySelector<HTMLElement>('.js-checkbox');
+    if (!checkbox) {
+      throw new Error('Could not find the checkbox');
+    }
+    tap(checkbox);
+
+    const dialog = await body.findByRole('dialog');
+    // Let the `drop-fade-above` entrance animation finish before measuring (it starts translated).
+    await Promise.all(dialog.getAnimations().map(animation => animation.finished));
+    const view = canvasElement.ownerDocument.defaultView!;
+    expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0);
+    expect(await body.findByText('Mark as Completed')).toBeInTheDocument();
+    expect(await body.findByText('Mark as Cancelled')).toBeInTheDocument();
+  }
 };

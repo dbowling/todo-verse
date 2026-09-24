@@ -59,3 +59,19 @@
     background: hsl(0, 86%, 98%);
   }
 }
+
+/* MOBILE_SPEC.md §5.7/§7 (batch d): ProjectCheckbox's and TrashView's confirmations render inside a
+   `Sheet` on compact -- full-width, `--touch-target` (44pt) buttons instead of the fixed 300px popover. */
+@media (max-width: 767px) {
+  .c-popover {
+    width: 100%;
+  }
+
+  .c-popover__option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch-target);
+    font-size: rem(17px);
+  }
+}

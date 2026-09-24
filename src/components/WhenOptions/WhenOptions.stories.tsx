@@ -24,3 +24,8 @@ export const WithUpcomingDateSelected: Story = {
     selectedDate: addDays(new Date(), 5)
   }
 };
+
+// MOBILE_SPEC.md §5.7/§7 (batch d): full-width rows and a wider calendar when rendered inside a `Sheet`.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } }
+};

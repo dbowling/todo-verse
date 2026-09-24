@@ -61,3 +61,30 @@
     color: hsla(216, 83%, 60%, 1);
   }
 }
+
+/* MOBILE_SPEC.md §5.7/§7 (batch d): WhenOptions/DeadlineOptions/MoveOptions render inside a `Sheet` on
+   compact -- full-width rows with `--touch-target` (44pt) hit areas instead of the regular layout's
+   compact dropdown sizing. */
+@media (max-width: 767px) {
+  .c-options {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .c-options__item {
+    min-height: var(--touch-target);
+    padding: rem(10px) rem(8px);
+    font-size: rem(17px);
+  }
+
+  .c-options__text {
+    font-size: rem(17px);
+  }
+
+  .c-options__action {
+    min-height: var(--touch-target);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}

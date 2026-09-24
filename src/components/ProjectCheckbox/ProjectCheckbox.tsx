@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import clsx from 'clsx';
 import {
-  FloatingPortal,
   offset,
   flip,
   shift,
@@ -12,6 +11,7 @@ import {
 } from '@floating-ui/react';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
+import { ResponsivePopover } from '../ResponsivePopover';
 import {
   isCanceled,
   isCompleted,
@@ -97,36 +97,28 @@ export function ProjectCheckbox({
     >
       <ProgressPie progress={projectProgress(project, data)} isDashedBorder={someday} />
 
-      {isOpen && hasActiveTasks && (
-        <FloatingPortal>
-          <div
-            ref={refs.setFloating}
-            style={floatingStyles}
-            className="c-popover"
-            {...getFloatingProps()}
-          >
-            <div className="c-popover__inner">
-              <div className="c-popover__title">
-                This project contains {activeTasksCount} incomplete to-do
-                {activeTasksCount === 1 ? '' : 's'}.
-                <br />
-                What would you like to do with {activeTasksCount === 1 ? 'it' : 'them'}?
-              </div>
-
-              <div
-                className="c-popover__option"
-                onClick={() => markProjectAsCompleted('completed')}
-              >
-                Mark as Completed
-              </div>
-
-              <div className="c-popover__option" onClick={() => markProjectAsCompleted('canceled')}>
-                Mark as Cancelled
-              </div>
-            </div>
+      <ResponsivePopover
+        open={isOpen && hasActiveTasks}
+        onOpenChange={setIsOpen}
+        anchor={{ refs, floatingStyles, getFloatingProps }}
+      >
+        <div className="c-popover__inner">
+          <div className="c-popover__title">
+            This project contains {activeTasksCount} incomplete to-do
+            {activeTasksCount === 1 ? '' : 's'}.
+            <br />
+            What would you like to do with {activeTasksCount === 1 ? 'it' : 'them'}?
           </div>
-        </FloatingPortal>
-      )}
+
+          <div className="c-popover__option" onClick={() => markProjectAsCompleted('completed')}>
+            Mark as Completed
+          </div>
+
+          <div className="c-popover__option" onClick={() => markProjectAsCompleted('canceled')}>
+            Mark as Cancelled
+          </div>
+        </div>
+      </ResponsivePopover>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { autoUpdate, FloatingPortal, offset, size, useFloating } from '@floating-ui/react';
+import { autoUpdate, FloatingPortal, flip, offset, size, useFloating } from '@floating-ui/react';
 import {
   useRef,
   useState,
@@ -80,15 +80,24 @@ export function TagsField({ itemTags, addTag, removeTag, createTag }: TagsFieldP
 
   const tagOptions = computeTagOptions(normalizedInput);
 
+  // MOBILE_SPEC.md §5.3: the autocomplete stays anchored to the input on every layout (it's attached to
+  // a focused field with the on-screen keyboard up), but needs `flip()` and `size()` so it repositions
+  // and shrinks to fit above the keyboard. `size()`'s `availableHeight` already accounts for
+  // `window.visualViewport` on WebKit (see `@floating-ui/dom`'s `getViewportRect`), which is what
+  // shrinks when the iOS keyboard opens.
   const { refs, floatingStyles } = useFloating({
     open: areOptionsShown,
     placement: 'bottom-start',
     whileElementsMounted: autoUpdate,
     middleware: [
       offset(4),
+      flip({ padding: 8 }),
       size({
-        apply({ rects, elements }) {
+        padding: 8,
+        apply({ rects, elements, availableHeight }) {
           elements.floating.style.minWidth = `${rects.reference.width}px`;
+          elements.floating.style.maxHeight = `${Math.max(availableHeight, 120)}px`;
+          elements.floating.style.overflowY = 'auto';
         }
       })
     ]

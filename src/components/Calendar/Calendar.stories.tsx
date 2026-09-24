@@ -39,3 +39,8 @@ export const Interactive: Story = {
     return <Calendar selected={selected} onSelect={setSelected} />;
   }
 };
+
+// MOBILE_SPEC.md §5.7: day cells are at least 40x40px and the grid fills the sheet width on compact.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } }
+};

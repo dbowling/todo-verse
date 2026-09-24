@@ -97,3 +97,16 @@
     color: hsla(216, 83%, 60%, 1);
   }
 }
+
+/* MOBILE_SPEC.md §5.7: on compact the Calendar renders inside a `Sheet` -- day cells are at least
+   40x40px and the grid fills the sheet width. */
+@media (max-width: 767px) {
+  .ember-power-calendar {
+    width: 100%;
+  }
+
+  .ember-power-calendar-day {
+    min-height: 40px;
+    font-size: rem(15px);
+  }
+}
