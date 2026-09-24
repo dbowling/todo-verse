@@ -129,7 +129,7 @@
 
 /* MOBILE_SPEC.md §5.3/§5.5: there's no hover on a no-hover device, so the reset "x" — normally revealed
    by `:hover` — is always visible there, with its hit area grown to `--touch-target` (visual size
-   unchanged, via a transparent `::before` with negative inset, same technique as the checkbox in
+   unchanged, via a transparent, centered `::before`, same technique as the checkbox in
    `checkbox.css`). */
 @media (hover: none) {
   .c-item-form__value-reset {
@@ -138,7 +138,11 @@
     &::before {
       content: '';
       position: absolute;
-      inset: rem(-11px) rem(-9px);
+      top: 50%;
+      left: 50%;
+      width: var(--touch-target);
+      height: var(--touch-target);
+      transform: translate(-50%, -50%);
     }
   }
 }

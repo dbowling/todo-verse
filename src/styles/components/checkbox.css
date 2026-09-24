@@ -12,31 +12,30 @@
   cursor: pointer;
 
   /* MOBILE_SPEC.md §5.1: the checkbox hit area grows to `--touch-target` on no-hover devices, using a
-     transparent `::before` with negative inset — the visual size (set above) stays the same. `.is-touch`
-     applies the identical rule outside the media query: this project's headless test browser (Vitest +
-     Playwright, no `hasTouch`/mobile emulation — see `mobile-spec-common.md`) can't make
-     `(hover: none)` match, so a story that needs to assert the hit area adds this class instead of
-     relying on the media query. Real touch devices only ever hit the `@media` branch. */
+     transparent, centered `::before` — the visual size (set above) stays the same, whatever the
+     checkbox's size or border. `.is-touch` applies the identical rule outside the media query: the
+     headless test browser (Vitest + Playwright, no touch emulation) can't make `(hover: none)` match,
+     so the hit-area story adds this class instead. Real touch devices only hit the `@media` branch. */
   @media (hover: none) {
     &::before {
       content: '';
       position: absolute;
-      inset: calc((var(--touch-target) - rem(16px)) / -2);
-    }
-
-    &.c-checkbox--big::before {
-      inset: calc((var(--touch-target) - rem(24px)) / -2);
+      top: 50%;
+      left: 50%;
+      width: var(--touch-target);
+      height: var(--touch-target);
+      transform: translate(-50%, -50%);
     }
   }
 
   &.is-touch::before {
     content: '';
     position: absolute;
-    inset: calc((var(--touch-target) - rem(16px)) / -2);
-  }
-
-  &.is-touch.c-checkbox--big::before {
-    inset: calc((var(--touch-target) - rem(24px)) / -2);
+    top: 50%;
+    left: 50%;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    transform: translate(-50%, -50%);
   }
 
   .is-someday & {
