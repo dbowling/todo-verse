@@ -9,3 +9,13 @@
   z-index: var(--z-index-sortable-item);
   position: relative;
 }
+
+/* `MOBILE_SPEC.md` §5.4: `ItemsList`, `SidebarNav` and `SubtasksList` all use `useSortableSensors()`
+   (`MouseSensor` + `TouchSensor`). While a touch drag is active, the dragged list's container gets
+   `touch-action: none` so the browser doesn't also try to scroll the page — restored once the drag
+   ends or is cancelled. */
+.c-items-list.is-touch-dragging,
+.c-sidebar-nav.is-touch-dragging,
+.c-subtasks.is-touch-dragging {
+  touch-action: none;
+}

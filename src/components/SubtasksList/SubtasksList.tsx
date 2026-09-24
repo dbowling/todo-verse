@@ -2,14 +2,15 @@ import { useState } from 'react';
 import {
   closestCenter,
   DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent
+  type DragCancelEvent,
+  type DragEndEvent,
+  type DragStartEvent
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import clsx from 'clsx';
 import type { Subtask } from '../../models/types';
 import { generateId } from '../../state';
+import { useSortableSensors } from '../../hooks/useSortableSensors';
 import { Icon } from '../Icon';
 import { TextInput } from '../TextInput';
 import { SubtasksItem } from '../SubtasksItem';
@@ -17,7 +18,7 @@ import { SubtasksItem } from '../SubtasksItem';
 // Ports `../app/components/subtasks-list.js` + `../app/templates/components/subtasks-list.hbs`.
 //
 // `ember-sortable`'s `{{#sortable-group onChange=(action @reorderItems)}}` is replaced by
-// `@dnd-kit/core` + `@dnd-kit/sortable` (`distance=2` -> `PointerSensor`'s `activationConstraint`).
+// `@dnd-kit/core` + `@dnd-kit/sortable`, sensors from `useSortableSensors()` (`MOBILE_SPEC.md` §5.4).
 // `ember-animated`'s `eachTransition` (move/fade) is dropped per the conversion spec (plain CSS only).
 //
 // The Ember component mutates the *same* `items` array reference it was handed (`items.addObject`,
@@ -37,7 +38,11 @@ export function SubtasksList({ items, reorderItems }: SubtasksListProps) {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newItemName, setNewItemName] = useState('');
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 2 } }));
+  const sensors = useSortableSensors();
+  // `MOBILE_SPEC.md` §5.4: during a touch drag the list gets `touch-action: none` so the page doesn't
+  // scroll while dragging (`TouchSensor`'s activator event is `touchstart`; `MouseSensor`'s is
+  // `mousedown`).
+  const [isTouchDragging, setIsTouchDragging] = useState(false);
 
   function createItem(name: string) {
     if (!name) {
@@ -83,7 +88,19 @@ export function SubtasksList({ items, reorderItems }: SubtasksListProps) {
     reorderItems(items.map(i => (i.id === item.id ? { ...i, name } : i)));
   }
 
+  function isTouchDragEvent(event: DragStartEvent | DragEndEvent | DragCancelEvent) {
+    return event.activatorEvent.type === 'touchstart';
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    if (isTouchDragEvent(event)) {
+      setIsTouchDragging(true);
+    }
+  }
+
   function handleDragEnd(event: DragEndEvent) {
+    setIsTouchDragging(false);
+
     const { active, over } = event;
     if (!over || active.id === over.id) {
       return;
@@ -98,14 +115,24 @@ export function SubtasksList({ items, reorderItems }: SubtasksListProps) {
     reorderItems(arrayMove(items, oldIndex, newIndex));
   }
 
+  function handleDragCancel() {
+    setIsTouchDragging(false);
+  }
+
   function handleNewItemEnter() {
     createItem(newItemName);
     setNewItemName('');
   }
 
   return (
-    <div className="c-subtasks">
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+    <div className={clsx('c-subtasks', isTouchDragging && 'is-touch-dragging')}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
         <SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
           {items.map(item => (
             <SubtasksItem

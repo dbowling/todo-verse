@@ -51,7 +51,9 @@ export function SubtasksItem({
   renameItem
 }: SubtasksItemProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id
+  });
 
   function setRefs(node: HTMLDivElement | null) {
     rootRef.current = node;
@@ -110,7 +112,8 @@ export function SubtasksItem({
       className={clsx(
         'c-subtasks__item',
         item.isCompleted && 'is-completed',
-        isEditing && 'is-editing'
+        isEditing && 'is-editing',
+        isDragging && 'is-dragging'
       )}
     >
       <div className="c-subtasks__checkbox" onClick={() => toggleItem(item)}>

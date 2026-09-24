@@ -1,12 +1,11 @@
-import { type MouseEvent, type ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
   DndContext,
+  type DragCancelEvent,
   type DragEndEvent,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors
+  type DragStartEvent,
+  closestCenter
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -25,6 +24,7 @@ import {
 } from '../../models/selectors';
 import { compareOrder } from '../../models/order';
 import { useThings } from '../../state';
+import { useSortableSensors } from '../../hooks/useSortableSensors';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
 
@@ -75,7 +75,7 @@ interface SidebarNavProjectItemProps {
 }
 
 function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectItemProps) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: project.id
   });
 
@@ -93,7 +93,10 @@ function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectI
     <a
       ref={setNodeRef}
       href="#"
-      className={clsx('c-sidebar-nav__item-wrap', { 'is-active': active })}
+      className={clsx('c-sidebar-nav__item-wrap', {
+        'is-active': active,
+        'is-dragging': isDragging
+      })}
       onClick={handleClick}
       style={style}
       {...attributes}
@@ -112,7 +115,11 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
   const { data, view, setView, actions, now } = useThings();
   const doReorderItems = reorderItems ?? actions.reorderItems;
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 2 } }));
+  const sensors = useSortableSensors();
+  // `MOBILE_SPEC.md` §5.4: during a touch drag the sidebar gets `touch-action: none` so the page
+  // doesn't scroll while dragging (`TouchSensor`'s activator event is `touchstart`; `MouseSensor`'s is
+  // `mousedown`).
+  const [isTouchDragging, setIsTouchDragging] = useState(false);
 
   const inboxCount = data.tasks.filter(task => isTaskShownInInbox(task, now)).length;
   const todayCount =
@@ -125,7 +132,19 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
     .sort(compareOrder)
     .map(project => ({ ...project, progress: projectProgress(project, data) }));
 
+  function isTouchDragEvent(event: DragStartEvent | DragEndEvent | DragCancelEvent) {
+    return event.activatorEvent.type === 'touchstart';
+  }
+
+  const handleDragStart = (event: DragStartEvent) => {
+    if (isTouchDragEvent(event)) {
+      setIsTouchDragging(true);
+    }
+  };
+
   const handleDragEnd = (event: DragEndEvent) => {
+    setIsTouchDragging(false);
+
     const { active, over } = event;
     if (!over || active.id === over.id) {
       return;
@@ -141,8 +160,12 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
     doReorderItems(arrayMove(ids, oldIndex, newIndex));
   };
 
+  const handleDragCancel = () => {
+    setIsTouchDragging(false);
+  };
+
   return (
-    <div className="c-sidebar-nav">
+    <div className={clsx('c-sidebar-nav', isTouchDragging && 'is-touch-dragging')}>
       <div className="c-sidebar-nav__section">
         <NavLink
           view="inbox"
@@ -194,7 +217,13 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
         </NavLink>
       </div>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
         <SortableContext
           items={activeProjects.map(project => project.id)}
           strategy={verticalListSortingStrategy}

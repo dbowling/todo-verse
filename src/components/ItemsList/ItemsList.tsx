@@ -1,11 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   DndContext,
-  PointerSensor,
   closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent
+  type DragCancelEvent,
+  type DragEndEvent,
+  type DragStartEvent
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -17,6 +16,7 @@ import { CSS } from '@dnd-kit/utilities';
 import clsx from 'clsx';
 import type { Item } from '../../models/types';
 import { useItemSelector, useTaskEditor, useThings } from '../../state';
+import { useSortableSensors } from '../../hooks/useSortableSensors';
 import { ItemsProject } from '../ItemsProject';
 import { ItemsTask } from '../ItemsTask';
 
@@ -25,8 +25,8 @@ import { ItemsTask } from '../ItemsTask';
 // `{{#sortable-group onChange=(route-action "reorderItems")}}` + `{{#sortable-item class=(if
 // (is-selected item) 'is-selected') ... handle=(if (eq @isSortable false) ".does-not-exist"
 // ".is-sortable")}}` (`ember-sortable`) become `@dnd-kit/core`'s `DndContext` + `@dnd-kit/sortable`'s
-// `SortableContext`, matching the pattern established by `SidebarNav`/`SubtasksList` (`distance=2` ->
-// `PointerSensor`'s `activationConstraint`). Unlike those, `items-task`/`items-project`'s CSS
+// `SortableContext`, matching the pattern established by `SidebarNav`/`SubtasksList` (sensors come from
+// `useSortableSensors()`, `MOBILE_SPEC.md` §5.4). Unlike those, `items-task`/`items-project`'s CSS
 // (`item.css`'s `.is-selected & { background }` / `.is-selected + .is-selected &`) targets the
 // *wrapper* the `{{#sortable-item}}` block puts around each row, not the row itself — so `SortableItem`
 // below reinstates that wrapper `<div>`, carrying `useSortable`'s attributes/listeners/transform and
@@ -82,9 +82,25 @@ export function ItemsList({ items, isSortable = true, selectBetween }: ItemsList
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 2 } }));
+  const sensors = useSortableSensors();
+  // `MOBILE_SPEC.md` §5.4: during a touch drag the list gets `touch-action: none` so the page doesn't
+  // scroll while dragging. `TouchSensor`'s activator event is `touchstart`; `MouseSensor`'s is
+  // `mousedown` — checking `activatorEvent.type` tells them apart without any pointer-type plumbing.
+  const [isTouchDragging, setIsTouchDragging] = useState(false);
+
+  function isTouchDragEvent(event: DragStartEvent | DragEndEvent | DragCancelEvent) {
+    return event.activatorEvent.type === 'touchstart';
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    if (isTouchDragEvent(event)) {
+      setIsTouchDragging(true);
+    }
+  }
 
   function handleDragEnd(event: DragEndEvent) {
+    setIsTouchDragging(false);
+
     if (!isSortable) {
       return;
     }
@@ -104,27 +120,39 @@ export function ItemsList({ items, isSortable = true, selectBetween }: ItemsList
     actions.reorderItems(arrayMove(ids, oldIndex, newIndex));
   }
 
-  return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
-        {items.map(item => {
-          // `handle=(if (eq @isSortable false) ".does-not-exist" ".is-sortable")`: disabled outright
-          // when the list isn't sortable, and also while a task is mid-edit (mirroring `items-task`'s
-          // `isSortable: not(isEditing)` classNameBinding, which removed the `.is-sortable` handle class).
-          const editing = item.kind !== 'project' && taskEditor.isEditing(item.id);
-          const disabled = !isSortable || editing;
-          const selected = itemSelector.isSelected(item.id);
+  function handleDragCancel() {
+    setIsTouchDragging(false);
+  }
 
-          return (
-            <SortableItem key={item.id} id={item.id} disabled={disabled} selected={selected}>
-              {item.kind === 'project' ? (
-                <ItemsProject item={item} selectBetween={selectBetween} />
-              ) : (
-                <ItemsTask task={item} selectBetween={selectBetween} />
-              )}
-            </SortableItem>
-          );
-        })}
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+    >
+      <SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
+        <div className={clsx('c-items-list', isTouchDragging && 'is-touch-dragging')}>
+          {items.map(item => {
+            // `handle=(if (eq @isSortable false) ".does-not-exist" ".is-sortable")`: disabled outright
+            // when the list isn't sortable, and also while a task is mid-edit (mirroring `items-task`'s
+            // `isSortable: not(isEditing)` classNameBinding, which removed the `.is-sortable` handle class).
+            const editing = item.kind !== 'project' && taskEditor.isEditing(item.id);
+            const disabled = !isSortable || editing;
+            const selected = itemSelector.isSelected(item.id);
+
+            return (
+              <SortableItem key={item.id} id={item.id} disabled={disabled} selected={selected}>
+                {item.kind === 'project' ? (
+                  <ItemsProject item={item} selectBetween={selectBetween} />
+                ) : (
+                  <ItemsTask task={item} selectBetween={selectBetween} />
+                )}
+              </SortableItem>
+            );
+          })}
+        </div>
       </SortableContext>
     </DndContext>
   );

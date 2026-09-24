@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fireEvent, fn, waitFor } from 'storybook/test';
 import type { Item } from '../../models/types';
 import { projects, sampleData, tasks } from '../../fixtures/sampleData';
 import { sortByOrder } from '../../models/order';
+import { useThings } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsList } from './ItemsList';
 
@@ -50,4 +51,100 @@ export const Empty: Story = {
 
 export const ReadOnlyLogbook: Story = {
   args: { items: logbookItems, isSortable: false }
+};
+
+// `MOBILE_SPEC.md` §5.4: `ItemsList` uses `useSortableSensors()` (`MouseSensor` + `TouchSensor`) in place
+// of a bare `PointerSensor`. These two stories exercise the sensor wiring end-to-end against a real
+// `ThingsProvider` (the global decorator, `.storybook/preview.tsx`) — items are re-derived from context
+// on every render, so a successful drag is visible as a DOM order change, not just a callback spy.
+function DragReorderDemo() {
+  const { data } = useThings();
+  const items = sortByOrder(
+    data.tasks.filter(task => task.id === 'tskstandup00000' || task.id === 'tsktaxdocs00000')
+  );
+
+  return (
+    <div className="c-folder">
+      <ItemsList items={items} />
+    </div>
+  );
+}
+
+function getOrder(canvasElement: HTMLElement) {
+  return Array.from(canvasElement.querySelectorAll('[data-item-id]')).map(el =>
+    el.getAttribute('data-item-id')
+  );
+}
+
+export const MouseDragReorders: Story = {
+  render: () => <DragReorderDemo />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(getOrder(canvasElement)).toEqual(['tskstandup00000', 'tsktaxdocs00000'])
+    );
+    // Let the test harness's own viewport/layout settle (it can still fire a `resize` shortly after
+    // mount) before starting the drag — dnd-kit's sensors cancel an in-progress drag on `resize`.
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const first = canvasElement
+      .querySelector('[data-item-id="tskstandup00000"]')!
+      .closest('.sortable-item')!;
+    const second = canvasElement
+      .querySelector('[data-item-id="tsktaxdocs00000"]')!
+      .closest('.sortable-item')!;
+
+    const firstRect = first.getBoundingClientRect();
+    const secondRect = second.getBoundingClientRect();
+
+    fireEvent.mouseDown(first, { button: 0, clientX: firstRect.x + 10, clientY: firstRect.y + 5 });
+    // The `MouseSensor` activation constraint is `distance: 2` — the same feel as before — so the drag
+    // only starts once the pointer has moved past that threshold.
+    fireEvent.mouseMove(document, { clientX: firstRect.x + 10, clientY: firstRect.y + 10 });
+    await waitFor(() => expect(first).toHaveClass('is-dragging'));
+
+    // Move past the second item's center so `closestCenter` picks it as the drop target.
+    fireEvent.mouseMove(document, {
+      clientX: secondRect.x + 10,
+      clientY: secondRect.y + secondRect.height - 2
+    });
+    fireEvent.mouseUp(document);
+
+    await waitFor(() =>
+      expect(getOrder(canvasElement)).toEqual(['tsktaxdocs00000', 'tskstandup00000'])
+    );
+    expect(first).not.toHaveClass('is-dragging');
+  }
+};
+
+export const TouchLongPressActivatesDrag: Story = {
+  render: () => <DragReorderDemo />,
+  play: async ({ canvasElement }) => {
+    const item = canvasElement
+      .querySelector('[data-item-id="tskstandup00000"]')!
+      .closest('.sortable-item')!;
+    const container = canvasElement.querySelector('.c-items-list')!;
+    const rect = item.getBoundingClientRect();
+    const touch = new Touch({
+      identifier: 0,
+      target: item,
+      clientX: rect.x + 10,
+      clientY: rect.y + 5
+    });
+
+    fireEvent.touchStart(item, { touches: [touch], changedTouches: [touch] });
+
+    // The `TouchSensor` activation constraint is a 250ms delay with an 8px tolerance — waiting past it
+    // without moving lets the long-press begin a drag rather than being read as a tap/scroll.
+    await waitFor(
+      () => {
+        expect(container).toHaveClass('is-touch-dragging');
+        expect(item).toHaveClass('is-dragging');
+      },
+      { timeout: 1000 }
+    );
+
+    fireEvent.touchEnd(item, { touches: [], changedTouches: [touch] });
+
+    await waitFor(() => expect(container).not.toHaveClass('is-touch-dragging'));
+  }
 };

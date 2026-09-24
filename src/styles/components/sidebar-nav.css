@@ -6,6 +6,14 @@
   text-decoration: none;
 }
 
+/* `useSortable`'s drag state (`MOBILE_SPEC.md` §5.4), mirroring `sortable-item.css`'s
+   `.sortable-item.is-dragging` — `SidebarNavProjectItem` applies `useSortable` directly to this
+   element rather than a separate wrapper. */
+.c-sidebar-nav__item-wrap.is-dragging {
+  position: relative;
+  z-index: var(--z-index-sortable-item);
+}
+
 .c-sidebar-nav__item {
   display: flex;
   align-items: center;

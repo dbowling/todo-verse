@@ -12,6 +12,13 @@
   &.is-editing {
     background: #f5f5f5;
   }
+
+  /* `useSortable`'s drag state (`MOBILE_SPEC.md` §5.4), mirroring `sortable-item.css`'s
+     `.sortable-item.is-dragging`. */
+  &.is-dragging {
+    position: relative;
+    z-index: var(--z-index-sortable-item);
+  }
 }
 
 .c-subtasks__checkbox {
@@ -82,9 +89,25 @@
 }
 
 .c-subtasks__action--handle {
+  position: relative;
+
   svg {
     width: rem(10px);
     height: rem(10px);
+  }
+
+  /* `MOBILE_SPEC.md` §5.4: the drag handle grows to `--touch-target` on no-hover devices without
+     changing its visual size — a transparent, centered hit-area proxy rather than real padding. */
+  @media (hover: none) {
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--touch-target);
+      height: var(--touch-target);
+      transform: translate(-50%, -50%);
+    }
   }
 }
 
