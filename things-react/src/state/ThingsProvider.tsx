@@ -1,8 +1,20 @@
+import type { Ref } from 'react';
 import type { ReactNode } from 'react';
-import { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { Task, ThingsData, View } from '../models/types';
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
+import type { Project, Tag, Task, ThingsData, View } from '../models/types';
 import { createActions, type ThingsActions } from './actions';
-import { reducer } from './reducer';
+import type { Change } from './diff';
+import { diffThingsData } from './diff';
+import { diffChangedFields, TASK_PATCH_KEYS } from './fieldDiff';
+import { REMOTE_ACTION_TYPES, reducer, type Action, type TaskPatch } from './reducer';
 
 // ---------------------------------------------------------------------------
 // `useThings` — ports `../app/routes/application.js` (model + actions) and the `view`/router concept.
@@ -13,9 +25,46 @@ export interface ThingsContextValue {
   view: View;
   setView(view: View): void;
   actions: ThingsActions;
+  /** Current time, refreshed every 30s (`../app/services/clock.js`). Also what `isToday`/`isUpcoming`/
+   * `effectiveWhen` should be given so a scheduled item's bucket updates live without rewriting the
+   * record — see `models/selectors.ts`. `useClock()` returns this same value. */
+  now: Date;
+  /** Imperative handle for applying changes that came from another device/the backend. Transport-
+   * agnostic: nothing here talks to a network — a PocketBase (or other) adapter built later calls these
+   * (or the equivalent `syncRef` handle, for non-React adapter code) when it receives a realtime event. */
+  sync: ThingsSync;
 }
 
 export const ThingsContext = createContext<ThingsContextValue | null>(null);
+
+// ---------------------------------------------------------------------------
+// Sync — transport-agnostic hooks for a future persistence/realtime layer. See DATA_MODEL.md §6.
+// ---------------------------------------------------------------------------
+
+export type RemoteUpsert =
+  | { collection: 'tasks'; record: Task }
+  | { collection: 'projects'; record: Project }
+  | { collection: 'tags'; record: Tag };
+
+export interface ThingsSync {
+  /** Insert-or-replace-by-id a record that arrived from another device/the backend. */
+  applyRemoteUpsert(upsert: RemoteUpsert): void;
+  /** A record was deleted on another device/the backend. Cascades like the local delete paths do
+   * (removing a project removes its tasks; removing a tag strips it from every `tagIds`). */
+  applyRemoteDelete(collection: 'tasks' | 'projects' | 'tags', id: string): void;
+  /** Full resync after a reconnect refetch. */
+  replaceAll(data: ThingsData): void;
+  /** Two devices created a same-named tag while offline: fold `fromId` into `toId`. */
+  mergeTag(fromId: string, toId: string): void;
+}
+
+export interface LocalChangeEvent {
+  action: Action;
+  /** What changed, ready to send to a backend as one atomic batch — see `diffThingsData`. */
+  changes: Change[];
+  prev: ThingsData;
+  next: ThingsData;
+}
 
 // ---------------------------------------------------------------------------
 // `useItemSelector` — ports `../app/services/item-selector.js`.
@@ -63,6 +112,11 @@ export interface TaskEditorContextValue {
   isEditing(id: string): boolean;
   edit(task: Task): void;
   update(patch: Partial<TaskDraft>): void;
+  /** Diffs the current draft against the immutable snapshot taken by `edit()`, deep-comparing arrays
+   * (`tagIds`, `subtasks`) and `Date`s by `getTime()`. Returns only the fields that actually changed, so
+   * committing an edit (`ItemsTask`'s `stopEditing`) doesn't overwrite fields another device changed on
+   * the same task while this one was mid-edit. Empty if nothing changed. */
+  changes(): TaskPatch;
   clear(): void;
 }
 
@@ -115,15 +169,72 @@ function castArray(value: string | string[]): string[] {
 export interface ThingsProviderProps {
   initialData?: ThingsData;
   initialView?: View;
+  /** Called once per LOCAL action that produced at least one change (never for a remote-origin action
+   * applied via `sync`/`syncRef` — that would echo the change right back out). Fired from an effect
+   * after the state commits, never during render, and exactly once per action even under React
+   * StrictMode. A future PocketBase adapter sends `changes` as one batch. */
+  onLocalChange?(event: LocalChangeEvent): void;
+  /** Imperative handle so non-React adapter code (a realtime subscription callback, outside any
+   * component) can push remote changes into the store without needing to be a React consumer. Mirrors
+   * `useThings().sync`. */
+  syncRef?: Ref<ThingsSync>;
   children: ReactNode;
 }
 
 const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
 
-export function ThingsProvider({ initialData, initialView = 'inbox', children }: ThingsProviderProps) {
-  const [data, dispatch] = useReducer(reducer, initialData ?? EMPTY_DATA);
+export function ThingsProvider({
+  initialData,
+  initialView = 'inbox',
+  onLocalChange,
+  syncRef,
+  children
+}: ThingsProviderProps) {
+  const [data, setData] = useState<ThingsData>(initialData ?? EMPTY_DATA);
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  const onLocalChangeRef = useRef(onLocalChange);
+  onLocalChangeRef.current = onLocalChange;
+  const pendingChangesRef = useRef<LocalChangeEvent[]>([]);
+
+  // Wraps the pure `reducer`: computes the next state synchronously (off `dataRef.current`, not a
+  // `setData` updater callback, so this never runs twice under StrictMode's updater-purity check),
+  // commits it, and — for local-origin actions only — records a diff to flush from an effect after
+  // commit. `sync`/`syncRef` (remote-origin actions, see `REMOTE_ACTION_TYPES`) dispatch through this
+  // same function but never enqueue a change, which is what prevents an adapter from echoing a change it
+  // just applied right back out to itself.
+  const dispatch = useCallback((action: Action) => {
+    const prev = dataRef.current;
+    const next = reducer(prev, action);
+    if (next === prev) {
+      return;
+    }
+
+    dataRef.current = next;
+    setData(next);
+
+    if (!REMOTE_ACTION_TYPES.has(action.type)) {
+      const changes = diffThingsData(prev, next);
+      if (changes.length > 0) {
+        pendingChangesRef.current.push({ action, changes, prev, next });
+      }
+    }
+  }, []);
+
+  // Flushes any changes `dispatch` queued during the render that just committed. Runs after every
+  // commit (cheap no-op when nothing is pending) rather than being keyed to `data`, so it can't miss a
+  // batch of dispatches that netted out to a `data` identity change already seen by a previous effect.
+  useEffect(() => {
+    if (pendingChangesRef.current.length === 0) {
+      return;
+    }
+    const batch = pendingChangesRef.current;
+    pendingChangesRef.current = [];
+    for (const event of batch) {
+      onLocalChangeRef.current?.(event);
+    }
+  });
 
   const [view, setViewState] = useState<View>(initialView);
   const viewRef = useRef(view);
@@ -138,9 +249,17 @@ export function ThingsProvider({ initialData, initialView = 'inbox', children }:
 
   // task-editor.js
   const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
+  const taskSnapshotRef = useRef<TaskDraft | null>(null);
 
   // modal
   const [modal, setModal] = useState<Modal | null>(null);
+
+  // clock.js — shared with `useClock()`, refreshed every 30s.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   // `../app/routes/application.js` `willTransition` action.
   const setView = useCallback((next: View) => {
@@ -151,21 +270,35 @@ export function ThingsProvider({ initialData, initialView = 'inbox', children }:
 
   const actions = useMemo(
     () => createActions(dispatch, () => dataRef.current, () => viewRef.current, setView),
-    [setView]
+    [dispatch, setView]
   );
+
+  const sync = useMemo<ThingsSync>(
+    () => ({
+      applyRemoteUpsert: upsert => dispatch({ type: 'APPLY_REMOTE_UPSERT', ...upsert }),
+      applyRemoteDelete: (collection, id) => dispatch({ type: 'APPLY_REMOTE_DELETE', collection, id }),
+      replaceAll: nextData => dispatch({ type: 'REPLACE_ALL', data: nextData }),
+      mergeTag: (fromId, toId) => dispatch({ type: 'MERGE_TAG', fromId, toId })
+    }),
+    [dispatch]
+  );
+
+  useImperativeHandle(syncRef, () => sync, [sync]);
+
+  // If the task currently being edited was removed by a remote delete, drop the stale draft instead of
+  // letting `stopEditing` resurrect a task that no longer exists. An update (not a removal) intentionally
+  // leaves the draft alone — the field-level patch from `changes()` is what reconciles it on commit.
+  useEffect(() => {
+    if (taskDraft && !data.tasks.some(task => task.id === taskDraft.id)) {
+      taskSnapshotRef.current = null;
+      setTaskDraft(null);
+    }
+  }, [data.tasks, taskDraft]);
 
   const thingsValue = useMemo<ThingsContextValue>(
-    () => ({ data, view, setView, actions }),
-    [data, view, setView, actions]
+    () => ({ data, view, setView, actions, now, sync }),
+    [data, view, setView, actions, now, sync]
   );
-
-  // `../app/services/data.js` `updateUpcomingItems` task: every 2s, flip due "upcoming" items to "today".
-  useEffect(() => {
-    const interval = setInterval(() => {
-      dispatch({ type: 'ADVANCE_DUE_UPCOMING_ITEMS', now: new Date(new Date().toDateString()) });
-    }, 2000);
-    return () => clearInterval(interval);
-  }, []);
 
   const itemSelectorValue = useMemo<ItemSelectorContextValue>(() => {
     const isSelected = (id: string) => selectedIds.includes(id);
@@ -262,8 +395,8 @@ export function ThingsProvider({ initialData, initialView = 'inbox', children }:
     () => ({
       task: taskDraft,
       isEditing: (id: string) => taskDraft !== null && taskDraft.id === id,
-      edit: (task: Task) =>
-        setTaskDraft({
+      edit: (task: Task) => {
+        const draft: TaskDraft = {
           id: task.id,
           name: task.name,
           notes: task.notes,
@@ -279,9 +412,23 @@ export function ThingsProvider({ initialData, initialView = 'inbox', children }:
           deletedAt: task.deletedAt,
           projectId: task.projectId,
           tagIds: task.tagIds
-        }),
+        };
+        // Immutable snapshot of the original task, kept outside React state so later `update()` calls
+        // (which replace `taskDraft`) can't disturb it. `changes()` diffs against this.
+        taskSnapshotRef.current = draft;
+        setTaskDraft(draft);
+      },
       update: (patch: Partial<TaskDraft>) => setTaskDraft(prev => (prev ? { ...prev, ...patch } : prev)),
-      clear: () => setTaskDraft(null)
+      changes: (): TaskPatch => {
+        if (!taskDraft || !taskSnapshotRef.current) {
+          return {};
+        }
+        return diffChangedFields(taskSnapshotRef.current, taskDraft, TASK_PATCH_KEYS);
+      },
+      clear: () => {
+        taskSnapshotRef.current = null;
+        setTaskDraft(null);
+      }
     }),
     [taskDraft]
   );

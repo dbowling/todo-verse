@@ -91,6 +91,20 @@ The reducer in `src/state/` is pure, so you can add persistence on top of it.
 
 Stories can override the store with `parameters.things = { initialData, initialView }`.
 
+### Sync hooks
+
+`ThingsProvider` is built for a multi-device realtime backend (PocketBase), even though nothing in this package
+talks to a network. Two props exist for a persistence/sync adapter to plug into:
+
+- `onLocalChange({ action, changes, prev, next })` — fires once per local action, with `changes` (a field-level
+  create/update/delete diff, from `diffThingsData`) ready to send to a backend.
+- `syncRef` — an imperative handle (`{ applyRemoteUpsert, applyRemoteDelete, replaceAll, mergeTag }`, also
+  exposed as `useThings().sync`) for applying changes that arrive from another device.
+
+See **[DATA_MODEL.md § Sync strategy](DATA_MODEL.md#6-sync-strategy)** for the full adapter contract, including a
+PocketBase adapter sketch. The `App/ThingsApp → SyncLog` Storybook story shows every `onLocalChange` event live as
+you interact with the app.
+
 ## Dependency mapping (Ember → React)
 
 | Ember | React |
@@ -106,5 +120,8 @@ Stories can override the store with `parameters.things = { initialData, initialV
 | ember-keyboard | `useKeyboard` hook |
 | ember-elsewhere | `useModal` + portal |
 | ember-animated | removed (no animations) |
+
+`fractional-indexing` has no Ember equivalent — it's new, used for the `order` field's conflict-free sort keys
+(see [DATA_MODEL.md §3.3](DATA_MODEL.md#33-ordering)).
 
 `CONVERSION_SPEC.md` has the full conversion rules. `DATA_MODEL.md` describes the data structures and how they map to a PocketBase backend.

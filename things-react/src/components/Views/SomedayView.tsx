@@ -9,8 +9,8 @@ import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/someday.hbs` + `../app/controllers/someday.js`.
 export function SomedayView() {
-  const { data, setView } = useThings();
-  const view = somedayView(data);
+  const { data, setView, now } = useThings();
+  const view = somedayView(data, now);
   const [isProjectListShown, setIsProjectListShown] = useState(false);
 
   const laterProjects = useFilterByTags(view.laterProjects);
@@ -36,7 +36,7 @@ export function SomedayView() {
 
           {isProjectListShown
             && activeProjects.map(project => {
-              const tasks = getProjectTasks(data, project.id).filter(task => isTaskShownInSomeday(task, data));
+              const tasks = getProjectTasks(data, project.id).filter(task => isTaskShownInSomeday(task, data, now));
 
               return (
                 <div className="c-folder__group" key={project.id}>

@@ -3,7 +3,8 @@
 // returns. Items are addressed by id everywhere (never by object reference).
 
 import type { Dispatch } from 'react';
-import type { Project, Status, Task, ThingsData, View, When } from '../models/types';
+import type { Status, ThingsData, View, When } from '../models/types';
+import { keyAfterLast } from '../models/order';
 import { generateId } from './id';
 import type { Action, ProjectPatch, TaskPatch } from './reducer';
 
@@ -113,11 +114,7 @@ export function createActions(
 
       const projectId = typeof view === 'object' ? view.project : null;
       const id = generateId('task');
-      const lastTask = data.tasks.reduce<Task | null>(
-        (last, task) => (!last || task.order > last.order ? task : last),
-        null
-      );
-      const order = lastTask ? lastTask.order + 1 : 0;
+      const order = keyAfterLast(data.tasks);
 
       dispatch({ type: 'CREATE_TASK', id, order, isInbox, when, projectId });
       return id;
@@ -126,11 +123,7 @@ export function createActions(
     createProject() {
       const data = getData();
       const id = generateId('project');
-      const lastProject = data.projects.reduce<Project | null>(
-        (last, project) => (!last || project.order > last.order ? project : last),
-        null
-      );
-      const order = lastProject ? lastProject.order + 1 : 0;
+      const order = keyAfterLast(data.projects);
 
       dispatch({ type: 'CREATE_PROJECT', id, order });
       setView({ project: id });
@@ -138,6 +131,13 @@ export function createActions(
     },
 
     createTag(name) {
+      const data = getData();
+      const trimmed = name.trim();
+      const existing = data.tags.find(tag => tag.name.trim().toLowerCase() === trimmed.toLowerCase());
+      if (existing) {
+        return existing.id;
+      }
+
       const id = generateId('tag');
       dispatch({ type: 'CREATE_TAG', id, name });
       return id;

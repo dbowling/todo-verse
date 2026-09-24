@@ -1,4 +1,5 @@
 import { isActive, projectProgress } from '../../models/selectors';
+import { compareOrder } from '../../models/order';
 import { useThings } from '../../state/hooks';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
@@ -11,8 +12,11 @@ export interface MoveOptionsProps {
 }
 
 export function MoveOptions({ moveToInbox, moveToProject }: MoveOptionsProps) {
-  const { data } = useThings();
-  const activeProjects = data.projects.filter(isActive).slice().sort((a, b) => a.order - b.order);
+  const { data, now } = useThings();
+  const activeProjects = data.projects
+    .filter(project => isActive(project, now))
+    .slice()
+    .sort(compareOrder);
 
   return (
     <div className="c-options">

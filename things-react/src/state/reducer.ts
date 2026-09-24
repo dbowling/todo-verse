@@ -1,12 +1,13 @@
 // Pure `(data, action) => data` reducer porting every mutation in `../app/routes/application.js`
-// (its `actions` hash) plus the pieces of `../app/services/data.js` that mutate items (the
-// upcoming-to-today timer). Persistence (`item.save()` / debounced `this.save()`) is intentionally
-// dropped — everything here is synchronous, in-memory, and pure so a persistence layer can be layered
-// on top later.
+// (its `actions` hash). Persistence (`item.save()` / debounced `this.save()`) is intentionally
+// dropped — everything here is synchronous, in-memory, and pure so a persistence layer (see
+// `ThingsProvider`'s `onLocalChange`/`sync`) can be layered on top. The upcoming-to-today "timer" from
+// `../app/services/data.js` is gone too: that bucket is now derived at read time (`models/selectors.ts`'s
+// `isToday`/`isUpcoming`/`effectiveWhen`, given `now`) instead of being written back into the record.
 
-import { differenceInCalendarDays } from 'date-fns';
-import type { Item, Project, Status, Task, ThingsData, When } from '../models/types';
+import type { Item, Project, Status, Tag, Task, ThingsData, When } from '../models/types';
 import { getProject, isProcessed, projectActiveTasks } from '../models/selectors';
+import { keyAfterLast, reorderKeys } from '../models/order';
 
 export type TaskPatch = Partial<
   Pick<
@@ -63,20 +64,41 @@ export type Action =
   | {
       type: 'CREATE_TASK';
       id: string;
-      order: number;
+      order: string;
       isInbox: boolean;
       when: When;
       projectId: string | null;
     }
-  | { type: 'CREATE_PROJECT'; id: string; order: number }
+  | { type: 'CREATE_PROJECT'; id: string; order: string }
   | { type: 'CREATE_TAG'; id: string; name: string }
   | { type: 'SET_TAG_NAME'; id: string; name: string }
   | { type: 'DELETE_TAG'; id: string }
   | { type: 'UPDATE_TASK'; id: string; patch: TaskPatch }
   | { type: 'UPDATE_PROJECT'; id: string; patch: ProjectPatch }
-  /** Ports the `updateUpcomingItems` polling task in `../app/services/data.js`: any item whose
-   * `upcomingAt` has arrived flips from "upcoming" to "today". */
-  | { type: 'ADVANCE_DUE_UPCOMING_ITEMS'; now: Date };
+  // --- Sync (see `src/state/diff.ts` / `ThingsProvider`'s `onLocalChange` + `sync`) ---------------
+  /** Insert-or-replace-by-id a record that arrived from another device/the backend. */
+  | { type: 'APPLY_REMOTE_UPSERT'; collection: 'tasks'; record: Task }
+  | { type: 'APPLY_REMOTE_UPSERT'; collection: 'projects'; record: Project }
+  | { type: 'APPLY_REMOTE_UPSERT'; collection: 'tags'; record: Tag }
+  /** A record was deleted on another device/the backend. Mirrors cascade-delete for a project (its
+   * tasks go too) and tag cleanup (stripped from every `tagIds`) so it matches `DESTROY_DELETED_ITEMS`
+   * / `DELETE_TAG`'s local behavior. */
+  | { type: 'APPLY_REMOTE_DELETE'; collection: 'tasks' | 'projects' | 'tags'; id: string }
+  /** Full resync after a reconnect refetch. */
+  | { type: 'REPLACE_ALL'; data: ThingsData }
+  /** Two devices created a tag with the same name while offline: fold `fromId` into `toId` everywhere
+   * it's referenced and drop the `fromId` tag record. */
+  | { type: 'MERGE_TAG'; fromId: string; toId: string };
+
+/** Action types that originate from a remote adapter (see `ThingsProvider`'s `sync` handle) rather than
+ * a local user action. `onLocalChange` must not fire for these — an adapter applying a change it just
+ * received over the wire must never diff/re-send it back out (echo). */
+export const REMOTE_ACTION_TYPES: ReadonlySet<Action['type']> = new Set([
+  'APPLY_REMOTE_UPSERT',
+  'APPLY_REMOTE_DELETE',
+  'REPLACE_ALL',
+  'MERGE_TAG'
+]);
 
 function findItem(data: ThingsData, id: string): Item | undefined {
   return data.tasks.find(task => task.id === id) ?? data.projects.find(project => project.id === id);
@@ -237,14 +259,16 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         data
       );
 
-    case 'REORDER_ITEMS':
-      return action.ids.reduce((acc, id, order) => {
-        const item = findItem(acc, id);
-        if (!item || item.order === order) {
-          return acc;
-        }
-        return updateItemById(acc, id, current => ({ ...current, order }));
-      }, data);
+    case 'REORDER_ITEMS': {
+      const items = action.ids
+        .map(id => findItem(data, id))
+        .filter((item): item is Item => item !== undefined);
+      const changes = reorderKeys(items);
+      return changes.reduce(
+        (acc, change) => updateItemById(acc, change.id, current => ({ ...current, order: change.order })),
+        data
+      );
+    }
 
     case 'DELETE_ITEMS':
       return deleteItems(data, action.ids);
@@ -285,16 +309,14 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
 
     case 'MOVE_TASKS_TO_PROJECT':
       return action.ids.reduce((acc, id) => {
-        const lastTask = acc.tasks
-          .filter(task => task.projectId === action.projectId)
-          .reduce<Task | null>((last, task) => (!last || task.order > last.order ? task : last), null);
-        const order = lastTask ? lastTask.order + 1 : 0;
+        const projectTasks = acc.tasks.filter(task => task.projectId === action.projectId);
+        const order = action.projectId ? keyAfterLast(projectTasks) : null;
 
         return updateTaskById(acc, id, task => ({
           ...task,
           projectId: action.projectId,
           isInbox: false,
-          order: action.projectId ? order : task.order
+          order: order ?? task.order
         }));
       }, data);
 
@@ -368,20 +390,74 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
     case 'UPDATE_PROJECT':
       return updateProjectById(data, action.id, project => ({ ...project, ...action.patch }));
 
-    case 'ADVANCE_DUE_UPCOMING_ITEMS': {
-      const isDue = (item: Item) =>
-        item.when === 'upcoming'
-        && item.upcomingAt !== null
-        && differenceInCalendarDays(item.upcomingAt, action.now) <= 0;
+    case 'APPLY_REMOTE_UPSERT': {
+      if (action.collection === 'tasks') {
+        const record = action.record;
+        const exists = data.tasks.some(task => task.id === record.id);
+        return {
+          ...data,
+          tasks: exists ? data.tasks.map(task => (task.id === record.id ? record : task)) : [...data.tasks, record]
+        };
+      }
 
-      const tasks = data.tasks.map(task =>
-        isDue(task) ? { ...task, when: 'today' as const, upcomingAt: null, isInbox: false } : task
-      );
-      const projects = data.projects.map(project =>
-        isDue(project) ? { ...project, when: 'today' as const, upcomingAt: null } : project
-      );
+      if (action.collection === 'projects') {
+        const record = action.record;
+        const exists = data.projects.some(project => project.id === record.id);
+        return {
+          ...data,
+          projects: exists
+            ? data.projects.map(project => (project.id === record.id ? record : project))
+            : [...data.projects, record]
+        };
+      }
 
-      return { ...data, tasks, projects };
+      const record = action.record;
+      const exists = data.tags.some(tag => tag.id === record.id);
+      return {
+        ...data,
+        tags: exists ? data.tags.map(tag => (tag.id === record.id ? record : tag)) : [...data.tags, record]
+      };
+    }
+
+    case 'APPLY_REMOTE_DELETE': {
+      if (action.collection === 'tasks') {
+        return { ...data, tasks: data.tasks.filter(task => task.id !== action.id) };
+      }
+
+      if (action.collection === 'projects') {
+        // Mirrors `DESTROY_DELETED_ITEMS`/the `tasks.project` cascadeDelete: removing a project removes
+        // its tasks too.
+        return {
+          ...data,
+          projects: data.projects.filter(project => project.id !== action.id),
+          tasks: data.tasks.filter(task => task.projectId !== action.id)
+        };
+      }
+
+      return {
+        tags: data.tags.filter(tag => tag.id !== action.id),
+        tasks: data.tasks.map(task => ({ ...task, tagIds: removeTagId(task.tagIds, action.id) })),
+        projects: data.projects.map(project => ({ ...project, tagIds: removeTagId(project.tagIds, action.id) }))
+      };
+    }
+
+    case 'REPLACE_ALL':
+      return action.data;
+
+    case 'MERGE_TAG': {
+      const replace = (tagIds: string[]): string[] => {
+        if (!tagIds.includes(action.fromId)) {
+          return tagIds;
+        }
+        const withoutFrom = tagIds.filter(id => id !== action.fromId);
+        return withoutFrom.includes(action.toId) ? withoutFrom : [...withoutFrom, action.toId];
+      };
+
+      return {
+        tags: data.tags.filter(tag => tag.id !== action.fromId),
+        tasks: data.tasks.map(task => ({ ...task, tagIds: replace(task.tagIds) })),
+        projects: data.projects.map(project => ({ ...project, tagIds: replace(project.tagIds) }))
+      };
     }
 
     default:

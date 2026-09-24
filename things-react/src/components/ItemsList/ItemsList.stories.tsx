@@ -2,15 +2,16 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
 import type { Item } from '../../models/types';
 import { projects, sampleData, tasks } from '../../fixtures/sampleData';
+import { sortByOrder } from '../../models/order';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsList } from './ItemsList';
 
-const mixedItems: Item[] = [
+const mixedItems: Item[] = sortByOrder([
   projects.find(project => project.id === 'project-website-redesign')!,
   tasks.find(task => task.id === 'task-standup')!,
   tasks.find(task => task.id === 'task-tax-documents')!,
   tasks.find(task => task.id === 'task-plan-weekend-trip')!
-].sort((a, b) => a.order - b.order);
+]);
 
 const logbookItems: Item[] = [
   tasks.find(task => task.id === 'task-completed-groceries')!,

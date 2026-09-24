@@ -7,8 +7,8 @@ import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/today.hbs` + `../app/controllers/today.js`.
 export function TodayView() {
-  const { data } = useThings();
-  const items = todayItems(data);
+  const { data, now } = useThings();
+  const items = todayItems(data, now);
   const filtered = useFilterByTags(items);
 
   return (

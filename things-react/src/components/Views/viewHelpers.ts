@@ -1,8 +1,6 @@
 // Small shared helpers for the view components below (not part of the public API).
 
-export function sortByOrder<T extends { order: number }>(items: T[]): T[] {
-  return [...items].sort((a, b) => a.order - b.order);
-}
+export { sortByOrder } from '../../models/order';
 
 /** `{{group-by "key" (sort-by ...)}}` — groups already-sorted items by key, preserving first-seen order. */
 export function groupPreserveOrder<T>(items: T[], keyFn: (item: T) => string | null): Array<[string, T[]]> {

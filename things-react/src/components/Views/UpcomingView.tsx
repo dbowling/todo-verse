@@ -7,8 +7,8 @@ import { groupPreserveOrder } from './viewHelpers';
 
 // Ports `../app/templates/upcoming.hbs` + `../app/controllers/upcoming.js`.
 export function UpcomingView() {
-  const { data } = useThings();
-  const items = upcomingItems(data);
+  const { data, now } = useThings();
+  const items = upcomingItems(data, now);
   const filtered = useFilterByTags(items);
 
   const sorted = [...filtered].sort((a, b) => (a.upcomingAt?.getTime() ?? 0) - (b.upcomingAt?.getTime() ?? 0));

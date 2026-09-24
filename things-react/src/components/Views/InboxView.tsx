@@ -7,8 +7,8 @@ import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/inbox.hbs` + `../app/controllers/inbox.js`.
 export function InboxView() {
-  const { data } = useThings();
-  const items = inboxItems(data);
+  const { data, now } = useThings();
+  const items = inboxItems(data, now);
   const filtered = useFilterByTags(items);
 
   return (

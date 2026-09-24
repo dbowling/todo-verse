@@ -1,6 +1,7 @@
 // Types & selectors
 export * from './models/types';
 export * from './models/selectors';
+export * from './models/order';
 
 // State (store, hooks, actions, reducer)
 export * from './state';

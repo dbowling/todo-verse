@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext } from 'react';
 import {
   ItemSelectorContext,
   ModalContext,
@@ -45,14 +45,8 @@ export function useModal(): ModalContextValue {
   return useRequiredContext(ModalContext, 'useModal');
 }
 
-/** `../app/services/clock.js` — current `Date`, refreshed every 30s. */
+/** `../app/services/clock.js` — current `Date`, refreshed every 30s. Backed by `useThings().now` so
+ * every consumer (including the selectors that derive the today/upcoming bucket) shares one clock. */
 export function useClock(): Date {
-  const [date, setDate] = useState(() => new Date());
-
-  useEffect(() => {
-    const interval = setInterval(() => setDate(new Date()), 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  return date;
+  return useThings().now;
 }

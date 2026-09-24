@@ -22,7 +22,8 @@ interface ItemBase {
   id: string;
   name: string;
   notes: string;
-  order: number;
+  /** Fractional-indexing sort key (see `src/models/order.ts`). Compare with plain `<`/`>`, never `localeCompare`. */
+  order: string;
   status: Status;
   when: When;
   isDeleted: boolean;

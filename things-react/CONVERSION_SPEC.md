@@ -57,10 +57,11 @@ export type Status = 'new' | 'completed' | 'canceled';
 export interface Subtask { id: string; name: string; isCompleted: boolean }   // match shape used in ../app/components/subtasks-*.js
 export interface Tag { id: string; name: string }
 interface ItemBase {
-  id: string; name: string; notes: string; order: number; status: Status; when: When;
+  id: string; name: string; notes: string; order: string; status: Status; when: When;
   isDeleted: boolean; deadline: Date | null; upcomingAt: Date | null;
   processedAt: Date | null; deletedAt: Date | null; createdAt: Date; tagIds: string[];
 }
+// `order` is a fractional-indexing string key (`src/models/order.ts`), not a number — see DATA_MODEL.md §3.3.
 export interface Task extends ItemBase { kind: 'task'; subtasks: Subtask[]; isInbox: boolean; projectId: string | null }
 export interface Project extends ItemBase { kind: 'project' }
 export type Item = Task | Project;
@@ -74,18 +75,29 @@ pure functions taking `(item, data)` (e.g. `isShownInToday(task, data)`, `projec
 
 ## Store (`src/state/`)
 
-`ThingsProvider({ initialData?, initialView?, children })` exposes via hooks:
-- `useThings()` → `{ data, view, setView, actions }` where `actions` mirrors every action in
+`ThingsProvider({ initialData?, initialView?, onLocalChange?, syncRef?, children })` exposes via hooks:
+- `useThings()` → `{ data, view, setView, actions, now, sync }` where `actions` mirrors every action in
   `../app/routes/application.js` (`markItemsAs`, `reorderItems`, `setItemsWhen`, `setItemsDeadline`,
   `moveTasksToInbox`, `moveTasksToProject`, `createTask`, `createProject`, `deleteItems`, `undeleteItems`,
   plus `updateTask(id, patch)`, `updateProject(id, patch)`, `createTag`, `setItemTags` as needed).
   Items passed to actions are ids or item objects — pick one (ids) and use it everywhere.
+  `now` is the same clock value `useClock()` returns; `sync` is `{ applyRemoteUpsert, applyRemoteDelete,
+  replaceAll, mergeTag }` for applying changes from another device (see DATA_MODEL.md § Sync strategy).
 - `useItemSelector()` → `{ items, isSelected, select, toggle, selectOnly, deselect, clear, hasItems, hasProjects }`
-- `useTaskEditor()` → `{ task (draft copy | null), isEditing(id), edit(task), update(patch), clear() }`
+- `useTaskEditor()` → `{ task (draft copy | null), isEditing(id), edit(task), update(patch), changes(), clear() }`.
+  `changes()` deep-diffs the draft against the snapshot taken by `edit()` and returns only the fields that
+  changed, so a commit doesn't overwrite fields another device changed concurrently.
 - `useTagsFilter()` → `{ items, isNoTagMode, isAllTagsMode, isSelected, select, toggle, selectOnly, deselect, clear, enableNoTagMode }`
 - `useClock()` → current `Date`, refreshed every 30s.
 - `useModal()` → `{ modal, openModal, closeModal }`.
-The data "upcoming → today" timer from `services/data.js` runs inside the provider.
+
+`onLocalChange({ action, changes, prev, next })` (a `ThingsProvider` prop) fires once per local action with a
+field-level diff (`diffThingsData`); `syncRef` is an imperative handle mirroring `useThings().sync` for non-React
+adapter code. Together these are the outbound/inbound halves of the sync adapter contract — see DATA_MODEL.md
+§ Sync strategy for the full contract and an adapter sketch. **Superseded:** the old "upcoming → today" timer
+(`services/data.js`) that used to run inside the provider has been removed; that bucket is now derived at read
+time from `now` (`isToday`/`isUpcoming`/`effectiveWhen` in `models/selectors.ts`) instead.
+
 Persistence is out of scope (in-memory only), but keep the reducer pure so a persistence layer can be added.
 
 ## Component rules

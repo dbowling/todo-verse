@@ -32,7 +32,7 @@ export interface ItemsProjectProps {
 }
 
 export function ItemsProject({ item, placeholder = 'New Project', selectBetween }: ItemsProjectProps) {
-  const { data, setView, actions } = useThings();
+  const { data, setView, actions, now } = useThings();
   const itemSelector = useItemSelector();
 
   const completed = isCompleted(item);
@@ -43,7 +43,7 @@ export function ItemsProject({ item, placeholder = 'New Project', selectBetween 
     .map(tagId => data.tags.find(tag => tag.id === tagId))
     .filter((tag): tag is NonNullable<typeof tag> => Boolean(tag));
 
-  const activeTasksCount = projectActiveTasks(item, data).length;
+  const activeTasksCount = projectActiveTasks(item, data, now).length;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -96,13 +96,13 @@ export function ItemsProject({ item, placeholder = 'New Project', selectBetween 
       <div className="c-item__line">
         <ProjectCheckbox project={item} markProjectAsNew={markProjectAsNew} markProjectAsCompleted={markProjectAsCompleted} />
 
-        {isProjectShownInToday(item) && <Icon name="today" className="c-item__star" />}
+        {isProjectShownInToday(item, now) && <Icon name="today" className="c-item__star" />}
 
         {isProjectShownInLogbook(item) && item.processedAt && (
           <div className="c-item__completed-at">{formatDate(item.processedAt)}</div>
         )}
 
-        {isProjectShownInUpcoming(item) && item.upcomingAt && (
+        {isProjectShownInUpcoming(item, now) && item.upcomingAt && (
           <div className="c-item__upcoming-at">{formatDate(item.upcomingAt)}</div>
         )}
 

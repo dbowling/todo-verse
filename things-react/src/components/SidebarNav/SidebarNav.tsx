@@ -17,6 +17,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import type { Project, View } from '../../models/types';
 import { isActive, isProjectShownInToday, isTaskShownInInbox, isTaskShownInToday, projectProgress } from '../../models/selectors';
+import { compareOrder } from '../../models/order';
 import { useThings } from '../../state';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
@@ -96,22 +97,22 @@ function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectI
 }
 
 export function SidebarNav({ reorderItems }: SidebarNavProps) {
-  const { data, view, setView, actions } = useThings();
+  const { data, view, setView, actions, now } = useThings();
   const doReorderItems = reorderItems ?? actions.reorderItems;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 2 } })
   );
 
-  const inboxCount = data.tasks.filter(isTaskShownInInbox).length;
+  const inboxCount = data.tasks.filter(task => isTaskShownInInbox(task, now)).length;
   const todayCount =
-    data.tasks.filter(task => isTaskShownInToday(task, data)).length
-    + data.projects.filter(isProjectShownInToday).length;
+    data.tasks.filter(task => isTaskShownInToday(task, data, now)).length
+    + data.projects.filter(project => isProjectShownInToday(project, now)).length;
 
   const activeProjects = data.projects
-    .filter(isActive)
+    .filter(project => isActive(project, now))
     .slice()
-    .sort((a, b) => a.order - b.order)
+    .sort(compareOrder)
     .map(project => ({ ...project, progress: projectProgress(project, data) }));
 
   const handleDragEnd = (event: DragEndEvent) => {

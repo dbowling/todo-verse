@@ -30,29 +30,29 @@ import { ListPlaceholder, type PlaceholderFolder } from '../ListPlaceholder';
 // `data-item-id` (added to `ItemsTask`/`ItemsProject` for this purpose) to know DOM order <-> item id.
 // `ember-animated`'s `fade` transition on the placeholder swap is dropped per the conversion spec.
 
-function tagsForView(view: View, data: ThingsData): Tag[] {
+function tagsForView(view: View, data: ThingsData, now: Date): Tag[] {
   if (typeof view !== 'string') {
     return [];
   }
 
   const predicate: Partial<Record<string, (tag: Tag) => boolean>> = {
-    inbox: tag => isTagShownInInbox(tag, data),
-    today: tag => isTagShownInToday(tag, data),
-    upcoming: tag => isTagShownInUpcoming(tag, data),
-    anytime: tag => isTagShownInAnytime(tag, data),
-    someday: tag => isTagShownInSomeday(tag, data)
+    inbox: tag => isTagShownInInbox(tag, data, now),
+    today: tag => isTagShownInToday(tag, data, now),
+    upcoming: tag => isTagShownInUpcoming(tag, data, now),
+    anytime: tag => isTagShownInAnytime(tag, data, now),
+    someday: tag => isTagShownInSomeday(tag, data, now)
   };
 
   const fn = predicate[view];
   return fn ? data.tags.filter(fn) : [];
 }
 
-function tagsForProject(project: Project, data: ThingsData): Tag[] {
+function tagsForProject(project: Project, data: ThingsData, now: Date): Tag[] {
   const tasks = getProjectTasks(data, project.id).filter(
     task =>
-      isTaskShownInProjectAnytime(task)
-      || isTaskShownInProjectUpcoming(task)
-      || isTaskShownInProjectSomeday(task)
+      isTaskShownInProjectAnytime(task, now)
+      || isTaskShownInProjectUpcoming(task, now)
+      || isTaskShownInProjectSomeday(task, now)
       || isTaskShownInProjectLogbook(task)
   );
 
@@ -69,7 +69,7 @@ export interface AppMainProps {
 }
 
 export function AppMain({ folder, project = null, hasContent, children }: AppMainProps) {
-  const { data, view, setView, actions } = useThings();
+  const { data, view, setView, actions, now } = useThings();
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
 
@@ -78,7 +78,7 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
   const itemSelectorRef = useRef(itemSelector);
   itemSelectorRef.current = itemSelector;
 
-  const tags = project ? tagsForProject(project, data) : tagsForView(view, data);
+  const tags = project ? tagsForProject(project, data, now) : tagsForView(view, data, now);
 
   function getAllItemElements(): HTMLElement[] {
     return Array.from(document.querySelectorAll<HTMLElement>('.js-item'));

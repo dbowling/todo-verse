@@ -3,7 +3,8 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
 import { FloatingPortal, flip, offset, shift, useClick, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
 import type { Tag, When } from '../../models/types';
-import { getProject, projectProgress } from '../../models/selectors';
+import { effectiveWhen, getProject, projectProgress } from '../../models/selectors';
+import { keyAfterLast } from '../../models/order';
 import { useThings, useTaskEditor } from '../../state';
 import { useOutsideClick } from '../../hooks/useOutsideClick';
 import { formatDate } from '../../utils/formatDate';
@@ -35,7 +36,7 @@ export interface TaskFormProps {
 }
 
 export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormProps) {
-  const { data, view, actions } = useThings();
+  const { data, view, actions, now } = useThings();
   const taskEditor = useTaskEditor();
   const task = taskEditor.task;
 
@@ -112,6 +113,9 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   const itemTags = task.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
     .filter((tag): tag is Tag => Boolean(tag));
+  // The draft's stored `when` may be a since-arrived "upcoming" that now effectively reads as "today"
+  // (see `effectiveWhen`/`isDue`) — display that, not the stale stored bucket.
+  const displayedWhen = effectiveWhen(task, now);
 
   function toggleCheckbox() {
     const newStatus = processed ? 'new' : 'completed';
@@ -136,14 +140,9 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   }
 
   function moveToProject(projectId: string | null) {
-    let order = task!.order;
-
-    if (projectId) {
-      const lastTask = data.tasks
-        .filter(t => t.projectId === projectId)
-        .reduce<(typeof data.tasks)[number] | null>((last, t) => (!last || t.order > last.order ? t : last), null);
-      order = lastTask ? lastTask.order + 1 : 0;
-    }
+    const order = projectId
+      ? keyAfterLast(data.tasks.filter(t => t.projectId === projectId))
+      : task!.order;
 
     taskEditor.update({ projectId, isInbox: false, order });
   }
@@ -231,10 +230,10 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
             >
               {task.when && !task.isInbox ? (
                 <div className="c-item-form__value-box">
-                  <Icon name={task.when} className={`c-icon c-icon--16 c-icon--${task.when}`} />
+                  <Icon name={displayedWhen} className={`c-icon c-icon--16 c-icon--${displayedWhen}`} />
 
                   <div className="c-item-form__value-text u-capitalize">
-                    {task.when === 'upcoming' && task.upcomingAt ? formatDate(task.upcomingAt) : task.when}
+                    {displayedWhen === 'upcoming' && task.upcomingAt ? formatDate(task.upcomingAt) : displayedWhen}
                   </div>
 
                   {task.when !== 'anytime' && (

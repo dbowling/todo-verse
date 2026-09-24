@@ -26,7 +26,7 @@ export interface TaskInfoProps {
 }
 
 export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: TaskInfoProps) {
-  const { data } = useThings();
+  const { data, now } = useThings();
   const project = getProject(data, task.projectId);
   const tags = task.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
@@ -41,13 +41,13 @@ export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: 
         {isCanceled(task) && <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />}
       </div>
 
-      {isToday(task) && !processed && <Icon name="today" className="c-item__star" />}
+      {isToday(task, now) && !processed && <Icon name="today" className="c-item__star" />}
 
       {isTaskShownInLogbook(task, data) && task.processedAt && (
         <div className="c-item__completed-at">{formatDate(task.processedAt)}</div>
       )}
 
-      {(isTaskShownInUpcoming(task, data) || isTaskShownInProjectUpcoming(task)) && task.upcomingAt && (
+      {(isTaskShownInUpcoming(task, data, now) || isTaskShownInProjectUpcoming(task, now)) && task.upcomingAt && (
         <div className="c-item__upcoming-at">{formatDate(task.upcomingAt)}</div>
       )}
 

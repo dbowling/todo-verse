@@ -22,13 +22,13 @@ export interface ItemsTaskProps {
 }
 
 export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: ItemsTaskProps) {
-  const { view, actions } = useThings();
+  const { view, actions, now } = useThings();
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
 
   const editing = taskEditor.isEditing(task.id);
   const selected = itemSelector.isSelected(task.id);
-  const someday = isSomeday(task) || isTaskShownInProjectSomeday(task);
+  const someday = isSomeday(task) || isTaskShownInProjectSomeday(task, now);
   const isProjectShown = typeof view === 'string' && ['logbook', 'trash', 'today'].includes(view);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -48,8 +48,12 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
     if (!draft) {
       return;
     }
-    const { id, ...patch } = draft;
-    actions.updateTask(id, patch);
+    // Only send the fields that actually changed since `edit()` was called — sending the whole draft
+    // would clobber any field another device changed on this task while it was mid-edit here.
+    const patch = taskEditor.changes();
+    if (Object.keys(patch).length > 0) {
+      actions.updateTask(draft.id, patch);
+    }
     taskEditor.clear();
   }
 

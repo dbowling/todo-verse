@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FloatingPortal, flip, offset, shift, useClick, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
 import type { Project, Status, Tag, When } from '../../models/types';
-import { isAnytime, isProcessed, projectActiveTasks } from '../../models/selectors';
+import { effectiveWhen, isAnytime, isProcessed, projectActiveTasks } from '../../models/selectors';
 import { useThings } from '../../state';
 import { formatDate } from '../../utils/formatDate';
 import { Icon } from '../Icon';
@@ -57,7 +57,7 @@ export function ProjectForm({
   addItemTag,
   removeItemTag
 }: ProjectFormProps) {
-  const { data, actions } = useThings();
+  const { data, actions, now } = useThings();
 
   const [nameFieldValue, setNameFieldValue] = useState(project.name);
   const [notesFieldValue, setNotesFieldValue] = useState(project.notes);
@@ -137,11 +137,14 @@ export function ProjectForm({
   ]);
 
   const processed = isProcessed(project);
-  const hasActiveTasks = projectActiveTasks(project, data).length > 0;
-  const activeTasksCount = projectActiveTasks(project, data).length;
+  const hasActiveTasks = projectActiveTasks(project, data, now).length > 0;
+  const activeTasksCount = projectActiveTasks(project, data, now).length;
   const itemTags = project.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
     .filter((tag): tag is Tag => Boolean(tag));
+  // A since-arrived "upcoming" project reads as "today" (see `effectiveWhen`/`isDue`) without the
+  // stored record ever being rewritten.
+  const displayedWhen = effectiveWhen(project, now);
 
   function blurField(fieldRef: RefObject<HTMLElement | null>) {
     if (fieldRef.current && fieldRef.current === document.activeElement) {
@@ -353,10 +356,10 @@ export function ProjectForm({
               {...whenRowInteractions.getReferenceProps()}
             >
               <div className="c-item-form__value-box">
-                <Icon name={project.when} className={`c-icon c-icon--16 c-icon--${project.when}`} />
+                <Icon name={displayedWhen} className={`c-icon c-icon--16 c-icon--${displayedWhen}`} />
 
                 <div className="c-item-form__value-text u-capitalize">
-                  {project.when === 'upcoming' && project.upcomingAt ? formatDate(project.upcomingAt) : project.when}
+                  {displayedWhen === 'upcoming' && project.upcomingAt ? formatDate(project.upcomingAt) : displayedWhen}
                 </div>
 
                 <div

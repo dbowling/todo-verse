@@ -12,13 +12,13 @@ export interface ProjectViewProps {
 }
 
 export function ProjectView({ projectId }: ProjectViewProps) {
-  const { data } = useThings();
+  const { data, now } = useThings();
   const [areLaterItemsShown, setAreLaterItemsShown] = useState(false);
   const [areLoggedItemsShown, setAreLoggedItemsShown] = useState(false);
 
   const project = data.projects.find(p => p.id === projectId);
 
-  const pv = project ? projectView(project, data) : null;
+  const pv = project ? projectView(project, data, now) : null;
 
   const anytimeTasks = useFilterByTags(pv?.anytimeTasks ?? []);
   const upcomingTasks = useFilterByTags(pv?.upcomingTasks ?? []);

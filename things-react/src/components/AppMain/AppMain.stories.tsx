@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { sampleData, sampleProject } from '../../fixtures/sampleData';
+import { sortByOrder } from '../../models/order';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { AppMain } from './AppMain';
 import { ItemsList } from '../ItemsList';
 
-const inboxItems = sampleData.tasks.filter(task => task.isInbox).sort((a, b) => a.order - b.order);
+const inboxItems = sortByOrder(sampleData.tasks.filter(task => task.isInbox));
 
 const meta: Meta<typeof AppMain> = {
   title: 'Components/AppMain',

@@ -6,8 +6,8 @@
 // Every function here is `(item, data) => value` (or `(item) => value` when no cross-item lookups are
 // needed) instead of an Ember computed property, so it can be called from anywhere without a store.
 
-import { isSameYear, isToday as dateIsToday, isYesterday, format } from 'date-fns';
-import type { Item, Project, Tag, Task, ThingsData } from './types';
+import { differenceInCalendarDays, isSameYear, isToday as dateIsToday, isYesterday, format } from 'date-fns';
+import type { Item, Project, Tag, Task, ThingsData, When } from './types';
 
 // ---------------------------------------------------------------------------
 // Lookups
@@ -44,12 +44,33 @@ export function isProcessed(item: Item): boolean {
   return isCompleted(item) || isCanceled(item);
 }
 
-export function isToday(item: Item): boolean {
-  return item.when === 'today';
+/**
+ * "Upcoming → Today" used to be a client-side mutation (`ADVANCE_DUE_UPCOMING_ITEMS`, run on a timer)
+ * that rewrote `when`/`upcomingAt` once a scheduled item's date arrived. That doesn't work with a
+ * multi-device backend: rewriting the record on every open client racks up spurious writes and can
+ * clobber a concurrent edit. Instead the bucket is *derived* at read time from the stored `when` /
+ * `upcomingAt` plus the current clock (`useThings().now`) — nothing is ever rewritten for this. `now`
+ * defaults to `new Date()` so callers outside a render (tests, scripts) don't have to thread it.
+ */
+// `isDue`/`isToday`/`isUpcoming`/`effectiveWhen` only touch `when`/`upcomingAt`, so they're typed against
+// that narrower shape rather than the full `Item` union — every `Item` satisfies it, and so does a
+// `TaskDraft` (`src/state/ThingsProvider.tsx`), letting `TaskForm` compute the same effective bucket for
+// an in-progress edit without a `kind` discriminant.
+export interface Schedulable {
+  when: When;
+  upcomingAt: Date | null;
 }
 
-export function isUpcoming(item: Item): boolean {
-  return item.when === 'upcoming';
+export function isDue(item: Schedulable, now: Date = new Date()): boolean {
+  return item.when === 'upcoming' && item.upcomingAt !== null && differenceInCalendarDays(item.upcomingAt, now) <= 0;
+}
+
+export function isToday(item: Schedulable, now: Date = new Date()): boolean {
+  return item.when === 'today' || isDue(item, now);
+}
+
+export function isUpcoming(item: Schedulable, now: Date = new Date()): boolean {
+  return item.when === 'upcoming' && !isDue(item, now);
 }
 
 export function isAnytime(item: Item): boolean {
@@ -60,13 +81,25 @@ export function isSomeday(item: Item): boolean {
   return item.when === 'someday';
 }
 
+/** The effective scheduling bucket: `item.when`, except a due "upcoming" item reads as "today" (see
+ * `isDue`). Stored data is never rewritten to reflect this. */
+export function effectiveWhen(item: Schedulable, now: Date = new Date()): When {
+  if (isToday(item, now)) {
+    return 'today';
+  }
+  if (isUpcoming(item, now)) {
+    return 'upcoming';
+  }
+  return item.when;
+}
+
 /**
  * `Task` uses the mixin's generic formula. `Project` overrides it in `../app/models/project.js`
  * to additionally exclude someday/upcoming projects, so this function branches on `item.kind`.
  */
-export function isActive(item: Item): boolean {
+export function isActive(item: Item, now: Date = new Date()): boolean {
   if (item.kind === 'project') {
-    return !isProcessed(item) && !item.isDeleted && !isSomeday(item) && !isUpcoming(item);
+    return !isProcessed(item) && !item.isDeleted && !isSomeday(item) && !isUpcoming(item, now);
   }
 
   return !isProcessed(item) && !item.isDeleted;
@@ -108,12 +141,12 @@ export function logbookGroup(item: Item): string | null {
 // Project (`../app/models/project.js`)
 // ---------------------------------------------------------------------------
 
-export function projectActiveTasks(project: Project, data: ThingsData): Task[] {
-  return getProjectTasks(data, project.id).filter(isActive);
+export function projectActiveTasks(project: Project, data: ThingsData, now: Date = new Date()): Task[] {
+  return getProjectTasks(data, project.id).filter(task => isActive(task, now));
 }
 
-export function projectHasActiveTasks(project: Project, data: ThingsData): boolean {
-  return projectActiveTasks(project, data).length > 0;
+export function projectHasActiveTasks(project: Project, data: ThingsData, now: Date = new Date()): boolean {
+  return projectActiveTasks(project, data, now).length > 0;
 }
 
 export function isShownInTrash(item: Item): boolean {
@@ -132,12 +165,12 @@ export function projectProgress(project: Project, data: ThingsData): number {
   return 100 / (allTasks.length / processedTasks.length);
 }
 
-export function isProjectShownInToday(project: Project): boolean {
-  return isToday(project) && isActive(project);
+export function isProjectShownInToday(project: Project, now: Date = new Date()): boolean {
+  return isToday(project, now) && isActive(project, now);
 }
 
-export function isProjectShownInUpcoming(project: Project): boolean {
-  return isUpcoming(project) && !isProcessed(project) && !project.isDeleted;
+export function isProjectShownInUpcoming(project: Project, now: Date = new Date()): boolean {
+  return isUpcoming(project, now) && !isProcessed(project) && !project.isDeleted;
 }
 
 export function isProjectShownInSomeday(project: Project): boolean {
@@ -148,12 +181,16 @@ export function isProjectShownInLogbook(project: Project): boolean {
   return isProcessed(project) && !project.isDeleted;
 }
 
-export function isProjectShownInAnytimeAsGroup(project: Project, data: ThingsData): boolean {
-  return isActive(project) && getProjectTasks(data, project.id).some(task => isTaskShownInAnytime(task, data));
+export function isProjectShownInAnytimeAsGroup(project: Project, data: ThingsData, now: Date = new Date()): boolean {
+  return (
+    isActive(project, now) && getProjectTasks(data, project.id).some(task => isTaskShownInAnytime(task, data, now))
+  );
 }
 
-export function isProjectShownInSomedayAsGroup(project: Project, data: ThingsData): boolean {
-  return isActive(project) && getProjectTasks(data, project.id).some(task => isTaskShownInSomeday(task, data));
+export function isProjectShownInSomedayAsGroup(project: Project, data: ThingsData, now: Date = new Date()): boolean {
+  return (
+    isActive(project, now) && getProjectTasks(data, project.id).some(task => isTaskShownInSomeday(task, data, now))
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -169,54 +206,54 @@ export function taskHasProject(task: Task): boolean {
   return task.projectId !== null;
 }
 
-export function isProjectInactive(task: Task, data: ThingsData): boolean {
+export function isProjectInactive(task: Task, data: ThingsData, now: Date = new Date()): boolean {
   if (!taskHasProject(task)) {
     return false;
   }
 
   const project = getProject(data, task.projectId);
-  return project ? !isActive(project) : false;
+  return project ? !isActive(project, now) : false;
 }
 
-export function isTaskShownInInbox(task: Task): boolean {
-  return task.isInbox && isActive(task);
+export function isTaskShownInInbox(task: Task, now: Date = new Date()): boolean {
+  return task.isInbox && isActive(task, now);
 }
 
-export function isTaskShownInToday(task: Task, data: ThingsData): boolean {
-  return isToday(task) && isActive(task) && !task.isInbox && !isProjectInactive(task, data);
+export function isTaskShownInToday(task: Task, data: ThingsData, now: Date = new Date()): boolean {
+  return isToday(task, now) && isActive(task, now) && !task.isInbox && !isProjectInactive(task, data, now);
 }
 
-export function isTaskShownInUpcoming(task: Task, data: ThingsData): boolean {
-  return isUpcoming(task) && isActive(task) && !task.isInbox && !isProjectInactive(task, data);
+export function isTaskShownInUpcoming(task: Task, data: ThingsData, now: Date = new Date()): boolean {
+  return isUpcoming(task, now) && isActive(task, now) && !task.isInbox && !isProjectInactive(task, data, now);
 }
 
-export function isTaskShownInAnytime(task: Task, data: ThingsData): boolean {
+export function isTaskShownInAnytime(task: Task, data: ThingsData, now: Date = new Date()): boolean {
   return (
-    (isAnytime(task) || isToday(task))
-    && isActive(task)
+    (isAnytime(task) || isToday(task, now))
+    && isActive(task, now)
     && !task.isInbox
-    && !isProjectInactive(task, data)
+    && !isProjectInactive(task, data, now)
   );
 }
 
-export function isTaskShownInSomeday(task: Task, data: ThingsData): boolean {
-  return isSomeday(task) && isActive(task) && !task.isInbox && !isProjectInactive(task, data);
+export function isTaskShownInSomeday(task: Task, data: ThingsData, now: Date = new Date()): boolean {
+  return isSomeday(task) && isActive(task, now) && !task.isInbox && !isProjectInactive(task, data, now);
 }
 
 export function isTaskShownInLogbook(task: Task, data: ThingsData): boolean {
   return isProcessed(task) && !task.isDeleted && !isProjectDeleted(task, data);
 }
 
-export function isTaskShownInProjectAnytime(task: Task): boolean {
-  return (isAnytime(task) || isToday(task)) && isActive(task) && !task.isInbox;
+export function isTaskShownInProjectAnytime(task: Task, now: Date = new Date()): boolean {
+  return (isAnytime(task) || isToday(task, now)) && isActive(task, now) && !task.isInbox;
 }
 
-export function isTaskShownInProjectUpcoming(task: Task): boolean {
-  return isUpcoming(task) && isActive(task) && !task.isInbox;
+export function isTaskShownInProjectUpcoming(task: Task, now: Date = new Date()): boolean {
+  return isUpcoming(task, now) && isActive(task, now) && !task.isInbox;
 }
 
-export function isTaskShownInProjectSomeday(task: Task): boolean {
-  return isSomeday(task) && isActive(task) && !task.isInbox;
+export function isTaskShownInProjectSomeday(task: Task, now: Date = new Date()): boolean {
+  return isSomeday(task) && isActive(task, now) && !task.isInbox;
 }
 
 export function isTaskShownInProjectLogbook(task: Task): boolean {
@@ -235,31 +272,31 @@ function projectsForTag(tag: Tag, data: ThingsData): Project[] {
   return data.projects.filter(project => project.tagIds.includes(tag.id));
 }
 
-export function isTagShownInInbox(tag: Tag, data: ThingsData): boolean {
-  return tasksForTag(tag, data).some(task => isTaskShownInInbox(task));
+export function isTagShownInInbox(tag: Tag, data: ThingsData, now: Date = new Date()): boolean {
+  return tasksForTag(tag, data).some(task => isTaskShownInInbox(task, now));
 }
 
-export function isTagShownInToday(tag: Tag, data: ThingsData): boolean {
+export function isTagShownInToday(tag: Tag, data: ThingsData, now: Date = new Date()): boolean {
   return (
-    tasksForTag(tag, data).some(task => isTaskShownInToday(task, data))
-    || projectsForTag(tag, data).some(project => isProjectShownInToday(project))
+    tasksForTag(tag, data).some(task => isTaskShownInToday(task, data, now))
+    || projectsForTag(tag, data).some(project => isProjectShownInToday(project, now))
   );
 }
 
-export function isTagShownInUpcoming(tag: Tag, data: ThingsData): boolean {
+export function isTagShownInUpcoming(tag: Tag, data: ThingsData, now: Date = new Date()): boolean {
   return (
-    tasksForTag(tag, data).some(task => isTaskShownInUpcoming(task, data))
-    || projectsForTag(tag, data).some(project => isProjectShownInUpcoming(project))
+    tasksForTag(tag, data).some(task => isTaskShownInUpcoming(task, data, now))
+    || projectsForTag(tag, data).some(project => isProjectShownInUpcoming(project, now))
   );
 }
 
-export function isTagShownInAnytime(tag: Tag, data: ThingsData): boolean {
-  return tasksForTag(tag, data).some(task => isTaskShownInAnytime(task, data));
+export function isTagShownInAnytime(tag: Tag, data: ThingsData, now: Date = new Date()): boolean {
+  return tasksForTag(tag, data).some(task => isTaskShownInAnytime(task, data, now));
 }
 
-export function isTagShownInSomeday(tag: Tag, data: ThingsData): boolean {
+export function isTagShownInSomeday(tag: Tag, data: ThingsData, now: Date = new Date()): boolean {
   return (
-    tasksForTag(tag, data).some(task => isTaskShownInSomeday(task, data))
+    tasksForTag(tag, data).some(task => isTaskShownInSomeday(task, data, now))
     || projectsForTag(tag, data).some(project => isProjectShownInSomeday(project))
   );
 }
@@ -269,21 +306,21 @@ export function isTagShownInSomeday(tag: Tag, data: ThingsData): boolean {
 // ---------------------------------------------------------------------------
 
 /** `../app/controllers/inbox.js` */
-export function inboxItems(data: ThingsData): Task[] {
-  return data.tasks.filter(task => isTaskShownInInbox(task));
+export function inboxItems(data: ThingsData, now: Date = new Date()): Task[] {
+  return data.tasks.filter(task => isTaskShownInInbox(task, now));
 }
 
 /** `../app/controllers/today.js` */
-export function todayItems(data: ThingsData): Item[] {
+export function todayItems(data: ThingsData, now: Date = new Date()): Item[] {
   return allItems(data).filter(item =>
-    item.kind === 'task' ? isTaskShownInToday(item, data) : isProjectShownInToday(item)
+    item.kind === 'task' ? isTaskShownInToday(item, data, now) : isProjectShownInToday(item, now)
   );
 }
 
 /** `../app/controllers/upcoming.js` */
-export function upcomingItems(data: ThingsData): Item[] {
+export function upcomingItems(data: ThingsData, now: Date = new Date()): Item[] {
   return allItems(data).filter(item =>
-    item.kind === 'task' ? isTaskShownInUpcoming(item, data) : isProjectShownInUpcoming(item)
+    item.kind === 'task' ? isTaskShownInUpcoming(item, data, now) : isProjectShownInUpcoming(item, now)
   );
 }
 
@@ -296,9 +333,9 @@ export interface AnytimeViewResult {
   hasContent: boolean;
 }
 
-export function anytimeView(data: ThingsData): AnytimeViewResult {
-  const noProjectTasks = data.tasks.filter(task => isTaskShownInAnytime(task, data) && !taskHasProject(task));
-  const anytimeProjects = data.projects.filter(project => isProjectShownInAnytimeAsGroup(project, data));
+export function anytimeView(data: ThingsData, now: Date = new Date()): AnytimeViewResult {
+  const noProjectTasks = data.tasks.filter(task => isTaskShownInAnytime(task, data, now) && !taskHasProject(task));
+  const anytimeProjects = data.projects.filter(project => isProjectShownInAnytimeAsGroup(project, data, now));
 
   return {
     noProjectTasks,
@@ -320,9 +357,9 @@ export interface SomedayViewResult {
   hasContent: boolean;
 }
 
-export function somedayView(data: ThingsData): SomedayViewResult {
-  const noProjectTasks = data.tasks.filter(task => isTaskShownInSomeday(task, data) && !taskHasProject(task));
-  const activeProjects = data.projects.filter(project => isProjectShownInSomedayAsGroup(project, data));
+export function somedayView(data: ThingsData, now: Date = new Date()): SomedayViewResult {
+  const noProjectTasks = data.tasks.filter(task => isTaskShownInSomeday(task, data, now) && !taskHasProject(task));
+  const activeProjects = data.projects.filter(project => isProjectShownInSomedayAsGroup(project, data, now));
   const laterProjects = data.projects.filter(project => isProjectShownInSomeday(project));
 
   return {
@@ -362,11 +399,11 @@ export interface ProjectViewResult {
   hasContent: boolean;
 }
 
-export function projectView(project: Project, data: ThingsData): ProjectViewResult {
+export function projectView(project: Project, data: ThingsData, now: Date = new Date()): ProjectViewResult {
   const tasks = getProjectTasks(data, project.id);
-  const anytimeTasks = tasks.filter(isTaskShownInProjectAnytime);
-  const upcomingTasks = tasks.filter(isTaskShownInProjectUpcoming);
-  const somedayTasks = tasks.filter(isTaskShownInProjectSomeday);
+  const anytimeTasks = tasks.filter(task => isTaskShownInProjectAnytime(task, now));
+  const upcomingTasks = tasks.filter(task => isTaskShownInProjectUpcoming(task, now));
+  const somedayTasks = tasks.filter(task => isTaskShownInProjectSomeday(task, now));
   const logbookTasks = tasks.filter(isTaskShownInProjectLogbook);
 
   return {

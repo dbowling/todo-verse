@@ -8,8 +8,8 @@ import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/anytime.hbs` + `../app/controllers/anytime.js`.
 export function AnytimeView() {
-  const { data, setView } = useThings();
-  const view = anytimeView(data);
+  const { data, setView, now } = useThings();
+  const view = anytimeView(data, now);
 
   const noProjectTasks = useFilterByTags(view.noProjectTasks);
   const anytimeProjects = sortByOrder(view.anytimeProjects);
@@ -23,7 +23,7 @@ export function AnytimeView() {
           </div>
 
           {anytimeProjects.map(project => {
-            const tasks = getProjectTasks(data, project.id).filter(task => isTaskShownInAnytime(task, data));
+            const tasks = getProjectTasks(data, project.id).filter(task => isTaskShownInAnytime(task, data, now));
 
             return (
               <div className="c-folder__group" key={project.id}>
