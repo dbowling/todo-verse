@@ -1,0 +1,153 @@
+# Roadmap: Tauri 2 apps + PocketBase backend
+
+Goal: run the app (**Toverse**) natively on macOS and iPhone (Tauri 2), backed by a self-hosted PocketBase server with
+realtime sync between devices.
+
+This roadmap builds on the existing documents. Read them before starting any task:
+
+- [`DATA_MODEL.md`](DATA_MODEL.md): entities, business rules, the PocketBase schema (§5) and the sync strategy (§6).
+- [`CONVERSION_SPEC.md`](CONVERSION_SPEC.md): component conventions (DOM and class-name parity, stories, store hooks).
+- [`README.md`](README.md): commands and project layout.
+
+---
+
+## Decisions (settled 2026-09-24)
+
+| Topic | Decision | Consequences |
+|---|---|---|
+| Hosting | **VPS + Caddy** | PocketBase runs as a systemd service behind Caddy with automatic HTTPS. Backups are taken of `pb_data`. HTTPS is required anyway, because iOS blocks plain-HTTP connections |
+| Sign-in | **Email + password** | `authWithPassword`, token refresh, a login screen. No OAuth2 or SMTP needed for now |
+| Signups | **Only the owner** | The `users` collection `createRule` stays locked (`null`, meaning superuser only). Accounts are created in the PocketBase admin UI, with no signup UI |
+| iPhone UI | **Full touch adaptation** in this round | Drawer sidebar, tap selection, an explicit edit affordance, long-press drag, safe-area insets, mobile stories |
+| Backend | **Go module** embedding PocketBase v0.40 | `backend/` with Go migrations, API-rule tests, and room for hooks. Needs Go 1.27 |
+| iOS install | **Own devices, development signing** from Xcode | No TestFlight or App Store work. A *free* Apple account's builds expire after 7 days, while a paid account's development builds last a year |
+| App name | **Toverse** | Display name for the Mac and iOS apps. The bundle identifier is decided at A1 |
+
+## Target repo layout
+
+```
+/                 React app + Storybook (unchanged location)
+  index.html, src/main.tsx   app entry (new, P0.1)
+  src/sync/                  PocketBase adapter (new, B5)
+src-tauri/        Tauri 2 shell: Rust, config, iOS project (new, A1/A2)
+backend/          Go module: PocketBase + migrations + tests (new, B1)
+deploy/           Caddyfile, systemd unit, backup script (new, B8)
+mise.toml         node 24, go 1.27, rust with iOS targets, and all dev tasks (P0.6)
+CLAUDE.md         agent context: commands, layout, conventions (P0.6); plus backend/ and src-tauri/ ones
+.claude/          launch.json (dev servers) + settings.json (permission allowlist) (P0.6)
+```
+
+## Local development
+
+### Workflows
+
+| What you're doing | Command | Runs against |
+|---|---|---|
+| Building components | `npm run storybook` (port 6006) | In-memory store with sample data. No backend needed |
+| Full stack in a browser | `mise run dev` | Vite (5173) + local PocketBase (8090), seeded |
+| Mac app | `npm run tauri dev` | Same local PocketBase |
+| iPhone simulator | `npm run tauri ios dev` | The simulator shares your Mac's network, so `http://127.0.0.1:8090` works |
+| Real iPhone | `npm run tauri ios dev` with `TAURI_DEV_HOST` set to the Mac's LAN IP | Dev builds only: an ATS local-networking exception, or an HTTPS tunnel. Production builds never allow plain HTTP |
+| Backend only | `mise run backend` | `go run . serve`. Migrations apply automatically under `go run` |
+| Verify everything | `mise run check` | Everything listed under the `check` task below |
+
+### mise tasks (P0.6)
+
+| Task | Does |
+|---|---|
+| `check` | Everything below, non-interactive, one pass/fail exit code, quiet output: <br>• `npm run typecheck` <br>• `vitest run` (unit tests and all stories as headless tests) <br>• `go test ./...` in `backend/` <br>• `prettier --check` <br>• the generated-types drift check |
+| `dev` | Starts PocketBase and Vite together (seeds first if the data folder is empty) |
+| `backend` | PocketBase only |
+| `seed` | Creates the dev superuser and dev user with fixed, documented local-only credentials, and loads `src/fixtures` |
+| `reset` | Deletes the local data folder, then seeds |
+| `typegen` | Regenerates `src/sync/pb-types.ts` from the running schema (`pocketbase-typegen`) |
+
+### Conventions for Claude Code
+
+- **`CLAUDE.md` is the entry point.** It covers the commands, the layout, links to the doc sections (without
+  copying them), and the model-delegation preference (Opus plans and reviews, Sonnet implements, Haiku handles
+  mechanical edits). It lists the folders not to read: `node_modules`, `pb_data*`, `dist`, `storybook-static`,
+  `src-tauri/target`, `src-tauri/gen`. `backend/CLAUDE.md` and `src-tauri/CLAUDE.md` cover their own areas.
+- **Verify with `mise run check`** before reporting a task as done. Watch modes are never the default: tests use
+  `vitest run`, and nothing waits for input.
+- **Dev servers go through `.claude/launch.json`**: Storybook 6006, Vite 5173 (`strictPort`), PocketBase 8090.
+  Claude Code's preview tools start, reuse and read logs from them, so there are no ad-hoc background processes.
+  Ports are fixed so agents never have to find one.
+- **Parallel agents are isolated.** PocketBase reads `PB_PORT` and `PB_DATA_DIR` from the environment, and the
+  frontend reads `VITE_PB_URL`. Each worktree gets its own gitignored `pb_data`. Integration tests start
+  PocketBase on a random free port in a temporary folder, so they never touch the dev instance.
+- **Stories are tests.** Storybook's Vitest add-on runs every story headlessly inside `check`, so the browser is
+  only needed for visual and interaction checks.
+- **The schema has one source of truth.** Go migrations define it. `src/sync/pb-types.ts` is generated from it and
+  never hand-edited, and `check` fails if it is stale. Mappers are written against the generated types.
+- **Tauri builds are expensive.** Most UI work happens in Storybook and Vite. Tauri and iOS builds are only for
+  A1, A2, A5 and Integration. The iOS simulator tool can screenshot and tap through the app so agents can
+  verify behavior on the phone.
+- **Permissions and formatting.** `.claude/settings.json` allowlists `npm run *`, `mise run *`, `go test`,
+  `go run` and `vitest`. A PostToolUse hook runs Prettier on edited files, so agents don't have to format.
+
+## Model assignment
+
+- **Opus:** decisions, specs, security review, sync-engine design, a review pass at the end of each phase, and the
+  final cross-device verification. Opus writes specs and reviews; it doesn't do bulk editing.
+- **Sonnet:** implementation.
+- **Haiku:** mechanical edits (config, scripts, fixtures, doc syncing).
+
+Each task below lists its model, what it depends on, and when it is done.
+
+---
+
+## Phase 0: Prerequisites
+
+| ID | Task | Model | Depends on | Done when |
+|---|---|---|---|---|
+| P0.1 | App entry point: `index.html`, `src/main.tsx` rendering `<ThingsProvider>` + `<ThingsApp>` (sample data for now), and `dev`, `build` and `preview` scripts | Sonnet | — | `npm run dev` shows the app in a browser. `npm run build` outputs `dist/` |
+| P0.2 | Add **Vitest** (`test` script). Port the throwaway `reorderKeys` / `diffThingsData` checks into real tests | Haiku | — | `npm test` passes in CI mode |
+| P0.3 | Give the fixtures PocketBase-valid ids (15 characters, `[a-z0-9]`), keeping the stories working | Haiku | — | Every fixture id matches `^[a-z0-9]{15}$`, and all stories render |
+| P0.4 | One-off `npm run format` commit (Prettier), kept separate from any other change | Haiku | — | `npm run format:check` is clean |
+| P0.5 | Add `go = "1.27"` and `rust` (with targets `aarch64-apple-ios`, `aarch64-apple-ios-sim`) to `mise.toml`. Check the mise rust `targets` option works | Haiku | — | `mise install` gives working `go`, `cargo` and `rustup target list --installed` |
+| P0.6 | **Developer loop** (see [Local development](#local-development)): <br>• the three `CLAUDE.md` files <br>• mise tasks `check`, `dev`, `backend`, `seed`, `reset`, `typegen` <br>• Storybook Vitest add-on (stories as tests) <br>• `.claude/launch.json` with fixed ports and Vite `strictPort` <br>• `PB_PORT` / `PB_DATA_DIR` / `VITE_PB_URL` <br>• `.claude/settings.json` allowlist + Prettier hook <br>The backend-dependent tasks (`backend`, `seed`, `reset`, `typegen`, `go test` in `check`) are written as stubs that skip cleanly until B1 lands, and are finished in B1 | Sonnet, **Opus** review | P0.1, P0.2, P0.5 | From a clean checkout: `mise install && npm ci && mise run check` passes, and Claude Code's preview can start Storybook and Vite by name |
+
+## Track A: Tauri 2 (macOS + iPhone)
+
+| ID | Task | Model | Depends on | Done when |
+|---|---|---|---|---|
+| A1 | Scaffold `src-tauri/` (Tauri 2): app identifier, window size/min-size, `frontendDist: ../dist`, `devUrl` pointing at the Vite dev server (`http://localhost:5173`, or `TAURI_DEV_HOST` for a real device), minimal capabilities. Add `tauri` npm scripts and `.run/` configurations for GoLand | Sonnet | P0.1, P0.5, P0.6 | `npm run tauri dev` opens the Mac app. `tauri build` produces a `.app`. `src-tauri/CLAUDE.md` documents the Tauri commands and their cost |
+| A2 | Set up the iOS build with `tauri ios init`, and run it in the simulator. Development signing: you enter your team in Xcode | Sonnet + you | A1 | The app launches in the iOS simulator and on your iPhone |
+| A3 | **Touch interaction spec**. Covers: sidebar becomes a drawer below a breakpoint; tap selects, and a selection mode replaces cmd/shift-click; an explicit "edit" affordance replaces double-click; dnd-kit `TouchSensor` with a long-press delay; actions bar and floating button sized for touch; `viewport-fit=cover` and safe-area insets; keyboard shortcuts desktop-only; mobile viewports in Storybook | **Opus** | P0.1 | The spec is committed as `MOBILE_SPEC.md` |
+| A4 | Implement A3 in parallel batches: (a) layout/drawer/safe areas, (b) item list selection and editing, (c) drag-and-drop and subtasks, (d) forms, popovers and the actions bar | Sonnet ×4 | A3 | Every story has a mobile variant, and `mise run check` runs them. Desktop behavior is unchanged. It is usable on the iPhone simulator |
+| A5 | Tauri-backed storage: an auth store and a durable offline-queue backend (`tauri-plugin-store`, or SQLite via `tauri-plugin-sql`), with an IndexedDB fallback when running in a plain browser | Sonnet | A1, B4 | Token and queue survive quitting the app on both macOS and iOS |
+
+## Track B: PocketBase backend + sync
+
+| ID | Task | Model | Depends on | Done when |
+|---|---|---|---|---|
+| B1 | `backend/` Go module (PocketBase v0.40, Go 1.27). Go migrations create `tags`, `projects` and `tasks` exactly as in DATA_MODEL §5.1 (fields, indexes, `project` cascade delete, `subtasks` json), apply the §5.2 rules, keep the `users` create rule locked, enable batch requests (and set a limit), and enable the rate limiter. Read `PB_PORT` and `PB_DATA_DIR`. Finish the P0.6 backend stubs (`backend`, `seed`, `reset`, `typegen`, `go test` in `check`) and write `backend/CLAUDE.md` | Sonnet (load the `pocketbase-best-practices` skill) | P0.5, P0.6 | `mise run reset && mise run backend` starts with the schema applied and seed data loaded. `mise run check` includes `go test` and the type-drift check |
+| B2 | **API-rule security review.** Check that user data is isolated, relations can't point at another user's project or tags, `user` can't be reassigned, and `users` rules are correct | **Opus** | B1 | Review notes resolved |
+| B3 | API-rule tests (`tests.ApiScenario`): isolation between two users, cross-user relation injection, duplicate tag names, cascade delete, and a batch request as a single transaction | Sonnet | B1 | `go test ./...` passes |
+| B4 | **Sync engine design** (DATA_MODEL §6): <br>• outbound queue: persisted, retried with backoff, one batch per `onLocalChange` event <br>• reconnect: `replaceAll`, then rebase the queued local writes on top <br>• resync on `PB_CONNECT`, on `visibilitychange` (iOS suspends the web view) and after the ~30-minute realtime connection cap <br>• the adapter sends its own tag updates after `mergeTag` <br>• `autoCancellation(false)` <br>• UTC-noon dates <br>• auth expiry handling | **Opus** | P0.2 | The design is committed as `SYNC_DESIGN.md`, with a test plan |
+| B5 | Implement `src/sync/`: PocketBase client setup, record⇄client mappers, outbound queue, inbound subscriptions (through `syncRef`), reconnect/resync, tag-merge flow. Mappers are written against the generated `pb-types.ts`. Unit tests, plus integration tests that start PocketBase on a random free port in a temporary folder | Sonnet | B3, B4 | Tests pass. SyncLog story still works |
+| B6 | Login screen (email + password, no signup) and session handling (refresh, logout, auth-expired). Stories included | Sonnet | B5 | Log in, reload and stay logged in, and log out on both targets |
+| B8 | `deploy/`: Caddyfile, systemd unit, `pb_data` backup job, admin-access IP allowlist, `PB_ENCRYPTION` key, CORS origins for `tauri://localhost` / `http://tauri.localhost`, a deployment README. You provision the VPS, DNS and secrets | Sonnet + you | B1 | Backend is reachable over HTTPS, and a backup can be restored |
+
+## Integration
+
+| ID | Task | Model | Depends on | Done when |
+|---|---|---|---|---|
+| I1 | Server URL per environment (local, production); CORS and iOS HTTPS rules checked | Sonnet | A2, B6, B8 | Both apps talk to the production server |
+| I2 | **Two-device verification**: Mac app + iPhone against production. Test realtime edits, offline edits on both devices then reconnecting, concurrent reordering, duplicate tag names, Empty Trash, and resuming the app from the background | **Opus** leads, Sonnet fixes | I1, A4, A5 | Every scenario converges with no data loss |
+
+---
+
+## Suggested order
+
+```
+P0.1–P0.6 ──┬── A1 → A2 ───────────┐
+            ├── A3 → A4 ───────────┤
+            ├── B1 → B2, B3        │
+            └── B4 → B5 → B6 ──────┼── A5 → I1 → I2
+                        B1 → B8 ───┘
+```
+
+Tracks A and B can run in parallel after Phase 0. The riskiest items are **B4/B5**, where sync bugs lose data
+silently, and **B2**, where rule mistakes leak data. Give those the most review.

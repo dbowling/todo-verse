@@ -120,4 +120,4 @@ you interact with the app.
 `fractional-indexing` has no Ember equivalent — it's new, used for the `order` field's conflict-free sort keys
 (see [DATA_MODEL.md §3.3](DATA_MODEL.md#33-ordering)).
 
-`CONVERSION_SPEC.md` has the full conversion rules. `DATA_MODEL.md` describes the data structures and how they map to a PocketBase backend.
+`ROADMAP.md` has the plan for the Tauri apps and the PocketBase backend. `CONVERSION_SPEC.md` has the full conversion rules. `DATA_MODEL.md` describes the data structures and how they map to a PocketBase backend.
