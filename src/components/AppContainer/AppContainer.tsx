@@ -68,7 +68,7 @@ function viewTitle(
   data: ReturnType<typeof useThings>['data']
 ): string {
   if (typeof view === 'object') {
-    return data.projects.find(project => project.id === view.project)?.name ?? '';
+    return data.projects.find(project => project.id === view.project)?.name || 'New project';
   }
   return view;
 }
