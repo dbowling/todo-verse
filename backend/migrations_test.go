@@ -56,6 +56,15 @@ func TestMigrationsCreateTagsCollection(t *testing.T) {
 	if !hasIndexOn(collection, "idx_tags_user_name") {
 		t.Error("expected a unique (user, name) index on tags")
 	}
+	if !hasIndexOn(collection, "NOCASE") {
+		t.Error("expected the tags (user, name) index to be case-insensitive (COLLATE NOCASE)")
+	}
+
+	if f, ok := collection.Fields.GetByName("name").(*core.TextField); !ok {
+		t.Error("tags.name is not a text field")
+	} else if f.Max != 200 {
+		t.Errorf("tags.name Max = %d, want 200", f.Max)
+	}
 
 	assertRule(t, "tags.listRule", collection.ListRule, "user = @request.auth.id")
 	assertRule(t, "tags.createRule", collection.CreateRule, "@request.body.user = @request.auth.id")
@@ -92,6 +101,20 @@ func TestMigrationsCreateProjectsCollection(t *testing.T) {
 		t.Error("projects.order is not a text field")
 	} else if !f.Required {
 		t.Error("projects.order must be required")
+	} else if f.Max != 255 {
+		t.Errorf("projects.order Max = %d, want 255", f.Max)
+	}
+
+	if f, ok := collection.Fields.GetByName("name").(*core.TextField); !ok {
+		t.Error("projects.name is not a text field")
+	} else if f.Max != 1000 {
+		t.Errorf("projects.name Max = %d, want 1000", f.Max)
+	}
+
+	if f, ok := collection.Fields.GetByName("notes").(*core.TextField); !ok {
+		t.Error("projects.notes is not a text field")
+	} else if f.Max != 100000 {
+		t.Errorf("projects.notes Max = %d, want 100000", f.Max)
 	}
 
 	if f, ok := collection.Fields.GetByName("status").(*core.SelectField); !ok {
@@ -141,6 +164,24 @@ func TestMigrationsCreateTasksCollection(t *testing.T) {
 
 	if _, ok := collection.Fields.GetByName("subtasks").(*core.JSONField); !ok {
 		t.Error("tasks.subtasks is not a json field")
+	}
+
+	if f, ok := collection.Fields.GetByName("name").(*core.TextField); !ok {
+		t.Error("tasks.name is not a text field")
+	} else if f.Max != 1000 {
+		t.Errorf("tasks.name Max = %d, want 1000", f.Max)
+	}
+
+	if f, ok := collection.Fields.GetByName("notes").(*core.TextField); !ok {
+		t.Error("tasks.notes is not a text field")
+	} else if f.Max != 100000 {
+		t.Errorf("tasks.notes Max = %d, want 100000", f.Max)
+	}
+
+	if f, ok := collection.Fields.GetByName("order").(*core.TextField); !ok {
+		t.Error("tasks.order is not a text field")
+	} else if f.Max != 255 {
+		t.Errorf("tasks.order Max = %d, want 255", f.Max)
 	}
 
 	for _, idx := range []string{"idx_tasks_user_isDeleted", "idx_tasks_user_project", "idx_tasks_user_when"} {

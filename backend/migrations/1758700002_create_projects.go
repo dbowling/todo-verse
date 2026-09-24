@@ -25,15 +25,20 @@ func init() {
 			&core.TextField{
 				Name: "name",
 				// Not required: new items start with an empty name (DATA_MODEL §1.1).
+				Max: 1000,
 			},
 			&core.TextField{
 				Name: "notes",
-				// Not required: empty allowed.
+				// Not required: empty allowed. Max well above PocketBase's default
+				// 5000-char limit (applied when Max is 0) - a longer note would
+				// otherwise be rejected forever by the server and wedge the
+				// client's sync queue.
+				Max: 100000,
 			},
 			&core.TextField{
 				Name:     "order",
 				Required: true,
-				Max:      50,
+				Max:      255,
 			},
 			&core.SelectField{
 				Name:      "status",

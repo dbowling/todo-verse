@@ -29,14 +29,19 @@ func init() {
 			// --- shared item fields (DATA_MODEL §1.1) ---
 			&core.TextField{
 				Name: "name",
+				Max:  1000,
 			},
 			&core.TextField{
 				Name: "notes",
+				// Max well above PocketBase's default 5000-char limit (applied
+				// when Max is 0) - a longer note would otherwise be rejected
+				// forever by the server and wedge the client's sync queue.
+				Max: 100000,
 			},
 			&core.TextField{
 				Name:     "order",
 				Required: true,
-				Max:      50,
+				Max:      255,
 			},
 			&core.SelectField{
 				Name:      "status",

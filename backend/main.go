@@ -24,7 +24,12 @@ func main() {
 		Automigrate: osutils.IsProbablyGoRun(),
 	})
 
-	registerSeedCommand(app)
+	// Dev-only: `seed` upserts a user with a known password from a fixtures
+	// file. Registering it only under `go run` keeps that command out of
+	// production binaries, matching the Automigrate gate above.
+	if osutils.IsProbablyGoRun() {
+		registerSeedCommand(app)
+	}
 
 	if err := app.Start(); err != nil {
 		log.Fatal(err)

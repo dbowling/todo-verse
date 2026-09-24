@@ -21,7 +21,7 @@ func init() {
 			&core.TextField{
 				Name:     "name",
 				Required: true,
-				Max:      100,
+				Max:      200,
 			},
 			&core.RelationField{
 				Name:          "user",
@@ -41,8 +41,10 @@ func init() {
 			},
 		)
 
+		// Case-insensitive uniqueness: matches the client's `createTag` dedupe,
+		// which treats "Work" and "work" as the same tag for a given user.
 		collection.Indexes = []string{
-			fmt.Sprintf("CREATE UNIQUE INDEX `idx_tags_user_name` ON `%s` (`user`, `name`)", collection.Name),
+			fmt.Sprintf("CREATE UNIQUE INDEX `idx_tags_user_name` ON `%s` (`user`, `name` COLLATE NOCASE)", collection.Name),
 		}
 
 		// Per-user isolation (DATA_MODEL §5.2). No cross-collection hardening

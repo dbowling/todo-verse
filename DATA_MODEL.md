@@ -293,27 +293,28 @@ Every data collection has a `user` relation for multi-user ownership. PocketBase
 
 | Field  | PB type            | Options                                       |
 | ------ | ------------------ | --------------------------------------------- |
-| `name` | text               | required, max ~100                            |
+| `name` | text               | required, max 200                             |
 | `user` | relation → `users` | required, maxSelect 1, cascadeDelete **true** |
 
-Index: `CREATE UNIQUE INDEX idx_tags_user_name ON tags (user, name)`
+Index: `CREATE UNIQUE INDEX idx_tags_user_name ON tags (user, name COLLATE NOCASE)` — case-insensitive, to match
+the client's `createTag` dedupe (which treats `"Work"` and `"work"` as the same tag for one user).
 
 #### `projects` (base)
 
-| Field         | PB type            | Options                                                                     |
-| ------------- | ------------------ | --------------------------------------------------------------------------- |
-| `name`        | text               | not required (empty allowed)                                                |
-| `notes`       | text               | not required. Use `editor` only if you want rich text; the UI is plain text |
-| `order`       | text               | required, not unique (see below), max ~50                                   |
-| `status`      | select             | values `new`, `completed`, `canceled`; maxSelect 1; required                |
-| `when`        | select             | values `today`, `upcoming`, `anytime`, `someday`; maxSelect 1; required     |
-| `isDeleted`   | bool               |                                                                             |
-| `deadline`    | date               | optional                                                                    |
-| `upcomingAt`  | date               | optional                                                                    |
-| `processedAt` | date               | optional                                                                    |
-| `deletedAt`   | date               | optional                                                                    |
-| `tags`        | relation → `tags`  | multiple (maxSelect empty), cascadeDelete false                             |
-| `user`        | relation → `users` | required, maxSelect 1, cascadeDelete true                                   |
+| Field         | PB type            | Options                                                                                 |
+| ------------- | ------------------ | --------------------------------------------------------------------------------------- |
+| `name`        | text               | not required (empty allowed), max 1000                                                  |
+| `notes`       | text               | not required, max 100000. Use `editor` only if you want rich text; the UI is plain text |
+| `order`       | text               | required, not unique (see below), max 255                                               |
+| `status`      | select             | values `new`, `completed`, `canceled`; maxSelect 1; required                            |
+| `when`        | select             | values `today`, `upcoming`, `anytime`, `someday`; maxSelect 1; required                 |
+| `isDeleted`   | bool               |                                                                                         |
+| `deadline`    | date               | optional                                                                                |
+| `upcomingAt`  | date               | optional                                                                                |
+| `processedAt` | date               | optional                                                                                |
+| `deletedAt`   | date               | optional                                                                                |
+| `tags`        | relation → `tags`  | multiple (maxSelect empty), cascadeDelete false                                         |
+| `user`        | relation → `users` | required, maxSelect 1, cascadeDelete true                                               |
 
 #### `tasks` (base)
 
