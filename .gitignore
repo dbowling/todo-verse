@@ -7,6 +7,21 @@ coverage
 *.log
 .DS_Store
 
+# Local-only env overrides (VITE_PB_URL etc). .env.development and .env.example are committed.
+.env.local
+.env.*.local
+
+# PocketBase local data (dev + any stray default-dir runs)
+pb_data/
+backend/pb_data/
+
+# Per-user Claude Code settings
+.claude/settings.local.json
+
+# Tauri 2 shell (added in A1)
+src-tauri/target/
+src-tauri/gen/
+
 # JetBrains (GoLand): share project settings, ignore per-user state
 .idea/*
 !.idea/codeStyles/

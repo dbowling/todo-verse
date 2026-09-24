@@ -26,13 +26,17 @@ For a reproducible install from the lockfile (CI):
 npm ci
 ```
 
-## Run Storybook
+## Commands
 
-```bash
-npm run storybook
-```
+| Command             | What it does                                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run check`    | Everything that gates a task as done: typecheck, tests, format check (and, once `backend/` exists, Go tests + the generated-types drift check) |
+| `mise run dev`      | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                                                                         |
+| `npm run storybook` | Storybook (http://localhost:6006), in-memory data, no backend needed                                                                           |
+| `npm test`          | `vitest run` — unit tests and every story, headless, once                                                                                      |
 
-Opens at http://localhost:6006.
+See [`CLAUDE.md`](CLAUDE.md) for the full command reference, directory map and conventions (agents and humans
+both start there), and [`ROADMAP.md`](ROADMAP.md) for the local-development setup and the plan.
 
 ## Other commands
 

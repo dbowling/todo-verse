@@ -5,3 +5,125 @@
 node = "24" # Active LTS. Vite 8 needs ^20.19 || >=22.12.
 go = "1.27" # PocketBase backend requires Go 1.27+.
 rust = { version = "stable", targets = "aarch64-apple-ios,aarch64-apple-ios-sim", components = "rustfmt,clippy" } # Tauri 2 shell & iOS targets.
+
+# Per-worktree local PocketBase settings. Override by exporting the same
+# name before calling mise (e.g. `PB_PORT=8091 mise run dev`).
+[env]
+PB_PORT = "{{env.PB_PORT | default(value='8090')}}"
+PB_DATA_DIR = "{{env.PB_DATA_DIR | default(value=config_root ~ '/backend/pb_data')}}"
+
+[tasks.check]
+description = "Everything that must pass before a task is done: typecheck, tests, format, and (once backend/ exists) go test + the pb-types.ts drift check."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "==> typecheck"
+npm run typecheck
+
+echo "==> test (unit + storybook, non-watch)"
+npm test
+
+echo "==> format:check"
+npm run format:check
+
+if [ -f backend/go.mod ]; then
+  echo "==> go test ./... (backend)"
+  (cd backend && go test ./...)
+
+  echo "==> typegen drift check"
+  mise run typegen
+  git diff --exit-code -- src/sync/pb-types.ts
+else
+  echo "backend not present — skipping Go tests and typegen drift check"
+fi
+
+echo "==> check passed"
+"""
+
+[tasks.backend]
+description = "Run the PocketBase backend (go run . serve). Stub until B1 creates backend/."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+if [ ! -f backend/go.mod ]; then
+  echo "backend/ not created yet (roadmap B1)"
+  exit 0
+fi
+cd backend
+exec go run . serve --http="127.0.0.1:${PB_PORT}" --dir="${PB_DATA_DIR}"
+"""
+
+[tasks.seed]
+description = "Create the dev superuser + dev user and load src/fixtures into PocketBase. Stub until B1."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+if [ ! -f backend/go.mod ]; then
+  echo "backend/ not created yet (roadmap B1)"
+  exit 0
+fi
+# B1 must implement: create a dev superuser and a dev user with fixed,
+# documented local-only credentials (see backend/CLAUDE.md once it exists),
+# then load src/fixtures as records into PB_DATA_DIR (using PB_PORT for
+# any admin API calls this makes against a running/temporary instance).
+echo "TODO(B1): seed dev superuser/user + fixtures into ${PB_DATA_DIR}"
+"""
+
+[tasks.reset]
+description = "Delete PB_DATA_DIR, then reseed. Stub until B1."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+if [ ! -f backend/go.mod ]; then
+  echo "backend/ not created yet (roadmap B1)"
+  exit 0
+fi
+# B1 must implement: wipe the local PocketBase data folder and reseed it.
+rm -rf "${PB_DATA_DIR}"
+mise run seed
+"""
+
+[tasks.typegen]
+description = "Regenerate src/sync/pb-types.ts from the schema (pocketbase-typegen). Never hand-edit that file. Stub until B1."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+if [ ! -f backend/go.mod ]; then
+  echo "backend/ not created yet (roadmap B1)"
+  exit 0
+fi
+# B1 must implement: run pocketbase-typegen against the schema (Go
+# migrations under backend/) and write src/sync/pb-types.ts.
+echo "TODO(B1): generate src/sync/pb-types.ts from the schema"
+"""
+
+[tasks.dev]
+description = "Full local dev loop: PocketBase (if backend/ exists, seeding first when PB_DATA_DIR is empty) + Vite, both stopped together on Ctrl-C."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+pids=()
+cleanup() {
+  trap - INT TERM EXIT
+  for pid in "${pids[@]:-}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+}
+trap cleanup INT TERM EXIT
+
+if [ -f backend/go.mod ]; then
+  if [ -z "$(ls -A "${PB_DATA_DIR}" 2>/dev/null)" ]; then
+    mise run seed
+  fi
+  mise run backend &
+  pids+=("$!")
+fi
+
+npm run dev &
+pids+=("$!")
+
+wait "${pids[@]}"
+"""
