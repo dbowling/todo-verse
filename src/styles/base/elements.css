@@ -6,6 +6,9 @@ body {
   color: var(--base-text-color);
   background-color: var(--base-background-color);
   /*overflow: hidden;*/
+  /* MOBILE_SPEC.md §4: removes the double-tap-zoom delay without disabling pinch zoom. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 
   &#tests {
     overflow: auto;
@@ -31,4 +34,24 @@ textarea {
 *::placeholder {
   color: #444;
   opacity: 0.5;
+}
+
+/* MOBILE_SPEC.md §4: iOS WKWebView auto-zooms into any field whose font is under 16px. */
+@media (max-width: 767px) {
+  input,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* MOBILE_SPEC.md §4: so the page doesn't rubber-band past a scrollable container's edges. */
+.l-container__content {
+  overscroll-behavior: contain;
+}
+
+/* MOBILE_SPEC.md §4: long-press on a list item or drag handle shouldn't open the iOS callout menu. */
+.js-item,
+.js-handle,
+.c-subtasks__action--handle {
+  -webkit-touch-callout: none;
 }

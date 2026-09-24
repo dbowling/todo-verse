@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
   FloatingPortal,
@@ -15,6 +15,7 @@ import {
 import type { Status, Task, When } from '../../models/types';
 import { useItemSelector, useModal, useTaskEditor, useThings } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { useLayout } from '../../hooks/useLayout';
 import { Icon } from '../Icon';
 import { SidebarNav } from '../SidebarNav';
 import { ActionsBar } from '../ActionsBar';
@@ -23,6 +24,8 @@ import { ModalDialog } from '../ModalDialog';
 import { MoveOptions } from '../MoveOptions';
 import { WhenOptions } from '../WhenOptions';
 import { DeadlineOptions } from '../DeadlineOptions';
+import { AppHeader } from '../AppHeader';
+import { Drawer } from '../Drawer';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
 // plus the modal wiring from `../app/templates/application.hbs` (`{{#from-elsewhere name="modal"}}`).
@@ -32,6 +35,11 @@ import { DeadlineOptions } from '../DeadlineOptions';
 // directly here. `attach-tooltip` on the floating "new task" button -> a small local floating-ui tooltip,
 // matching the approach `ActionsBar`'s internal `useTooltip()` uses. `ember-animated`'s slide-up
 // transitions on the actions bar / floating button are dropped per the conversion spec.
+//
+// MOBILE_SPEC.md §4 ("Layout (compact)"): on compact, the sidebar (`SidebarNav` + "New Project") moves
+// into a `Drawer`, opened by an `AppHeader` menu button. The drawer closes on scrim tap, Escape (both
+// handled inside `Drawer`) and on navigation, which this component handles by closing it whenever
+// `view` changes.
 
 const EXCLUDED_CREATE_TASK_VIEWS = new Set(['upcoming', 'logbook', 'trash']);
 
@@ -45,13 +53,24 @@ function useFloatingButtonTooltip() {
     middleware: [offset(8), flip(), shift()]
   });
 
-  const hover = useHover(context, { delay: { open: 700, close: 0 } });
+  // MOBILE_SPEC.md §5.5: tooltips never open from touch.
+  const hover = useHover(context, { delay: { open: 700, close: 0 }, mouseOnly: true });
   const focus = useFocus(context);
   const dismiss = useDismiss(context);
   const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss]);
   const { isMounted, styles: transitionStyles } = useTransitionStyles(context, { duration: 150 });
 
   return { refs, floatingStyles, transitionStyles, isMounted, getReferenceProps, getFloatingProps };
+}
+
+function viewTitle(
+  view: ReturnType<typeof useThings>['view'],
+  data: ReturnType<typeof useThings>['data']
+): string {
+  if (typeof view === 'object') {
+    return data.projects.find(project => project.id === view.project)?.name ?? '';
+  }
+  return view;
 }
 
 export interface AppContainerProps {
@@ -86,6 +105,8 @@ export function AppContainer({
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
   const { modal, openModal, closeModal } = useModal();
+  const { compact } = useLayout();
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const doMarkItemsAs = markItemsAs ?? actions.markItemsAs;
   const doReorderItems = reorderItems ?? actions.reorderItems;
@@ -111,6 +132,11 @@ export function AppContainer({
   const canCreateTask =
     !isEditing && !(typeof view === 'string' && EXCLUDED_CREATE_TASK_VIEWS.has(view));
   const isActionsBarShown = hasSelected && !isEditing;
+
+  // MOBILE_SPEC.md §4: the drawer closes on navigation.
+  useEffect(() => {
+    setIsDrawerOpen(false);
+  }, [view]);
 
   function markSelectedItemsAs(status: Status) {
     if (!hasSelected) {
@@ -238,27 +264,41 @@ export function AppContainer({
 
   const tooltip = useFloatingButtonTooltip();
 
-  return (
-    <div className="l-container">
-      <div className="l-container__sidebar">
-        <div className="l-container__content">
-          <SidebarNav reorderItems={doReorderItems} />
-        </div>
+  const sidebarContent = (
+    <>
+      <div className="l-container__content">
+        <SidebarNav reorderItems={doReorderItems} />
+      </div>
 
-        <div className="l-container__footer">
-          <div className="c-sidebar-actions">
-            <div
-              className="c-sidebar-actions__item"
-              title="Create a new list"
-              onClick={() => doCreateProject()}
-            >
-              <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
+      <div className="l-container__footer">
+        <div className="c-sidebar-actions">
+          <div
+            className="c-sidebar-actions__item"
+            title="Create a new list"
+            onClick={() => doCreateProject()}
+          >
+            <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
 
-              <div className="c-sidebar-actions__text">New Project</div>
-            </div>
+            <div className="c-sidebar-actions__text">New Project</div>
           </div>
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <div className="l-container">
+      {compact ? (
+        <>
+          <AppHeader title={viewTitle(view, data)} onMenuClick={() => setIsDrawerOpen(true)} />
+
+          <Drawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)}>
+            {sidebarContent}
+          </Drawer>
+        </>
+      ) : (
+        <div className="l-container__sidebar">{sidebarContent}</div>
+      )}
 
       <div className={clsx('l-container__main', isEditing && 'is-editing')} data-test-main-section>
         {children}
@@ -287,7 +327,7 @@ export function AppContainer({
       )}
 
       {canCreateTask && (
-        <div className="c-floating-button">
+        <div className={clsx('c-floating-button', compact && isActionsBarShown && 'is-hidden')}>
           <div
             ref={tooltip.refs.setReference}
             className="c-floating-button__inner"

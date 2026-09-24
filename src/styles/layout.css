@@ -3,6 +3,15 @@
   height: 100vh;
 }
 
+/* MOBILE_SPEC.md §4: main only, `AppHeader` on top; `100dvh` so the on-screen keyboard and toolbars
+   don't cause overflow. The sidebar moves into `Drawer` (see `AppContainer.tsx`). */
+@media (max-width: 767px) {
+  .l-container {
+    height: 100dvh;
+    flex-direction: column;
+  }
+}
+
 .l-container__sidebar {
   flex: 0 0 rem(208px);
   overflow-x: hidden;
@@ -22,6 +31,13 @@
 
   &.is-editing {
     background-color: #f9f9f9;
+  }
+}
+
+@media (max-width: 767px) {
+  .l-container__main {
+    min-height: 0;
+    overflow-y: auto;
   }
 }
 

@@ -4,6 +4,16 @@
   padding: rem(60px) rem(80px);
 }
 
+/* MOBILE_SPEC.md §4: compact folder padding. The big view title stays below the header (rendered by
+   `AppHeader`, a sibling of `.c-folder`), so no extra top offset is needed here. */
+@media (max-width: 767px) {
+  .c-folder {
+    padding: rem(12px) rem(16px) env(safe-area-inset-bottom);
+    padding-left: max(rem(16px), env(safe-area-inset-left));
+    padding-right: max(rem(16px), env(safe-area-inset-right));
+  }
+}
+
 .c-folder__title-section {
   margin-bottom: rem(40px);
 }

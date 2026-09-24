@@ -62,3 +62,35 @@ export const Project: Story = {
     } satisfies ThingsStoryParameters
   }
 };
+
+// MOBILE_SPEC.md §6 ("ThingsApp"): `Mobile*` variants for Today, Anytime, Project and Upcoming.
+export const MobileToday: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  parameters: {
+    things: { initialData: sampleData, initialView: 'today' } satisfies ThingsStoryParameters
+  }
+};
+
+export const MobileAnytime: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  parameters: {
+    things: { initialData: sampleData, initialView: 'anytime' } satisfies ThingsStoryParameters
+  }
+};
+
+export const MobileProject: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  parameters: {
+    things: {
+      initialData: sampleData,
+      initialView: { project: sampleProject.id }
+    } satisfies ThingsStoryParameters
+  }
+};
+
+export const MobileUpcoming: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  parameters: {
+    things: { initialData: sampleData, initialView: 'upcoming' } satisfies ThingsStoryParameters
+  }
+};

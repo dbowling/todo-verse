@@ -56,3 +56,13 @@ export const ProjectHeader: Story = {
     )
   }
 };
+
+// MOBILE_SPEC.md §4: compact folder padding (16px horizontal, 12px top, plus safe areas).
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  args: {
+    folder: 'inbox',
+    hasContent: true,
+    children: selectBetween => <ItemsList items={inboxItems} selectBetween={selectBetween} />
+  }
+};

@@ -9,6 +9,8 @@ export * from './state';
 // Hooks
 export * from './hooks/useOutsideClick';
 export * from './hooks/useKeyboard';
+export * from './hooks/useLayout';
+export * from './hooks/useSortableSensors';
 
 // Utils
 export * from './utils/formatDate';
@@ -23,10 +25,12 @@ export * from './components/Icon';
 // Components
 export * from './components/ActionsBar';
 export * from './components/AppContainer';
+export * from './components/AppHeader';
 export * from './components/AppMain';
 export * from './components/Calendar';
 export * from './components/DeadlineInfo';
 export * from './components/DeadlineOptions';
+export * from './components/Drawer';
 export * from './components/ItemsList';
 export * from './components/ItemsProject';
 export * from './components/ItemsTask';
@@ -36,6 +40,8 @@ export * from './components/MoveOptions';
 export * from './components/ProgressPie';
 export * from './components/ProjectCheckbox';
 export * from './components/ProjectForm';
+export * from './components/ResponsivePopover';
+export * from './components/Sheet';
 export * from './components/ShortcutsDialog';
 export * from './components/SidebarNav';
 export * from './components/SubtasksItem';

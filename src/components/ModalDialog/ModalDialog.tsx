@@ -3,6 +3,8 @@ import type { MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { useLayout } from '../../hooks/useLayout';
+import { Sheet } from '../Sheet';
 
 // Ported from `../app/components/modal-dialog.js` + `../app/templates/components/modal-dialog.hbs`.
 // `ember-elsewhere`'s `to-elsewhere name="modal"` is replaced by rendering this via `createPortal`
@@ -38,6 +40,7 @@ export interface ModalDialogProps {
 }
 
 export function ModalDialog({ title, closeTitle, close, children }: ModalDialogProps) {
+  const { compact } = useLayout();
   const rootRef = useRef<HTMLDivElement>(null);
   const [isTransitioningIn, setIsTransitioningIn] = useState(true);
   const [isTransitioningOut, setIsTransitioningOut] = useState(false);
@@ -65,12 +68,21 @@ export function ModalDialog({ title, closeTitle, close, children }: ModalDialogP
     });
   }
 
-  useKeyboard({ Escape: () => closeDialog() });
+  useKeyboard({ Escape: () => closeDialog() }, { enabled: !compact });
 
   function handleRootClick(event: MouseEvent<HTMLDivElement>) {
     if (event.target === rootRef.current) {
       closeDialog();
     }
+  }
+
+  // MOBILE_SPEC.md §4 ("Dialogs"): rendered as a `Sheet` on compact instead of a centered dialog.
+  if (compact) {
+    return (
+      <Sheet title={title} closeTitle={closeTitle ?? 'Cancel'} close={close}>
+        {children}
+      </Sheet>
+    );
   }
 
   return createPortal(

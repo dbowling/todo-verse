@@ -22,4 +22,9 @@
   --z-index-dialog: 500;
   --z-index-floating-button: 100;
   --z-index-sortable-item: 10;
+  --z-index-drawer: 600;
+  --z-index-app-header: 50;
+
+  /* Touch (MOBILE_SPEC.md §2, "Touch target") */
+  --touch-target: 44px;
 }

@@ -6,6 +6,19 @@
   z-index: var(--z-index-floating-button);
 }
 
+/* MOBILE_SPEC.md §4: offset by the safe areas, and hidden while the actions bar is visible (the actions
+   bar becomes a full-width bottom toolbar on compact — see `actions-bar.css`, batch b). */
+@media (max-width: 767px) {
+  .c-floating-button {
+    padding-bottom: max(rem(20px), env(safe-area-inset-bottom));
+    padding-right: max(rem(20px), env(safe-area-inset-right));
+
+    &.is-hidden {
+      display: none;
+    }
+  }
+}
+
 .c-floating-button__inner {
   display: flex;
   align-items: center;
