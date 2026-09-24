@@ -7,7 +7,7 @@ starting a roadmap task.
 
 **Toverse**: a React port of a Things-clone UI, headed toward a native Tauri 2 app (macOS + iPhone) backed by a
 self-hosted PocketBase server with realtime sync. The frontend, the PocketBase backend (`backend/`, roadmap `B1`)
-and the macOS Tauri shell (`src-tauri/`, roadmap `A1`) exist; iOS comes in `A2`.
+and the macOS Tauri shell (`src-tauri/`, roadmap `A1`) exist; iOS (`A2`) is deferred; see `ROADMAP.md` → Deferred tasks.
 
 Stack: React 19 + TypeScript 7 + Vite 8, Storybook 10 for component development, PocketBase (Go) for the
 backend, Tauri 2 for the native shell (macOS scaffolded; iOS planned).
@@ -29,8 +29,9 @@ src-tauri/                    Tauri 2 shell: Rust, config (A1); iOS project come
 deploy/                       Caddyfile, systemd unit, backup script (planned, B8)
 ```
 
-Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan), `CONVERSION_SPEC.md` (component conventions),
-`DATA_MODEL.md` (entities, business rules, PocketBase schema, sync strategy).
+Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan and task status), `CONVERSION_SPEC.md` (component
+conventions), `DATA_MODEL.md` (entities, business rules, PocketBase schema, sync strategy), `MOBILE_SPEC.md` (compact
+layout and touch behavior, drives A4), `SYNC_DESIGN.md` (sync engine brief; B4 is deferred).
 
 ## Commands
 
