@@ -148,3 +148,10 @@ applied automatically on `serve`). `mise run backend` starts it on port 8090; `m
 reset`, which wipes local data first) loads a dev superuser, a dev user, and `src/fixtures/sampleData.ts` as
 that dev user's data. `mise run dev` runs the backend and Vite together, seeding automatically the first time.
 See [`backend/CLAUDE.md`](backend/CLAUDE.md) for commands, dev credentials, and how to change the schema.
+
+## License
+
+Toverse is derived from Ivan Votti's Things clone (an Ember app, 2018), which is MIT licensed. Its copyright
+and permission notice are in [`LICENSE`](LICENSE) and must stay with every copy or substantial portion of
+this software, including built apps: the Tauri bundle ships `LICENSE` as a resource (`bundle.resources` in
+`src-tauri/tauri.conf.json`).

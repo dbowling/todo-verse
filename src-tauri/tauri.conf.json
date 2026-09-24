@@ -38,6 +38,10 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "licenseFile": "../LICENSE",
+    "resources": {
+      "../LICENSE": "LICENSE"
     }
   }
 }
