@@ -1,58 +1,119 @@
-# Things app clone
+# things-clone
 
-It is an attempt to make a close imitation of the Cultured Code Things app. Just for fun.
+React + TypeScript port of the Ember components from the Things clone, with Storybook for previewing them.
 
-![](demo.gif)
+> The original Ember source was removed when this package became the repository root. See the note at the
+> top of [CONVERSION_SPEC.md](CONVERSION_SPEC.md) for how to look up its history.
 
-## Prerequisites
+## Requirements
 
-You will need the following things properly installed on your computer.
+- Node.js 20+ (tested with Node 25)
+- npm 10+
 
-* [Git](https://git-scm.com/)
-* [Node.js](https://nodejs.org/)
-* [Yarn](https://yarnpkg.com/)
-* [Ember CLI](https://ember-cli.com/)
-* [Google Chrome](https://google.com/chrome/)
+## Install
 
-## Installation
+```bash
+npm install
+```
 
-* `git clone <repository-url>` this repository
-* `cd things`
-* `yarn install`
+For a reproducible install from the lockfile (CI):
 
-## Running / Development
+```bash
+npm ci
+```
 
-* `ember serve`
-* Visit your app at [http://localhost:4200](http://localhost:4200).
-* Visit your tests at [http://localhost:4200/tests](http://localhost:4200/tests).
+## Run Storybook
 
-### Code Generators
+```bash
+npm run storybook
+```
 
-Make use of the many generators for code, try `ember help generate` for more details
+Opens at http://localhost:6006.
 
-### Running Tests
+## Other commands
 
-* `ember test`
-* `ember test --server`
+| Command | What it does |
+|---|---|
+| `npm run build-storybook` | Static Storybook build into `storybook-static/` |
+| `npm run typecheck` | `tsc --noEmit` |
 
-### Linting
+## What's inside
 
-* `yarn lint:js`
-* `yarn lint:js --fix`
+```
+.storybook/            Storybook config; every story is wrapped in <ThingsProvider>
+src/
+  components/          One folder per component: X.tsx, X.stories.tsx, index.ts
+  components/Views/    Screen-level views (Inbox, Today, Upcoming, Anytime, Someday, Logbook, Trash, Project)
+  components/ThingsApp The full working app: <AppContainer><ViewOutlet/></AppContainer>
+  state/               ThingsProvider + hooks (replaces the Ember services and route actions)
+  models/              Types and pure selectors (replace the ember-data models)
+  hooks/               useKeyboard, useOutsideClick
+  utils/               formatDate, filterByTags
+  fixtures/            Sample data used by the stories
+  styles/              Original CSS (BEM/ITCSS), processed by PostCSS
+  assets/icons/        SVG icons, loaded through vite-plugin-svgr
+  index.ts             Public exports
+```
 
-### Building
+### Components
 
-* `ember build` (development)
-* `ember build --environment production` (production)
+ActionsBar, AppContainer, AppMain, Calendar, DeadlineInfo, DeadlineOptions, Icon, ItemsList, ItemsProject,
+ItemsTask, ListPlaceholder, ModalDialog, MoveOptions, ProgressPie, ProjectCheckbox, ProjectForm,
+ShortcutsDialog, SidebarNav, SubtasksItem, SubtasksList, TagsField, TagsFilter, TagsFilterItem, TaskForm,
+TaskInfo, TextArea, TextInput, WhenOptions, plus the Views and ThingsApp.
 
-### Deploying
+### Usage
 
-Specify what it takes to deploy your app.
+```tsx
+import { ThingsProvider, ThingsApp } from './src';
+import './src/styles/index.css';
 
-## Further Reading / Useful Links
+export default function App() {
+  return (
+    <ThingsProvider initialView="today">
+      <ThingsApp />
+    </ThingsProvider>
+  );
+}
+```
 
-* [ember.js](https://emberjs.com/)
-* [ember-cli](https://ember-cli.com/)
-* Development Browser Extensions
-  * [ember inspector for chrome](https://chrome.google.com/webstore/detail/ember-inspector/bmdblncegkenkacieihfhpjfppoconhi)
-  * [ember inspector for firefox](https://addons.mozilla.org/en-US/firefox/addon/ember-inspector/)
+`ThingsProvider` accepts `initialData` (a `ThingsData` object; empty if omitted — see `src/fixtures/sampleData.ts`
+for an example) and `initialView` (defaults to `'inbox'`). State is kept in memory.
+The reducer in `src/state/` is pure, so you can add persistence on top of it.
+
+Stories can override the store with `parameters.things = { initialData, initialView }`.
+
+### Sync hooks
+
+`ThingsProvider` is built for a multi-device realtime backend (PocketBase), even though nothing in this package
+talks to a network. Two props exist for a persistence/sync adapter to plug into:
+
+- `onLocalChange({ action, changes, prev, next })` — fires once per local action, with `changes` (a field-level
+  create/update/delete diff, from `diffThingsData`) ready to send to a backend.
+- `syncRef` — an imperative handle (`{ applyRemoteUpsert, applyRemoteDelete, replaceAll, mergeTag }`, also
+  exposed as `useThings().sync`) for applying changes that arrive from another device.
+
+See **[DATA_MODEL.md § Sync strategy](DATA_MODEL.md#6-sync-strategy)** for the full adapter contract, including a
+PocketBase adapter sketch. The `App/ThingsApp → SyncLog` Storybook story shows every `onLocalChange` event live as
+you interact with the app.
+
+## Dependency mapping (Ember → React)
+
+| Ember | React |
+|---|---|
+| ember-data models, services, route actions | `src/models`, `src/state` (context + reducer) |
+| router / link-to | `view` state in the store (`useThings().setView`) |
+| ember-svg-jar | `Icon` + vite-plugin-svgr |
+| moment | date-fns |
+| ember-power-calendar | `Calendar` (same class names) |
+| ember-basic-dropdown, ember-attacher | @floating-ui/react |
+| ember-sortable | @dnd-kit |
+| ember-autoresize | react-textarea-autosize |
+| ember-keyboard | `useKeyboard` hook |
+| ember-elsewhere | `useModal` + portal |
+| ember-animated | removed (no animations) |
+
+`fractional-indexing` has no Ember equivalent — it's new, used for the `order` field's conflict-free sort keys
+(see [DATA_MODEL.md §3.3](DATA_MODEL.md#33-ordering)).
+
+`CONVERSION_SPEC.md` has the full conversion rules. `DATA_MODEL.md` describes the data structures and how they map to a PocketBase backend.
