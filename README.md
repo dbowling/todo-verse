@@ -28,12 +28,12 @@ npm ci
 
 ## Commands
 
-| Command             | What it does                                                                                                                                   |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mise run check`    | Everything that gates a task as done: typecheck, tests, format check (and, once `backend/` exists, Go tests + the generated-types drift check) |
-| `mise run dev`      | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                                                                         |
-| `npm run storybook` | Storybook (http://localhost:6006), in-memory data, no backend needed                                                                           |
-| `npm test`          | `vitest run` — unit tests and every story, headless, once                                                                                      |
+| Command             | What it does                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `mise run check`    | Everything that gates a task as done: typecheck, tests, format check, Go tests, and the generated-types drift check |
+| `mise run dev`      | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                                              |
+| `npm run storybook` | Storybook (http://localhost:6006), in-memory data, no backend needed                                                |
+| `npm test`          | `vitest run` — unit tests and every story, headless, once                                                           |
 
 See [`CLAUDE.md`](CLAUDE.md) for the full command reference, directory map and conventions (agents and humans
 both start there), and [`ROADMAP.md`](ROADMAP.md) for the local-development setup and the plan.
@@ -135,3 +135,11 @@ you interact with the app.
 (see [DATA_MODEL.md §3.3](DATA_MODEL.md#33-ordering)).
 
 `ROADMAP.md` has the plan for the Tauri apps and the PocketBase backend. `CONVERSION_SPEC.md` has the full conversion rules. `DATA_MODEL.md` describes the data structures and how they map to a PocketBase backend.
+
+## Backend
+
+`backend/` is a Go module embedding [PocketBase](https://pocketbase.io) (schema in `backend/migrations/`,
+applied automatically on `serve`). `mise run backend` starts it on port 8090; `mise run seed` (or `mise run
+reset`, which wipes local data first) loads a dev superuser, a dev user, and `src/fixtures/sampleData.ts` as
+that dev user's data. `mise run dev` runs the backend and Vite together, seeding automatically the first time.
+See [`backend/CLAUDE.md`](backend/CLAUDE.md) for commands, dev credentials, and how to change the schema.

@@ -13,7 +13,7 @@ PB_PORT = "{{env.PB_PORT | default(value='8090')}}"
 PB_DATA_DIR = "{{env.PB_DATA_DIR | default(value=config_root ~ '/backend/pb_data')}}"
 
 [tasks.check]
-description = "Everything that must pass before a task is done: typecheck, tests, format, and (once backend/ exists) go test + the pb-types.ts drift check."
+description = "Everything that must pass before a task is done: typecheck, tests, format, go test, and the pb-types.ts drift check."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -27,75 +27,91 @@ npm test
 echo "==> format:check"
 npm run format:check
 
-if [ -f backend/go.mod ]; then
-  echo "==> go test ./... (backend)"
-  (cd backend && go test ./...)
+echo "==> go test ./... (backend)"
+(cd backend && go test ./...)
 
-  echo "==> typegen drift check"
-  mise run typegen
-  git diff --exit-code -- src/sync/pb-types.ts
-else
-  echo "backend not present — skipping Go tests and typegen drift check"
-fi
+echo "==> typegen drift check"
+mise run typegen
+git ls-files --error-unmatch src/sync/pb-types.ts >/dev/null
+git diff --exit-code -- src/sync/pb-types.ts
 
 echo "==> check passed"
 """
 
 [tasks.backend]
-description = "Run the PocketBase backend (go run . serve). Stub until B1 creates backend/."
+description = "Run the PocketBase backend (go run . serve)."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-if [ ! -f backend/go.mod ]; then
-  echo "backend/ not created yet (roadmap B1)"
-  exit 0
-fi
 cd backend
 exec go run . serve --http="127.0.0.1:${PB_PORT}" --dir="${PB_DATA_DIR}"
 """
 
 [tasks.seed]
-description = "Create the dev superuser + dev user and load src/fixtures into PocketBase. Stub until B1."
+description = "Create the dev superuser + dev user and load src/fixtures into PocketBase."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-if [ ! -f backend/go.mod ]; then
-  echo "backend/ not created yet (roadmap B1)"
-  exit 0
-fi
-# B1 must implement: create a dev superuser and a dev user with fixed,
-# documented local-only credentials (see backend/CLAUDE.md once it exists),
-# then load src/fixtures as records into PB_DATA_DIR (using PB_PORT for
-# any admin API calls this makes against a running/temporary instance).
-echo "TODO(B1): seed dev superuser/user + fixtures into ${PB_DATA_DIR}"
+
+DEV_EMAIL="dev@toverse.test"
+ADMIN_EMAIL="admin@toverse.test"
+# Local-only dev credential, documented in backend/CLAUDE.md — never used outside a local pb_data.
+DEV_PASSWORD="toverse-dev-password"
+
+fixtures="$(mktemp -t toverse-fixtures-XXXXXX.json)"
+trap 'rm -f "$fixtures"' EXIT
+
+echo "==> exporting src/fixtures/sampleData.ts"
+node scripts/export-fixtures.ts "$fixtures"
+
+echo "==> upserting dev superuser ($ADMIN_EMAIL)"
+(cd backend && go run . superuser upsert "$ADMIN_EMAIL" "$DEV_PASSWORD" --dir="${PB_DATA_DIR}")
+
+echo "==> upserting dev user + fixtures ($DEV_EMAIL)"
+(cd backend && go run . seed --file "$fixtures" --email "$DEV_EMAIL" --password "$DEV_PASSWORD" --dir="${PB_DATA_DIR}")
 """
 
 [tasks.reset]
-description = "Delete PB_DATA_DIR, then reseed. Stub until B1."
+description = "Delete PB_DATA_DIR, then reseed."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-if [ ! -f backend/go.mod ]; then
-  echo "backend/ not created yet (roadmap B1)"
-  exit 0
-fi
-# B1 must implement: wipe the local PocketBase data folder and reseed it.
 rm -rf "${PB_DATA_DIR}"
 mise run seed
 """
 
 [tasks.typegen]
-description = "Regenerate src/sync/pb-types.ts from the schema (pocketbase-typegen). Never hand-edit that file. Stub until B1."
+description = "Regenerate src/sync/pb-types.ts from the schema (pocketbase-typegen), from a fresh temp database. Never hand-edit that file."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-if [ ! -f backend/go.mod ]; then
-  echo "backend/ not created yet (roadmap B1)"
-  exit 0
-fi
-# B1 must implement: run pocketbase-typegen against the schema (Go
-# migrations under backend/) and write src/sync/pb-types.ts.
-echo "TODO(B1): generate src/sync/pb-types.ts from the schema"
+
+tmpdir="$(mktemp -d -t toverse-typegen-XXXXXX)"
+trap 'rm -rf "$tmpdir"' EXIT
+
+echo "==> migrating a fresh temp database"
+(cd backend && go run . migrate up --dir="$tmpdir")
+
+echo "==> generating src/sync/pb-types.ts"
+mkdir -p src/sync
+npx --yes pocketbase-typegen@1.5.0 --db "$tmpdir/data.db" --out src/sync/pb-types.ts --no-sdk
+
+# pocketbase-typegen already stamps a "@generated" header; add an explicit
+# regeneration instruction so nobody hand-edits this file (CLAUDE.md rule).
+tmpfile="$(mktemp)"
+{
+  echo "/**"
+  echo " * This file was @generated using pocketbase-typegen (see mise.toml's \"typegen\" task)."
+  echo " * Regenerate with the mise 'typegen' task — never hand-edit. Source of truth: backend/migrations/."
+  echo " */"
+  tail -n +4 src/sync/pb-types.ts
+} > "$tmpfile"
+mv "$tmpfile" src/sync/pb-types.ts
+# Prettier needs two passes to stabilize a comment placement inside one of
+# pocketbase-typegen's generated mapped types; run it twice so the file is
+# byte-stable (mise run check's `prettier --check .` only allows one shape).
+npx --no-install prettier --write src/sync/pb-types.ts >/dev/null
+npx --no-install prettier --write src/sync/pb-types.ts >/dev/null
 """
 
 [tasks.dev]

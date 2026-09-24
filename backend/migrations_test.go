@@ -1,0 +1,244 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tests"
+	// registered via main.go's blank import in this same package
+)
+
+// newMigratedTestApp boots a fresh, isolated test app (tests.NewTestApp
+// clones an empty temp data dir) and applies every migration registered in
+// backend/migrations - the same schema `mise run backend` and `mise run
+// seed` build on. Caller must defer app.Cleanup().
+func newMigratedTestApp(t *testing.T) *tests.TestApp {
+	t.Helper()
+
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatalf("failed to create test app: %v", err)
+	}
+
+	if err := app.RunAllMigrations(); err != nil {
+		app.Cleanup()
+		t.Fatalf("failed to run migrations: %v", err)
+	}
+
+	return app
+}
+
+func TestMigrationsCreateTagsCollection(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	collection, err := app.FindCollectionByNameOrId("tags")
+	if err != nil {
+		t.Fatalf("tags collection not found: %v", err)
+	}
+
+	if collection.Type != core.CollectionTypeBase {
+		t.Errorf("expected tags to be a base collection, got %q", collection.Type)
+	}
+
+	for _, name := range []string{"name", "user", "created", "updated"} {
+		if collection.Fields.GetByName(name) == nil {
+			t.Errorf("tags: expected field %q", name)
+		}
+	}
+
+	if userField, ok := collection.Fields.GetByName("user").(*core.RelationField); !ok {
+		t.Error("tags.user is not a relation field")
+	} else if !userField.CascadeDelete {
+		t.Error("tags.user should cascade delete")
+	}
+
+	if !hasIndexOn(collection, "idx_tags_user_name") {
+		t.Error("expected a unique (user, name) index on tags")
+	}
+
+	assertRule(t, "tags.listRule", collection.ListRule, "user = @request.auth.id")
+	assertRule(t, "tags.createRule", collection.CreateRule, "@request.body.user = @request.auth.id")
+	assertRule(t, "tags.deleteRule", collection.DeleteRule, "user = @request.auth.id")
+}
+
+func TestMigrationsCreateProjectsCollection(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	collection, err := app.FindCollectionByNameOrId("projects")
+	if err != nil {
+		t.Fatalf("projects collection not found: %v", err)
+	}
+
+	for _, name := range []string{
+		"name", "notes", "order", "status", "when", "isDeleted",
+		"deadline", "upcomingAt", "processedAt", "deletedAt", "tags", "user",
+		"created", "updated",
+	} {
+		if collection.Fields.GetByName(name) == nil {
+			t.Errorf("projects: expected field %q", name)
+		}
+	}
+
+	// bool fields must not be required (a required bool rejects `false`)
+	if f, ok := collection.Fields.GetByName("isDeleted").(*core.BoolField); !ok {
+		t.Error("projects.isDeleted is not a bool field")
+	} else if f.Required {
+		t.Error("projects.isDeleted must not be required")
+	}
+
+	if f, ok := collection.Fields.GetByName("order").(*core.TextField); !ok {
+		t.Error("projects.order is not a text field")
+	} else if !f.Required {
+		t.Error("projects.order must be required")
+	}
+
+	if f, ok := collection.Fields.GetByName("status").(*core.SelectField); !ok {
+		t.Error("projects.status is not a select field")
+	} else if !f.Required {
+		t.Error("projects.status must be required")
+	}
+
+	if !hasIndexOn(collection, "idx_projects_user_isDeleted") {
+		t.Error("expected a (user, isDeleted) index on projects")
+	}
+	if !hasIndexOn(collection, "idx_projects_user_when") {
+		t.Error("expected a (user, when) index on projects")
+	}
+}
+
+func TestMigrationsCreateTasksCollection(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	collection, err := app.FindCollectionByNameOrId("tasks")
+	if err != nil {
+		t.Fatalf("tasks collection not found: %v", err)
+	}
+
+	for _, name := range []string{
+		"name", "notes", "order", "status", "when", "isDeleted",
+		"deadline", "upcomingAt", "processedAt", "deletedAt", "tags", "user",
+		"created", "updated", "project", "isInbox", "subtasks",
+	} {
+		if collection.Fields.GetByName(name) == nil {
+			t.Errorf("tasks: expected field %q", name)
+		}
+	}
+
+	if f, ok := collection.Fields.GetByName("isInbox").(*core.BoolField); !ok {
+		t.Error("tasks.isInbox is not a bool field")
+	} else if f.Required {
+		t.Error("tasks.isInbox must not be required")
+	}
+
+	if projectField, ok := collection.Fields.GetByName("project").(*core.RelationField); !ok {
+		t.Error("tasks.project is not a relation field")
+	} else if !projectField.CascadeDelete {
+		t.Error("tasks.project should cascade delete (Empty Trash removes a deleted project's tasks)")
+	}
+
+	if _, ok := collection.Fields.GetByName("subtasks").(*core.JSONField); !ok {
+		t.Error("tasks.subtasks is not a json field")
+	}
+
+	for _, idx := range []string{"idx_tasks_user_isDeleted", "idx_tasks_user_project", "idx_tasks_user_when"} {
+		if !hasIndexOn(collection, idx) {
+			t.Errorf("expected index %q on tasks", idx)
+		}
+	}
+
+	assertRule(t, "tasks.createRule", collection.CreateRule, "@request.body.project.user = @request.auth.id")
+	assertRule(t, "tasks.createRule", collection.CreateRule, "@request.body.tags.user = @request.auth.id")
+	assertRule(t, "tasks.updateRule", collection.UpdateRule, "@request.body.project.user = @request.auth.id")
+}
+
+func TestMigrationsLockUsersCollection(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	users, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatalf("users collection not found: %v", err)
+	}
+
+	if users.CreateRule != nil {
+		t.Errorf("users.createRule should be locked (nil / superuser-only), got %q", *users.CreateRule)
+	}
+	if users.DeleteRule != nil {
+		t.Errorf("users.deleteRule should be locked (nil), got %q", *users.DeleteRule)
+	}
+
+	assertRule(t, "users.listRule", users.ListRule, "id = @request.auth.id")
+	assertRule(t, "users.viewRule", users.ViewRule, "id = @request.auth.id")
+	assertRule(t, "users.updateRule", users.UpdateRule, "id = @request.auth.id")
+
+	if !users.PasswordAuth.Enabled {
+		t.Error("users password auth should stay enabled")
+	}
+	if users.OAuth2.Enabled {
+		t.Error("users OAuth2 should be disabled")
+	}
+	if users.OTP.Enabled {
+		t.Error("users OTP should be disabled")
+	}
+}
+
+func TestMigrationsAppSettings(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	settings := app.Settings()
+
+	if settings.Meta.AppName != "Toverse" {
+		t.Errorf("expected app name Toverse, got %q", settings.Meta.AppName)
+	}
+	if !settings.Batch.Enabled {
+		t.Error("expected the batch API to be enabled")
+	}
+	if settings.Batch.MaxRequests <= 0 {
+		t.Error("expected a positive batch max requests limit")
+	}
+	if !settings.RateLimits.Enabled {
+		t.Error("expected the rate limiter to be enabled")
+	}
+	if len(settings.RateLimits.Rules) == 0 {
+		t.Error("expected at least one rate limit rule")
+	}
+	if settings.SMTP.Enabled {
+		t.Error("SMTP should not be configured by this migration")
+	}
+}
+
+func hasIndexOn(collection *core.Collection, indexName string) bool {
+	for _, idx := range collection.Indexes {
+		if containsCI(idx, indexName) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsCI(haystack, needle string) bool {
+	return len(haystack) >= len(needle) &&
+		(func() bool {
+			for i := 0; i+len(needle) <= len(haystack); i++ {
+				if haystack[i:i+len(needle)] == needle {
+					return true
+				}
+			}
+			return false
+		})()
+}
+
+func assertRule(t *testing.T, label string, rule *string, wantSubstring string) {
+	t.Helper()
+	if rule == nil {
+		t.Errorf("%s: expected a rule containing %q, got nil (locked)", label, wantSubstring)
+		return
+	}
+	if !containsCI(*rule, wantSubstring) {
+		t.Errorf("%s: expected rule to contain %q, got %q", label, wantSubstring, *rule)
+	}
+}

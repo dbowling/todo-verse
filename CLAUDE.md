@@ -6,10 +6,10 @@ starting a roadmap task.
 ## What this is
 
 **Toverse**: a React port of a Things-clone UI, headed toward a native Tauri 2 app (macOS + iPhone) backed by a
-self-hosted PocketBase server with realtime sync. `src-tauri/` (Tauri shell, macOS) is scaffolded (roadmap `A1`);
-iOS comes in `A2`. `backend/` (PocketBase) is still planned, not yet scaffolded (roadmap `B1`).
+self-hosted PocketBase server with realtime sync. The frontend, the PocketBase backend (`backend/`, roadmap `B1`)
+and the macOS Tauri shell (`src-tauri/`, roadmap `A1`) exist; iOS comes in `A2`.
 
-Stack: React 19 + TypeScript 7 + Vite 8, Storybook 10 for component development, PocketBase (Go, planned) for the
+Stack: React 19 + TypeScript 7 + Vite 8, Storybook 10 for component development, PocketBase (Go) for the
 backend, Tauri 2 for the native shell (macOS scaffolded; iOS planned).
 
 ## Directory map
@@ -24,7 +24,7 @@ src/models/                   Types and pure selectors
 src/sync/                     PocketBase adapter (planned, roadmap B5); src/sync/pb-types.ts is generated (B1)
 src/fixtures/                 Sample data used by stories
 src/styles/                   Original CSS (BEM/ITCSS), processed by PostCSS
-backend/                      Go module: PocketBase + migrations + tests (planned, B1) — see backend/CLAUDE.md once it exists
+backend/                      Go module: PocketBase + migrations + tests (B1) — see backend/CLAUDE.md
 src-tauri/                    Tauri 2 shell: Rust, config (A1); iOS project comes in A2 — see src-tauri/CLAUDE.md
 deploy/                       Caddyfile, systemd unit, backup script (planned, B8)
 ```
@@ -48,9 +48,6 @@ Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan), `CONVERSION_SPEC.
 | `npm test`            | `vitest run` — unit tests and every story, headless, once (no watch)           |
 | `npm run format`      | Prettier write (rarely needed manually — see the PostToolUse hook below)       |
 | `mise run check`      | **Everything above that gates a task as done.** Run this before reporting done |
-
-`backend`/`seed`/`reset`/`typegen` are stubs until roadmap `B1` creates `backend/`: they print a one-line message
-and exit 0. `mise run check` skips the Go tests and the typegen-drift check the same way, and says so.
 
 **Definition of done: `mise run check` passes.**
 
@@ -104,7 +101,6 @@ assigned.
 One commit per roadmap task. Reference the task id in the message (e.g. `Add app entry point and unit test setup
 (P0.1, P0.2)`, as in `git log`). End commit messages with the `Co-Authored-By` trailer used in `git log`.
 
-## Coming later
+## Area guides
 
-`backend/CLAUDE.md` (roadmap `B1`) will cover the Go backend's own commands, costs, and conventions.
-`src-tauri/CLAUDE.md` (roadmap `A1`) already covers the Tauri shell.
+`backend/CLAUDE.md` covers the Go backend (B1) and `src-tauri/CLAUDE.md` covers the Tauri shell (A1).
