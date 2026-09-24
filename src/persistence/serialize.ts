@@ -8,6 +8,16 @@ import type { Project, Task, ThingsData } from '../models/types';
 
 const NULLABLE_DATE_KEYS = ['deadline', 'upcomingAt', 'processedAt', 'deletedAt'] as const;
 
+// Compile-time guard: fails `npm run typecheck` if a `Date` field is added to (or removed from) Task or
+// Project without updating the lists here, which would otherwise come back from a reload as a string.
+type DateKeys<T> = { [K in keyof T]-?: T[K] extends Date | null ? K : never }[keyof T];
+type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const DATE_KEYS_ARE_EXHAUSTIVE: Exact<
+  DateKeys<Task> | DateKeys<Project>,
+  (typeof NULLABLE_DATE_KEYS)[number] | 'createdAt'
+> = true;
+void DATE_KEYS_ARE_EXHAUSTIVE;
+
 function reviveNullableDate(value: unknown): Date | null {
   if (value === null || value === undefined || value === '') return null;
   const date = new Date(value as string | number);
