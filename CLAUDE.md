@@ -67,9 +67,9 @@ Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan), `CONVERSION_SPEC.
 
 ## Dev servers
 
-Start dev servers through `.claude/launch.json` (`storybook` → 6006, `app` → 5173) with Claude Code's preview
+Start dev servers through `.claude/launch.json` (`storybook` → 6006, `app` → 5173, `backend` → 8090) with Claude Code's preview
 tools, not as ad-hoc background processes — Vite runs with `strictPort`, so a stale process on 5173 makes the
-real one fail loudly rather than silently picking a different port. A `backend` entry will be added here in B1.
+real one fail loudly rather than silently picking a different port.
 
 Env vars: `PB_PORT` (default 8090), `PB_DATA_DIR` (default `<worktree>/backend/pb_data`), `VITE_PB_URL` (default
 `http://127.0.0.1:8090`, see `.env.development`). `PB_PORT`/`PB_DATA_DIR` are set per-worktree in `mise.toml`

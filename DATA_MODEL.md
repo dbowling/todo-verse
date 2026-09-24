@@ -346,21 +346,19 @@ Notes:
 
 ### 5.2 API rules (per-user isolation)
 
-For each of `tags`, `projects`, and `tasks`:
+The migrations in `backend/migrations/` are the source of truth; this section mirrors them.
 
-| Rule        | Value                                                                                                      |
-| ----------- | ---------------------------------------------------------------------------------------------------------- |
-| List / View | `@request.auth.id != "" && user = @request.auth.id`                                                        |
-| Create      | `@request.auth.id != "" && @request.body.user = @request.auth.id`                                          |
-| Update      | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id)` |
-| Delete      | `user = @request.auth.id`                                                                                  |
+**User-owned collections** (`tags`, `projects`, `tasks`) enforce per-user isolation and relation-ownership
+hardening (so a record can't reference another user's tags or projects). The `users` collection is locked down:
+create and delete are superuser-only (no public signup), list/view/update are scoped to the authenticated user
+(`id = @request.auth.id`), and OAuth2, OTP, and MFA are disabled.
 
-Hardening you can add to `tasks` Create/Update so records can't point at another user's data:
-`(@request.body.project = "" || @request.body.project.user = @request.auth.id)` and
-`(@request.body.tags:length = 0 || @request.body.tags.user = @request.auth.id)` (for multi-relations `=` requires
-_every_ tag to match, while `?=` would accept any one, which is too weak). Check these against your PocketBase
-version's rule syntax.
-`@request.body` is the PocketBase ≥ 0.23 syntax. Older versions use `@request.data`.
+| Collection | Create                                                                                                                                                                                                                                  | Update                                                                                                                                                                                                                                                                                                                                                          | List / View                                         | Delete                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------- |
+| `tags`     | `@request.auth.id != "" && @request.body.user = @request.auth.id`                                                                                                                                                                       | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id)`                                                                                                                                                                                                                                                      | `@request.auth.id != "" && user = @request.auth.id` | `user = @request.auth.id` |
+| `projects` | `@request.auth.id != "" && @request.body.user = @request.auth.id && (@request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)`                                                                                    | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.tags:isset = false \|\| @request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)`                                                                                                                             | `@request.auth.id != "" && user = @request.auth.id` | `user = @request.auth.id` |
+| `tasks`    | `@request.auth.id != "" && @request.body.user = @request.auth.id && (@request.body.project = "" \|\| @request.body.project.user = @request.auth.id) && (@request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)` | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.project:isset = false \|\| @request.body.project = "" \|\| @request.body.project.user = @request.auth.id) && (@request.body.tags:isset = false \|\| @request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)` | `@request.auth.id != "" && user = @request.auth.id` | `user = @request.auth.id` |
+| `users`    | `null` (superuser only)                                                                                                                                                                                                                 | `id = @request.auth.id`                                                                                                                                                                                                                                                                                                                                         | `id = @request.auth.id`                             | `null` (superuser only)   |
 
 ### 5.3 Field mapping (record ⇄ client type)
 
