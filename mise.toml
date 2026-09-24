@@ -1,5 +1,7 @@
 # Toolchain for this repo. Run `mise install` to install it, then `npm ci`.
-# npm is bundled with Node, so Node is the only tool needed.
+# npm is bundled with Node. Go builds the PocketBase backend; Rust builds the Tauri shell.
 
 [tools]
 node = "24" # Active LTS. Vite 8 needs ^20.19 || >=22.12.
+go = "1.27" # PocketBase backend requires Go 1.27+.
+rust = { version = "stable", targets = "aarch64-apple-ios,aarch64-apple-ios-sim", components = "rustfmt,clippy" } # Tauri 2 shell & iOS targets.
