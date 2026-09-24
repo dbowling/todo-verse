@@ -19,17 +19,18 @@ pb_data/            local SQLite + files (gitignored, per-worktree - never read 
 Run from the repo root unless noted. `PB_PORT` / `PB_DATA_DIR` come from `mise.toml`'s `[env]` (per-worktree, so
 parallel agents never collide).
 
-| Command                                              | What it does                                                                                                        |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `mise run backend`                                   | `go run . serve --http=127.0.0.1:$PB_PORT --dir=$PB_DATA_DIR`                                                       |
-| `mise run seed`                                      | Exports `src/fixtures/sampleData.ts`, then upserts the dev superuser/user + fixtures                                |
-| `mise run reset`                                     | Deletes `$PB_DATA_DIR`, then `mise run seed`                                                                        |
-| `mise run typegen`                                   | Regenerates `src/sync/pb-types.ts` from a **fresh temp** migrated database                                          |
-| `cd backend && go test ./...`                        | Runs `migrations_test.go`                                                                                           |
-| `cd backend && go run . migrate up`                  | Applies pending migrations to `$PB_DATA_DIR` without starting the server                                            |
-| `cd backend && go run . migrate create name`         | Scaffolds a new blank migration file                                                                                |
-| `cd backend && go run . superuser upsert email pass` | Creates/updates a superuser directly                                                                                |
-| `cd backend && gofmt -l . && go vet ./...`           | Format/vet check (also covered by `mise run check` indirectly via `go test`; run this explicitly before committing) |
+| Command                                              | What it does                                                                                                                                 |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run backend`                                   | `go run . serve --http=127.0.0.1:$PB_PORT --dir=$PB_DATA_DIR`                                                                                |
+| `mise run seed`                                      | Exports `src/fixtures/sampleData.ts`, then upserts the dev superuser/user + fixtures                                                         |
+| `mise run reset`                                     | Deletes `$PB_DATA_DIR`, then `mise run seed`                                                                                                 |
+| `mise run typegen`                                   | Regenerates `src/sync/pb-types.ts` from a **fresh temp** migrated database                                                                   |
+| `cd backend && go test ./...`                        | Runs `migrations_test.go` and the API-rule scenario tests in `api_rules_test.go`                                                             |
+| `cd backend && go test ./... -run TestX`             | Runs a single test (or, with `-run TestX/subtest`, a single table-driven case) - e.g. `-run TestAPIRulesBatchCreateProjectThenTaskSameBatch` |
+| `cd backend && go run . migrate up`                  | Applies pending migrations to `$PB_DATA_DIR` without starting the server                                                                     |
+| `cd backend && go run . migrate create name`         | Scaffolds a new blank migration file                                                                                                         |
+| `cd backend && go run . superuser upsert email pass` | Creates/updates a superuser directly                                                                                                         |
+| `cd backend && gofmt -l . && go vet ./...`           | Format/vet check (also covered by `mise run check` indirectly via `go test`; run this explicitly before committing)                          |
 
 Dev servers go through `.claude/launch.json`'s `backend` entry (port 8090), not ad-hoc background processes -
 see root `CLAUDE.md`.
@@ -80,8 +81,9 @@ same user (relation-ownership hardening - stops a client from pointing a record 
 per `ROADMAP.md`'s "Signups" decision), and list/view/update are `id = @request.auth.id`. OAuth2 and OTP are
 explicitly disabled; password auth stays on.
 
-Full API-rule _scenario_ tests (cross-user isolation, injection attempts, cascade delete, batch-as-transaction)
-are roadmap `B3`, not here - `migrations_test.go` only asserts the rules exist and contain the expected clauses.
+Full API-rule _scenario_ tests (cross-user isolation, relation-ownership hardening, cascade delete,
+batch-as-transaction) live in `api_rules_test.go` (roadmap `B3`) - `migrations_test.go` only asserts the rules
+exist and contain the expected clauses.
 
 ## Settings
 
@@ -93,6 +95,13 @@ It does not configure SMTP (not needed yet, per `ROADMAP.md`).
 
 `go test ./...` uses `tests.NewTestApp()` (an isolated temp copy, no shared state) plus `app.RunAllMigrations()`
 to build the real schema, then asserts on it. Don't hit a real running PocketBase from a test.
+
+`api_rules_test.go` builds its own users/records per test via `tests.ApiScenario` (never the committed seed) and
+mints auth tokens with `record.NewAuthToken()`. Each `tests.ApiScenario.Test()` call needs its **own** fresh
+`tests.TestApp`: reusing one `TestApp` across multiple `.Test()` calls trips a router double-registration panic
+in the PocketBase test harness (the router is rebuilt per call; see
+https://github.com/pocketbase/pocketbase/discussions/7267), and an auth token is signed with that app's own
+random secret, so a token from one `TestApp` won't validate against another.
 
 ## Paths not to read
 
