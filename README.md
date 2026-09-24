@@ -7,10 +7,14 @@ React + TypeScript port of the Ember components from the Things clone, with Stor
 
 ## Requirements
 
-- Node.js 20+ (tested with Node 25)
-- npm 10+
+- [mise](https://mise.jdx.dev), which installs the pinned Node.js (24 LTS, with npm) from `mise.toml`.
+  Without mise: Node.js ^20.19 or >=22.12.
 
 ## Install
+
+```bash
+mise install
+```
 
 ```bash
 npm install

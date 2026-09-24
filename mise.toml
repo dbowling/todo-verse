@@ -1,0 +1,5 @@
+# Toolchain for this repo. Run `mise install` to install it, then `npm ci`.
+# npm is bundled with Node, so Node is the only tool needed.
+
+[tools]
+node = "24" # Active LTS. Vite 8 needs ^20.19 || >=22.12.

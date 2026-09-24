@@ -6,7 +6,9 @@
   "scripts": {
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -30,6 +32,7 @@
     "postcss-functions": "^4.0.2",
     "postcss-import": "^17.0.0",
     "postcss-nested": "^7.0.2",
+    "prettier": "^3.9.9",
     "storybook": "^10.6.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.0",

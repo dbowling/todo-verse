@@ -6,3 +6,8 @@ storybook-static
 coverage
 *.log
 .DS_Store
+
+# JetBrains (GoLand): share project settings, ignore per-user state
+.idea/*
+!.idea/codeStyles/
+!.idea/prettier.xml
