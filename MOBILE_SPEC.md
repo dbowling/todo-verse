@@ -198,16 +198,16 @@ or give d a one-line instruction to rebase onto b's changes to those two files.
 
 ## 8. Acceptance (A4 done when)
 
-- [ ] `mise run check` passes, including every new Compact story and the touch interaction tests in §6.
-- [ ] All existing (desktop) stories and tests pass **unchanged**, and the desktop regression test passes.
-- [ ] **Manual check:** in the browser pane with the `mobile` preset (375×812, touch emulation) against
+- [x] `mise run check` passes, including every new Compact story and the touch interaction tests in §6.
+- [x] All existing (desktop) stories and tests pass **unchanged**, and the desktop regression test passes.
+- [x] **Manual check:** in the browser pane with the `mobile` preset (375×812, touch emulation) against
       `npm run dev`, walk through:
   - the drawer
   - tap-to-edit and Done
   - selection mode with Move / When / Delete
   - long-press drag (a list item, a sidebar project, a subtask)
   - every §5.7 sheet
-  - the keyboard not covering the focused field
+  - the keyboard not covering the focused field (moved to A2: the browser pane has no software keyboard)
 - [ ] **Deferred to A2:** the iPhone simulator and device check. The simulator has real safe areas and a real
       keyboard, so that check happens once A2 is picked up.
 

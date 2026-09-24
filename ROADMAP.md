@@ -27,8 +27,8 @@ This roadmap builds on the existing documents. Read them before starting any tas
 
 | State                         | Tasks                                                                                  |
 | ----------------------------- | -------------------------------------------------------------------------------------- |
-| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec)                                                   |
-| ▶️ Next                       | A4 (implement `MOBILE_SPEC.md`), B8 (deployment config)                                |
+| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4                                               |
+| ▶️ Next                       | B8 (deployment config)                                                                 |
 | ⏸ Deferred                    | **A2** (iOS build), **B4** (sync engine design). See [Deferred tasks](#deferred-tasks) |
 | ⛔ Blocked by a deferred task | B5, B6, A5 (by B4); I1, I2 (by A2 and B4)                                              |
 
@@ -124,7 +124,7 @@ Each task below lists its model, what it depends on, and when it is done.
 | A1  | Scaffold `src-tauri/` (Tauri 2): app identifier, window size/min-size, `frontendDist: ../dist`, `devUrl` pointing at the Vite dev server (`http://localhost:5173`, or `TAURI_DEV_HOST` for a real device), minimal capabilities. Add `tauri` npm scripts and `.run/` configurations for GoLand                                                                                                                                                               | Sonnet       | P0.1, P0.5, P0.6 | `npm run tauri dev` opens the Mac app. `tauri build` produces a `.app`. `src-tauri/CLAUDE.md` documents the Tauri commands and their cost                                                                                                                                            |
 | A2  | **⏸ Deferred — see [Deferred tasks](#deferred-tasks).** Set up the iOS build with `tauri ios init`, and run it in the simulator. Development signing: you enter your team in Xcode                                                                                                                                                                                                                                                                           | Sonnet + you | A1               | The app launches in the iOS simulator and on your iPhone                                                                                                                                                                                                                             |
 | A3  | **✅ Done: [`MOBILE_SPEC.md`](MOBILE_SPEC.md).** **Touch interaction spec**. Covers: sidebar becomes a drawer below a breakpoint; tap selects, and a selection mode replaces cmd/shift-click; an explicit "edit" affordance replaces double-click; dnd-kit `TouchSensor` with a long-press delay; actions bar and floating button sized for touch; `viewport-fit=cover` and safe-area insets; keyboard shortcuts desktop-only; mobile viewports in Storybook | **Opus**     | P0.1             | The spec is committed as `MOBILE_SPEC.md`                                                                                                                                                                                                                                            |
-| A4  | Implement [`MOBILE_SPEC.md`](MOBILE_SPEC.md) in the batches defined in its §7: (a) foundation and layout first, then (b) selection and editing, (c) drag and subtasks, (d) popovers as sheets, in parallel                                                                                                                                                                                                                                                   | Sonnet ×4    | A3               | Every story has a mobile variant, and `mise run check` runs them. Desktop behavior is unchanged. Walkthrough passes in the browser pane's mobile emulation ([MOBILE_SPEC §8](MOBILE_SPEC.md#8-acceptance-a4-done-when)); the simulator/device check moves to A2 while A2 is deferred |
+| A4  | **✅ Done** (keyboard/simulator check moved to A2). Implement [`MOBILE_SPEC.md`](MOBILE_SPEC.md) in the batches defined in its §7: (a) foundation and layout first, then (b) selection and editing, (c) drag and subtasks, (d) popovers as sheets, in parallel                                                                                                                                                                                               | Sonnet ×4    | A3               | Every story has a mobile variant, and `mise run check` runs them. Desktop behavior is unchanged. Walkthrough passes in the browser pane's mobile emulation ([MOBILE_SPEC §8](MOBILE_SPEC.md#8-acceptance-a4-done-when)); the simulator/device check moves to A2 while A2 is deferred |
 | A5  | Tauri-backed storage: an auth store and a durable offline-queue backend (`tauri-plugin-store`, or SQLite via `tauri-plugin-sql`), with an IndexedDB fallback when running in a plain browser                                                                                                                                                                                                                                                                 | Sonnet       | A1, B4           | Token and queue survive quitting the app on both macOS and iOS                                                                                                                                                                                                                       |
 
 ## Track B: PocketBase backend + sync
@@ -171,7 +171,8 @@ depends on, what it blocks, and what's needed to resume it.
 - **Blocks:**
   - A5 (it must be verified on iOS)
   - I1 and I2
-  - The simulator/device part of A4's acceptance
+  - The simulator/device part of A4's acceptance, including the check that the software keyboard doesn't
+    cover the focused field (browser emulation has no real keyboard)
 - **To resume:**
   1. Check Xcode with `xcode-select -p` and `xcodebuild -version`.
   2. Run `npm run tauri ios init` (Sonnet), then commit `src-tauri/gen/apple`.
@@ -202,9 +203,9 @@ depends on, what it blocks, and what's needed to resume it.
 ## Suggested order
 
 ```
-Done:  P0.1–P0.6 · A1 · B1 · B2 · B3 · A3 (spec)
+Done:  P0.1–P0.6 · A1 · B1 · B2 · B3 · A3 (spec) · A4
 
-Next:  A4 (a → b, c, d)          B8
+Next:  B8
 
 Deferred:  A2 ──────────────────────┐
            B4 → B5 → B6 ──→ A5 ─────┼──→ I1 → I2
