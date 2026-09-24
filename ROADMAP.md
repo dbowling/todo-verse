@@ -13,15 +13,15 @@ This roadmap builds on the existing documents. Read them before starting any tas
 
 ## Decisions (settled 2026-09-24)
 
-| Topic       | Decision                                        | Consequences                                                                                                                                                                |
-| ----------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hosting     | **VPS + Caddy**                                 | PocketBase runs as a systemd service behind Caddy with automatic HTTPS. Backups are taken of `pb_data`. HTTPS is required anyway, because iOS blocks plain-HTTP connections |
-| Sign-in     | **Email + password**                            | `authWithPassword`, token refresh, a login screen. No OAuth2 or SMTP needed for now                                                                                         |
-| Signups     | **Only the owner**                              | The `users` collection `createRule` stays locked (`null`, meaning superuser only). Accounts are created in the PocketBase admin UI, with no signup UI                       |
-| iPhone UI   | **Full touch adaptation** in this round         | Drawer sidebar, tap selection, an explicit edit affordance, long-press drag, safe-area insets, mobile stories                                                               |
-| Backend     | **Go module** embedding PocketBase v0.40        | `backend/` with Go migrations, API-rule tests, and room for hooks. Needs Go 1.27                                                                                            |
-| iOS install | **Own devices, development signing** from Xcode | No TestFlight or App Store work. A _free_ Apple account's builds expire after 7 days, while a paid account's development builds last a year                                 |
-| App name    | **Toverse**                                     | Display name for the Mac and iOS apps. The bundle identifier is decided at A1                                                                                               |
+| Topic       | Decision                                                    | Consequences                                                                                                                                                                                            |
+| ----------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosting     | **VPS + Caddy**                                             | PocketBase runs as a systemd service behind Caddy with automatic HTTPS. Backups are taken of `pb_data`. HTTPS is required anyway, because iOS blocks plain-HTTP connections                             |
+| Sign-in     | **Email + password**                                        | `authWithPassword`, token refresh, a login screen. No OAuth2 or SMTP needed for now                                                                                                                     |
+| Signups     | **Only the owner**                                          | The `users` collection `createRule` stays locked (`null`, meaning superuser only). Accounts are created in the PocketBase admin UI, with no signup UI                                                   |
+| iPhone UI   | **Full touch adaptation** in this round                     | Drawer sidebar, tap selection, an explicit edit affordance, long-press drag, safe-area insets, mobile stories                                                                                           |
+| Backend     | **Go module** embedding PocketBase v0.40                    | `backend/` with Go migrations, API-rule tests, and room for hooks. Needs Go 1.27                                                                                                                        |
+| iOS install | **Own devices, development signing** from Xcode             | No TestFlight or App Store work. A _free_ Apple account's builds expire after 7 days, while a paid account's development builds last a year                                                             |
+| App name    | **Toverse**, bundle identifier **`com.danbowling.toverse`** | Display name for the Mac and iOS apps. The identifier is the reverse-DNS form of danbowling.com. It must not change once the app is installed, because settings, stored data and signing are tied to it |
 
 ## Target repo layout
 
