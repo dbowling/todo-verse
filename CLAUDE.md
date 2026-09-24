@@ -6,11 +6,11 @@ starting a roadmap task.
 ## What this is
 
 **Toverse**: a React port of a Things-clone UI, headed toward a native Tauri 2 app (macOS + iPhone) backed by a
-self-hosted PocketBase server with realtime sync. Today only the frontend exists — `backend/` (PocketBase) and
-`src-tauri/` (Tauri shell) are planned, not yet scaffolded (roadmap `B1` and `A1`).
+self-hosted PocketBase server with realtime sync. `src-tauri/` (Tauri shell, macOS) is scaffolded (roadmap `A1`);
+iOS comes in `A2`. `backend/` (PocketBase) is still planned, not yet scaffolded (roadmap `B1`).
 
 Stack: React 19 + TypeScript 7 + Vite 8, Storybook 10 for component development, PocketBase (Go, planned) for the
-backend, Tauri 2 (planned) for the native shell.
+backend, Tauri 2 for the native shell (macOS scaffolded; iOS planned).
 
 ## Directory map
 
@@ -25,7 +25,7 @@ src/sync/                     PocketBase adapter (planned, roadmap B5); src/sync
 src/fixtures/                 Sample data used by stories
 src/styles/                   Original CSS (BEM/ITCSS), processed by PostCSS
 backend/                      Go module: PocketBase + migrations + tests (planned, B1) — see backend/CLAUDE.md once it exists
-src-tauri/                    Tauri 2 shell: Rust, config, iOS project (planned, A1) — see src-tauri/CLAUDE.md once it exists
+src-tauri/                    Tauri 2 shell: Rust, config (A1); iOS project comes in A2 — see src-tauri/CLAUDE.md
 deploy/                       Caddyfile, systemd unit, backup script (planned, B8)
 ```
 
@@ -34,18 +34,20 @@ Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan), `CONVERSION_SPEC.
 
 ## Commands
 
-| Command             | When                                                                           |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `npm run storybook` | Building/previewing a component in isolation, in-memory data, no backend       |
-| `mise run dev`      | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded         |
-| `mise run backend`  | PocketBase only (`go run . serve`)                                             |
-| `mise run seed`     | Load dev superuser/user + fixtures into the local PocketBase                   |
-| `mise run reset`    | Wipe local PocketBase data, then reseed                                        |
-| `mise run typegen`  | Regenerate `src/sync/pb-types.ts` from the schema                              |
-| `npm run typecheck` | `tsc --noEmit` on the app, plus `tsconfig.node.json`                           |
-| `npm test`          | `vitest run` — unit tests and every story, headless, once (no watch)           |
-| `npm run format`    | Prettier write (rarely needed manually — see the PostToolUse hook below)       |
-| `mise run check`    | **Everything above that gates a task as done.** Run this before reporting done |
+| Command               | When                                                                           |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `npm run storybook`   | Building/previewing a component in isolation, in-memory data, no backend       |
+| `mise run dev`        | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded         |
+| `npm run tauri dev`   | Mac app against the same local PocketBase (see `src-tauri/CLAUDE.md`)          |
+| `npm run tauri build` | Release `.app`/`.dmg` (see `src-tauri/CLAUDE.md`)                              |
+| `mise run backend`    | PocketBase only (`go run . serve`)                                             |
+| `mise run seed`       | Load dev superuser/user + fixtures into the local PocketBase                   |
+| `mise run reset`      | Wipe local PocketBase data, then reseed                                        |
+| `mise run typegen`    | Regenerate `src/sync/pb-types.ts` from the schema                              |
+| `npm run typecheck`   | `tsc --noEmit` on the app, plus `tsconfig.node.json`                           |
+| `npm test`            | `vitest run` — unit tests and every story, headless, once (no watch)           |
+| `npm run format`      | Prettier write (rarely needed manually — see the PostToolUse hook below)       |
+| `mise run check`      | **Everything above that gates a task as done.** Run this before reporting done |
 
 `backend`/`seed`/`reset`/`typegen` are stubs until roadmap `B1` creates `backend/`: they print a one-line message
 and exit 0. `mise run check` skips the Go tests and the typegen-drift check the same way, and says so.
@@ -88,7 +90,8 @@ commands above (`npm run`, `mise run`, `go test`, …) so they run without permi
 
 ## Paths not to read
 
-`node_modules`, `pb_data*`, `dist`, `storybook-static`, `src-tauri/target`, `src-tauri/gen`, `package-lock.json`.
+`node_modules`, `pb_data*`, `dist`, `storybook-static`, `src-tauri/target`, `src-tauri/gen/schemas`,
+`package-lock.json`.
 
 ## Model delegation
 
@@ -103,5 +106,5 @@ One commit per roadmap task. Reference the task id in the message (e.g. `Add app
 
 ## Coming later
 
-`backend/CLAUDE.md` (roadmap `B1`) and `src-tauri/CLAUDE.md` (roadmap `A1`) will cover their own areas — commands,
-costs, and conventions specific to the Go backend and the Tauri shell.
+`backend/CLAUDE.md` (roadmap `B1`) will cover the Go backend's own commands, costs, and conventions.
+`src-tauri/CLAUDE.md` (roadmap `A1`) already covers the Tauri shell.

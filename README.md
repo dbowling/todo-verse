@@ -45,6 +45,16 @@ both start there), and [`ROADMAP.md`](ROADMAP.md) for the local-development setu
 | `npm run build-storybook` | Static Storybook build into `storybook-static/` |
 | `npm run typecheck`       | `tsc --noEmit`                                  |
 
+## Desktop app (Tauri)
+
+`src-tauri/` wraps this app in a native macOS shell with [Tauri 2](https://v2.tauri.app/) (iOS comes later). See
+[`src-tauri/CLAUDE.md`](src-tauri/CLAUDE.md) for details and costs.
+
+| Command               | What it does                                                   |
+| --------------------- | -------------------------------------------------------------- |
+| `npm run tauri dev`   | Opens the app in a native window, backed by Vite               |
+| `npm run tauri build` | Release `.app`/`.dmg` under `src-tauri/target/release/bundle/` |
+
 ## What's inside
 
 ```

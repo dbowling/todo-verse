@@ -18,9 +18,10 @@ backend/pb_data/
 # Per-user Claude Code settings
 .claude/settings.local.json
 
-# Tauri 2 shell (added in A1)
+# Tauri 2 shell (added in A1). The iOS Xcode project (src-tauri/gen/apple, added in A2) is committed;
+# only build output and the generated permission schemas are ignored.
 src-tauri/target/
-src-tauri/gen/
+src-tauri/gen/schemas/
 
 # JetBrains (GoLand): share project settings, ignore per-user state
 .idea/*

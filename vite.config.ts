@@ -7,17 +7,52 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 const dirname = import.meta.dirname;
 
+// Tauri sets this when running against a real device (see ROADMAP.md "Real iPhone").
+// https://v2.tauri.app/start/frontend/vite/
+const host = process.env.TAURI_DEV_HOST;
+
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
   plugins: [react(), svgr()],
+
+  // Prevent Vite from obscuring Rust errors.
+  clearScreen: false,
+
+  // Tauri expects a fixed port and fails if it's occupied.
   server: {
     port: 5173,
-    strictPort: true
+    strictPort: true,
+    host: host || false,
+    hmr: host
+      ? {
+          protocol: 'ws',
+          host,
+          port: 1421
+        }
+      : undefined,
+    watch: {
+      // Don't watch src-tauri, it causes Vite and Tauri to fight over reloads.
+      ignored: ['**/src-tauri/**']
+    }
   },
   preview: {
     port: 4173,
     strictPort: true
   },
+
+  // Env variables Tauri exposes to the frontend (TAURI_ENV_PLATFORM etc), in addition to VITE_*.
+  envPrefix: ['VITE_', 'TAURI_ENV_*'],
+  build: {
+    // Tauri uses Chromium on Windows and WebKit elsewhere; build for the platform we're bundling for.
+    // (safari13, the target the Tauri guide suggests, can't represent destructuring in this esbuild/rolldown
+    // toolchain — safari15 is the oldest target that still round-trips it.)
+    target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari15',
+    // Don't minify for debug builds.
+    minify: !process.env.TAURI_ENV_DEBUG ? ('esbuild' as const) : false,
+    // Produce sourcemaps for debug builds.
+    sourcemap: !!process.env.TAURI_ENV_DEBUG
+  },
+
   test: {
     projects: [
       {
