@@ -36,7 +36,13 @@ export interface CalendarProps {
   onCenterChange?(date: Date): void;
 }
 
-export function Calendar({ selected, onSelect, minDate = null, center, onCenterChange }: CalendarProps) {
+export function Calendar({
+  selected,
+  onSelect,
+  minDate = null,
+  center,
+  onCenterChange
+}: CalendarProps) {
   const [internalCenter, setInternalCenter] = useState<Date>(() => selected ?? new Date());
   const effectiveCenter = center ?? internalCenter;
 
@@ -110,7 +116,8 @@ export function Calendar({ selected, onSelect, minDate = null, center, onCenterC
                     'ember-power-calendar-day--current-month': !isOtherMonth,
                     'ember-power-calendar-day--other-month': isOtherMonth,
                     'ember-power-calendar-day--today': dateIsToday(day),
-                    'ember-power-calendar-day--selected': selected !== null && isSameDay(day, selected),
+                    'ember-power-calendar-day--selected':
+                      selected !== null && isSameDay(day, selected),
                     'ember-power-calendar-day--disabled': isDisabled,
                     'ember-power-calendar-day--interactive': !isDisabled
                   })}

@@ -12,7 +12,12 @@ export interface ProgressPieProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   className?: string;
 }
 
-export function ProgressPie({ progress = 0, isDashedBorder = false, className, ...divProps }: ProgressPieProps) {
+export function ProgressPie({
+  progress = 0,
+  isDashedBorder = false,
+  className,
+  ...divProps
+}: ProgressPieProps) {
   const isZero = progress === 0;
   const strokeDasharray = (progress * CIRCUMFERENCE) / 100;
 

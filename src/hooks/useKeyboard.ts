@@ -57,7 +57,10 @@ export interface UseKeyboardOptions {
 }
 
 /** Registers global key-combo handlers for the lifetime of the component. */
-export function useKeyboard(bindings: KeyBindings, { type = 'keydown', enabled = true }: UseKeyboardOptions = {}) {
+export function useKeyboard(
+  bindings: KeyBindings,
+  { type = 'keydown', enabled = true }: UseKeyboardOptions = {}
+) {
   const bindingsRef = useRef(bindings);
   bindingsRef.current = bindings;
 

@@ -4,7 +4,13 @@
 // calls this once per local action so an adapter can send the result as one atomic batch.
 
 import type { Project, Tag, Task, ThingsData } from '../models/types';
-import { diffChangedFields, PROJECT_FIELD_KEYS, pickFields, TAG_FIELD_KEYS, TASK_FIELD_KEYS } from './fieldDiff';
+import {
+  diffChangedFields,
+  PROJECT_FIELD_KEYS,
+  pickFields,
+  TAG_FIELD_KEYS,
+  TASK_FIELD_KEYS
+} from './fieldDiff';
 
 export type Collection = 'tasks' | 'projects' | 'tags';
 export type ChangeOp = 'create' | 'update' | 'delete';
@@ -40,17 +46,32 @@ export function diffThingsData(prev: ThingsData, next: ThingsData): Change[] {
 
   for (const [id, tag] of nextTags) {
     if (!prevTags.has(id)) {
-      changes.push({ collection: 'tags', op: 'create', id, fields: pickFields(tag, TAG_FIELD_KEYS) });
+      changes.push({
+        collection: 'tags',
+        op: 'create',
+        id,
+        fields: pickFields(tag, TAG_FIELD_KEYS)
+      });
     }
   }
   for (const [id, project] of nextProjects) {
     if (!prevProjects.has(id)) {
-      changes.push({ collection: 'projects', op: 'create', id, fields: pickFields(project, PROJECT_FIELD_KEYS) });
+      changes.push({
+        collection: 'projects',
+        op: 'create',
+        id,
+        fields: pickFields(project, PROJECT_FIELD_KEYS)
+      });
     }
   }
   for (const [id, task] of nextTasks) {
     if (!prevTasks.has(id)) {
-      changes.push({ collection: 'tasks', op: 'create', id, fields: pickFields(task, TASK_FIELD_KEYS) });
+      changes.push({
+        collection: 'tasks',
+        op: 'create',
+        id,
+        fields: pickFields(task, TASK_FIELD_KEYS)
+      });
     }
   }
 

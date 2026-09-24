@@ -1,6 +1,12 @@
 import clsx from 'clsx';
 import { autoUpdate, FloatingPortal, offset, size, useFloating } from '@floating-ui/react';
-import { useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
+import {
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent
+} from 'react';
 import type { Tag } from '../../models/types';
 import { useThings } from '../../state/hooks';
 import { useOutsideClick } from '../../hooks/useOutsideClick';
@@ -351,7 +357,9 @@ export function TagsField({ itemTags, addTag, removeTag, createTag }: TagsFieldP
                     {tagOptions.map(tag => (
                       <div
                         key={tag.id}
-                        className={clsx('c-options__item', { 'is-active': tag === activeTagOption })}
+                        className={clsx('c-options__item', {
+                          'is-active': tag === activeTagOption
+                        })}
                         data-test-tags-field-option={tag.id}
                         onClick={() => handleAddTagOption(tag)}
                       >

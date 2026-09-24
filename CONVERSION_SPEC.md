@@ -12,28 +12,28 @@ outside it.
 
 ## Stack (all deps live in `package.json`)
 
-| Ember dependency | React replacement |
-|---|---|
-| ember components / templates | React 19 function components, TypeScript (`.tsx`) |
-| ember-data models + `mixins/item-model` | plain TS types in `src/models/types.ts` + pure derived functions in `src/models/selectors.ts` |
-| services (data, item-selector, task-editor, tags-filter, clock) + `routes/application.js` actions | React context store in `src/state/` (`ThingsProvider` + hooks) |
-| router / `link-to` / `currentRouteName` | `view` state in the store (`useThings().view`, `setView`) — no router dependency |
-| ember-svg-jar | `src/components/Icon` using `vite-plugin-svgr` (`import.meta.glob('../../assets/icons/*.svg', { query: '?react', eager: true })`) |
-| moment / ember-moment | `date-fns` |
-| ember-power-calendar | custom `src/components/Calendar` built with date-fns that **emits the same `ember-power-calendar-*` class names** that `src/styles/components/calendar.css` targets |
-| ember-basic-dropdown, ember-attacher (popovers/tooltips) | `@floating-ui/react` — reuse existing CSS classes (`c-dropdown*`, `c-popover*`, `c-tooltip*`) |
-| ember-sortable | `@dnd-kit/core` + `@dnd-kit/sortable` + `@dnd-kit/utilities` |
-| ember-animated | plain CSS transitions / no animation (keep it simple) |
-| ember-autoresize | `react-textarea-autosize` |
-| ember-keyboard | `src/hooks/useKeyboard.ts` (small custom hook on `keydown`) |
-| ember-elsewhere (`to-elsewhere name="modal"`) | store `modal` state (`openModal({ title, body })`, `closeModal()`), rendered by `AppContainer` via `ModalDialog` + `createPortal` |
-| ember-concurrency / run loop | `useEffect` / `setTimeout` / `setInterval` |
-| `mixins/outside-click` | `src/hooks/useOutsideClick.ts` |
-| helpers `format-date`, `filter-by-tags`, `is-selected` | `src/utils/formatDate.ts`, `src/utils/filterByTags.ts`, `itemSelector.isSelected` |
-| ember-truth-helpers / composable-helpers (`sort-by`, `filter-by`, `toggle`) | plain JS |
-| class names | `clsx` |
-| PostCSS (narwin-pack + `rem()` function) | `postcss.config.cjs` with `postcss-import`, `postcss-nested`, `postcss-functions` (same `rem`/`em` functions as `../ember-cli-build.js`) |
-| Storybook | `storybook` + `@storybook/react-vite` (latest v10), `fn()` from `storybook/test` |
+| Ember dependency                                                                                  | React replacement                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ember components / templates                                                                      | React 19 function components, TypeScript (`.tsx`)                                                                                                                   |
+| ember-data models + `mixins/item-model`                                                           | plain TS types in `src/models/types.ts` + pure derived functions in `src/models/selectors.ts`                                                                       |
+| services (data, item-selector, task-editor, tags-filter, clock) + `routes/application.js` actions | React context store in `src/state/` (`ThingsProvider` + hooks)                                                                                                      |
+| router / `link-to` / `currentRouteName`                                                           | `view` state in the store (`useThings().view`, `setView`) — no router dependency                                                                                    |
+| ember-svg-jar                                                                                     | `src/components/Icon` using `vite-plugin-svgr` (`import.meta.glob('../../assets/icons/*.svg', { query: '?react', eager: true })`)                                   |
+| moment / ember-moment                                                                             | `date-fns`                                                                                                                                                          |
+| ember-power-calendar                                                                              | custom `src/components/Calendar` built with date-fns that **emits the same `ember-power-calendar-*` class names** that `src/styles/components/calendar.css` targets |
+| ember-basic-dropdown, ember-attacher (popovers/tooltips)                                          | `@floating-ui/react` — reuse existing CSS classes (`c-dropdown*`, `c-popover*`, `c-tooltip*`)                                                                       |
+| ember-sortable                                                                                    | `@dnd-kit/core` + `@dnd-kit/sortable` + `@dnd-kit/utilities`                                                                                                        |
+| ember-animated                                                                                    | plain CSS transitions / no animation (keep it simple)                                                                                                               |
+| ember-autoresize                                                                                  | `react-textarea-autosize`                                                                                                                                           |
+| ember-keyboard                                                                                    | `src/hooks/useKeyboard.ts` (small custom hook on `keydown`)                                                                                                         |
+| ember-elsewhere (`to-elsewhere name="modal"`)                                                     | store `modal` state (`openModal({ title, body })`, `closeModal()`), rendered by `AppContainer` via `ModalDialog` + `createPortal`                                   |
+| ember-concurrency / run loop                                                                      | `useEffect` / `setTimeout` / `setInterval`                                                                                                                          |
+| `mixins/outside-click`                                                                            | `src/hooks/useOutsideClick.ts`                                                                                                                                      |
+| helpers `format-date`, `filter-by-tags`, `is-selected`                                            | `src/utils/formatDate.ts`, `src/utils/filterByTags.ts`, `itemSelector.isSelected`                                                                                   |
+| ember-truth-helpers / composable-helpers (`sort-by`, `filter-by`, `toggle`)                       | plain JS                                                                                                                                                            |
+| class names                                                                                       | `clsx`                                                                                                                                                              |
+| PostCSS (narwin-pack + `rem()` function)                                                          | `postcss.config.cjs` with `postcss-import`, `postcss-nested`, `postcss-functions` (same `rem`/`em` functions as `../ember-cli-build.js`)                            |
+| Storybook                                                                                         | `storybook` + `@storybook/react-vite` (latest v10), `fn()` from `storybook/test`                                                                                    |
 
 ## Layout
 
@@ -60,19 +60,55 @@ outside it.
 ```ts
 export type When = 'today' | 'upcoming' | 'anytime' | 'someday';
 export type Status = 'new' | 'completed' | 'canceled';
-export interface Subtask { id: string; name: string; isCompleted: boolean }   // match shape used in ../app/components/subtasks-*.js
-export interface Tag { id: string; name: string }
+export interface Subtask {
+  id: string;
+  name: string;
+  isCompleted: boolean;
+} // match shape used in ../app/components/subtasks-*.js
+export interface Tag {
+  id: string;
+  name: string;
+}
 interface ItemBase {
-  id: string; name: string; notes: string; order: string; status: Status; when: When;
-  isDeleted: boolean; deadline: Date | null; upcomingAt: Date | null;
-  processedAt: Date | null; deletedAt: Date | null; createdAt: Date; tagIds: string[];
+  id: string;
+  name: string;
+  notes: string;
+  order: string;
+  status: Status;
+  when: When;
+  isDeleted: boolean;
+  deadline: Date | null;
+  upcomingAt: Date | null;
+  processedAt: Date | null;
+  deletedAt: Date | null;
+  createdAt: Date;
+  tagIds: string[];
 }
 // `order` is a fractional-indexing string key (`src/models/order.ts`), not a number — see DATA_MODEL.md §3.3.
-export interface Task extends ItemBase { kind: 'task'; subtasks: Subtask[]; isInbox: boolean; projectId: string | null }
-export interface Project extends ItemBase { kind: 'project' }
+export interface Task extends ItemBase {
+  kind: 'task';
+  subtasks: Subtask[];
+  isInbox: boolean;
+  projectId: string | null;
+}
+export interface Project extends ItemBase {
+  kind: 'project';
+}
 export type Item = Task | Project;
-export interface ThingsData { tasks: Task[]; projects: Project[]; tags: Tag[] }
-export type View = 'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday' | 'logbook' | 'trash' | { project: string };
+export interface ThingsData {
+  tasks: Task[];
+  projects: Project[];
+  tags: Tag[];
+}
+export type View =
+  | 'inbox'
+  | 'today'
+  | 'upcoming'
+  | 'anytime'
+  | 'someday'
+  | 'logbook'
+  | 'trash'
+  | { project: string };
 ```
 
 `selectors.ts` ports every computed property from `../app/models/*.js` and `../app/mixins/item-model.js` as
@@ -82,13 +118,14 @@ pure functions taking `(item, data)` (e.g. `isShownInToday(task, data)`, `projec
 ## Store (`src/state/`)
 
 `ThingsProvider({ initialData?, initialView?, onLocalChange?, syncRef?, children })` exposes via hooks:
+
 - `useThings()` → `{ data, view, setView, actions, now, sync }` where `actions` mirrors every action in
   `../app/routes/application.js` (`markItemsAs`, `reorderItems`, `setItemsWhen`, `setItemsDeadline`,
   `moveTasksToInbox`, `moveTasksToProject`, `createTask`, `createProject`, `deleteItems`, `undeleteItems`,
   plus `updateTask(id, patch)`, `updateProject(id, patch)`, `createTag`, `setItemTags` as needed).
   Items passed to actions are ids or item objects — pick one (ids) and use it everywhere.
   `now` is the same clock value `useClock()` returns; `sync` is `{ applyRemoteUpsert, applyRemoteDelete,
-  replaceAll, mergeTag }` for applying changes from another device (see DATA_MODEL.md § Sync strategy).
+replaceAll, mergeTag }` for applying changes from another device (see DATA_MODEL.md § Sync strategy).
 - `useItemSelector()` → `{ items, isSelected, select, toggle, selectOnly, deselect, clear, hasItems, hasProjects }`
 - `useTaskEditor()` → `{ task (draft copy | null), isEditing(id), edit(task), update(patch), changes(), clear() }`.
   `changes()` deep-diffs the draft against the snapshot taken by `edit()` and returns only the fields that

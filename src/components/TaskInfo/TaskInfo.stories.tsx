@@ -10,7 +10,13 @@ const projectTask = tasks.find(task => task.id === 'task-wireframes') as Task;
 const upcomingProjectTask = tasks.find(task => task.id === 'task-hosting-quote') as Task;
 const completedTask = tasks.find(task => task.id === 'task-completed-groceries') as Task;
 const canceledTask = tasks.find(task => task.id === 'task-canceled-gym') as Task;
-const emptyTask: Task = { ...todayTaskWithDeadline, id: 'task-empty-demo', name: '', deadline: null, tagIds: [] };
+const emptyTask: Task = {
+  ...todayTaskWithDeadline,
+  id: 'task-empty-demo',
+  name: '',
+  deadline: null,
+  tagIds: []
+};
 
 const meta: Meta<typeof TaskInfo> = {
   title: 'Components/TaskInfo',

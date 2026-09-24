@@ -36,8 +36,15 @@ export function MoveOptions({ moveToInbox, moveToProject }: MoveOptionsProps) {
         </div>
 
         {activeProjects.map(project => (
-          <div key={project.id} className="c-options__item" onClick={() => moveToProject(project.id)}>
-            <ProgressPie progress={projectProgress(project, data)} className="c-icon c-icon--project c-icon--18" />
+          <div
+            key={project.id}
+            className="c-options__item"
+            onClick={() => moveToProject(project.id)}
+          >
+            <ProgressPie
+              progress={projectProgress(project, data)}
+              className="c-icon c-icon--project c-icon--18"
+            />
 
             <div className="c-options__text">{project.name || 'New project'}</div>
           </div>

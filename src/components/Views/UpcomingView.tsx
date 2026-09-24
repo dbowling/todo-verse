@@ -11,7 +11,9 @@ export function UpcomingView() {
   const items = upcomingItems(data, now);
   const filtered = useFilterByTags(items);
 
-  const sorted = [...filtered].sort((a, b) => (a.upcomingAt?.getTime() ?? 0) - (b.upcomingAt?.getTime() ?? 0));
+  const sorted = [...filtered].sort(
+    (a, b) => (a.upcomingAt?.getTime() ?? 0) - (b.upcomingAt?.getTime() ?? 0)
+  );
   const groups = groupPreserveOrder(sorted, upcomingGroup);
 
   return (

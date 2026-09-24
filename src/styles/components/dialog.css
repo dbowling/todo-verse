@@ -30,7 +30,9 @@
   max-height: rem(400px);
   background: #fff;
   border-radius: rem(6px);
-  box-shadow: 0 0 1px 1px rgba(0, 0, 0, 0.12), 0 rem(2px) rem(12px) rgba(0, 0, 0, 0.12);
+  box-shadow:
+    0 0 1px 1px rgba(0, 0, 0, 0.12),
+    0 rem(2px) rem(12px) rgba(0, 0, 0, 0.12);
 
   .is-transitioning-in > & {
     animation: drop-fade-below 150ms;

@@ -133,7 +133,9 @@ export function createActions(
     createTag(name) {
       const data = getData();
       const trimmed = name.trim();
-      const existing = data.tags.find(tag => tag.name.trim().toLowerCase() === trimmed.toLowerCase());
+      const existing = data.tags.find(
+        tag => tag.name.trim().toLowerCase() === trimmed.toLowerCase()
+      );
       if (existing) {
         return existing.id;
       }

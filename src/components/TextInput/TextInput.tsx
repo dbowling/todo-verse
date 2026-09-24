@@ -5,8 +5,10 @@ import type { InputHTMLAttributes, KeyboardEvent } from 'react';
 // `shouldResizeWidth`). A hidden sizer <span> mirrors the input's computed font styles and its
 // measured width drives the input's `width`, the same trick `ember-autoresize` uses.
 
-export interface TextInputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className' | 'placeholder'> {
+export interface TextInputProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange' | 'className' | 'placeholder'
+> {
   value: string;
   placeholder?: string;
   className?: string;
@@ -83,7 +85,13 @@ export function TextInput({
         <span
           ref={sizerRef}
           aria-hidden="true"
-          style={{ position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', top: -9999, left: -9999 }}
+          style={{
+            position: 'absolute',
+            visibility: 'hidden',
+            whiteSpace: 'pre',
+            top: -9999,
+            left: -9999
+          }}
         />
       )}
     </>

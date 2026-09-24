@@ -1,7 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
 import type { Project } from '../../models/types';
-import { sampleCompletedProject, sampleData, sampleProject, projects } from '../../fixtures/sampleData';
+import {
+  sampleCompletedProject,
+  sampleData,
+  sampleProject,
+  projects
+} from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ProjectForm } from './ProjectForm';
 

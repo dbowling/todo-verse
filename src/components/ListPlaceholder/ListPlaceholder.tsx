@@ -3,14 +3,7 @@ import { Icon, type IconName } from '../Icon';
 // Ported from `../app/templates/components/list-placeholder.hbs` (template-only component).
 
 export type PlaceholderFolder =
-  | 'inbox'
-  | 'today'
-  | 'anytime'
-  | 'someday'
-  | 'upcoming'
-  | 'logbook'
-  | 'trash'
-  | 'project';
+  'inbox' | 'today' | 'anytime' | 'someday' | 'upcoming' | 'logbook' | 'trash' | 'project';
 
 export interface ListPlaceholderProps {
   folder: PlaceholderFolder;

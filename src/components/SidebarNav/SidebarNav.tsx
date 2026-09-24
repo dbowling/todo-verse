@@ -16,7 +16,13 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Project, View } from '../../models/types';
-import { isActive, isProjectShownInToday, isTaskShownInInbox, isTaskShownInToday, projectProgress } from '../../models/selectors';
+import {
+  isActive,
+  isProjectShownInToday,
+  isTaskShownInInbox,
+  isTaskShownInToday,
+  projectProgress
+} from '../../models/selectors';
 import { compareOrder } from '../../models/order';
 import { useThings } from '../../state';
 import { Icon } from '../Icon';
@@ -48,7 +54,11 @@ function NavLink({ view, isActive: active, iconName, onSelect, counter, children
   };
 
   return (
-    <a href="#" className={clsx('c-sidebar-nav__item', { 'is-active': active })} onClick={handleClick}>
+    <a
+      href="#"
+      className={clsx('c-sidebar-nav__item', { 'is-active': active })}
+      onClick={handleClick}
+    >
       <Icon name={iconName} className={clsx('c-icon', `c-icon--${iconName}`, 'c-icon--18')} />
 
       <div className="c-sidebar-nav__text">{children}</div>
@@ -65,7 +75,9 @@ interface SidebarNavProjectItemProps {
 }
 
 function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectItemProps) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: project.id });
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
+    id: project.id
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -100,14 +112,12 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
   const { data, view, setView, actions, now } = useThings();
   const doReorderItems = reorderItems ?? actions.reorderItems;
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 2 } })
-  );
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 2 } }));
 
   const inboxCount = data.tasks.filter(task => isTaskShownInInbox(task, now)).length;
   const todayCount =
-    data.tasks.filter(task => isTaskShownInToday(task, data, now)).length
-    + data.projects.filter(project => isProjectShownInToday(project, now)).length;
+    data.tasks.filter(task => isTaskShownInToday(task, data, now)).length +
+    data.projects.filter(project => isProjectShownInToday(project, now)).length;
 
   const activeProjects = data.projects
     .filter(project => isActive(project, now))
@@ -134,13 +144,25 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
   return (
     <div className="c-sidebar-nav">
       <div className="c-sidebar-nav__section">
-        <NavLink view="inbox" isActive={view === 'inbox'} iconName="inbox" onSelect={setView} counter={inboxCount}>
+        <NavLink
+          view="inbox"
+          isActive={view === 'inbox'}
+          iconName="inbox"
+          onSelect={setView}
+          counter={inboxCount}
+        >
           Inbox
         </NavLink>
       </div>
 
       <div className="c-sidebar-nav__section">
-        <NavLink view="today" isActive={view === 'today'} iconName="today" onSelect={setView} counter={todayCount}>
+        <NavLink
+          view="today"
+          isActive={view === 'today'}
+          iconName="today"
+          onSelect={setView}
+          counter={todayCount}
+        >
           Today
         </NavLink>
 
@@ -148,7 +170,12 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
           Anytime
         </NavLink>
 
-        <NavLink view="upcoming" isActive={view === 'upcoming'} iconName="upcoming" onSelect={setView}>
+        <NavLink
+          view="upcoming"
+          isActive={view === 'upcoming'}
+          iconName="upcoming"
+          onSelect={setView}
+        >
           Upcoming
         </NavLink>
 
@@ -168,7 +195,10 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
       </div>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={activeProjects.map(project => project.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext
+          items={activeProjects.map(project => project.id)}
+          strategy={verticalListSortingStrategy}
+        >
           <div className="c-sidebar-nav__section">
             {activeProjects.map(project => (
               <SidebarNavProjectItem

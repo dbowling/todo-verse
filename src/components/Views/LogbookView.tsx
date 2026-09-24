@@ -11,7 +11,9 @@ export function LogbookView() {
   const items = logbookItems(data);
   const filtered = useFilterByTags(items);
 
-  const sorted = [...filtered].sort((a, b) => (b.processedAt?.getTime() ?? 0) - (a.processedAt?.getTime() ?? 0));
+  const sorted = [...filtered].sort(
+    (a, b) => (b.processedAt?.getTime() ?? 0) - (a.processedAt?.getTime() ?? 0)
+  );
   const groups = groupPreserveOrder(sorted, logbookGroup);
 
   return (

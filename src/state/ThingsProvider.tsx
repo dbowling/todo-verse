@@ -269,14 +269,21 @@ export function ThingsProvider({
   }, []);
 
   const actions = useMemo(
-    () => createActions(dispatch, () => dataRef.current, () => viewRef.current, setView),
+    () =>
+      createActions(
+        dispatch,
+        () => dataRef.current,
+        () => viewRef.current,
+        setView
+      ),
     [dispatch, setView]
   );
 
   const sync = useMemo<ThingsSync>(
     () => ({
       applyRemoteUpsert: upsert => dispatch({ type: 'APPLY_REMOTE_UPSERT', ...upsert }),
-      applyRemoteDelete: (collection, id) => dispatch({ type: 'APPLY_REMOTE_DELETE', collection, id }),
+      applyRemoteDelete: (collection, id) =>
+        dispatch({ type: 'APPLY_REMOTE_DELETE', collection, id }),
       replaceAll: nextData => dispatch({ type: 'REPLACE_ALL', data: nextData }),
       mergeTag: (fromId, toId) => dispatch({ type: 'MERGE_TAG', fromId, toId })
     }),
@@ -418,7 +425,8 @@ export function ThingsProvider({
         taskSnapshotRef.current = draft;
         setTaskDraft(draft);
       },
-      update: (patch: Partial<TaskDraft>) => setTaskDraft(prev => (prev ? { ...prev, ...patch } : prev)),
+      update: (patch: Partial<TaskDraft>) =>
+        setTaskDraft(prev => (prev ? { ...prev, ...patch } : prev)),
       changes: (): TaskPatch => {
         if (!taskDraft || !taskSnapshotRef.current) {
           return {};

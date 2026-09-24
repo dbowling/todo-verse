@@ -36,9 +36,14 @@ export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: 
 
   return (
     <div className="c-item__line">
-      <div className={clsx('c-checkbox js-checkbox', processed && 'is-checked')} onClick={toggleCheckbox}>
+      <div
+        className={clsx('c-checkbox js-checkbox', processed && 'is-checked')}
+        onClick={toggleCheckbox}
+      >
         {isCompleted(task) && <Icon name="checkbox-mark" className="c-checkbox__icon" />}
-        {isCanceled(task) && <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />}
+        {isCanceled(task) && (
+          <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />
+        )}
       </div>
 
       {isToday(task, now) && !processed && <Icon name="today" className="c-item__star" />}
@@ -47,13 +52,17 @@ export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: 
         <div className="c-item__completed-at">{formatDate(task.processedAt)}</div>
       )}
 
-      {(isTaskShownInUpcoming(task, data, now) || isTaskShownInProjectUpcoming(task, now)) && task.upcomingAt && (
-        <div className="c-item__upcoming-at">{formatDate(task.upcomingAt)}</div>
+      {(isTaskShownInUpcoming(task, data, now) || isTaskShownInProjectUpcoming(task, now)) &&
+        task.upcomingAt && <div className="c-item__upcoming-at">{formatDate(task.upcomingAt)}</div>}
+
+      {project && isProjectShown && (
+        <div className="c-item__project">{project.name || 'New project'}</div>
       )}
 
-      {project && isProjectShown && <div className="c-item__project">{project.name || 'New project'}</div>}
-
-      <div className={clsx('c-item__name', !task.name && 'c-item__name--placeholder')} data-test-task-name>
+      <div
+        className={clsx('c-item__name', !task.name && 'c-item__name--placeholder')}
+        data-test-task-name
+      >
         {task.name || placeholder}
       </div>
 
@@ -66,7 +75,9 @@ export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: 
         </div>
       ))}
 
-      {task.deadline && !isCompleted(task) && <DeadlineInfo className="c-item__deadline" deadline={task.deadline} />}
+      {task.deadline && !isCompleted(task) && (
+        <DeadlineInfo className="c-item__deadline" deadline={task.deadline} />
+      )}
     </div>
   );
 }

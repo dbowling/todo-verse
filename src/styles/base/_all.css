@@ -2,6 +2,6 @@
   Base styles
 */
 
-@import "reset";
-@import "elements";
-@import "animation";
+@import 'reset';
+@import 'elements';
+@import 'animation';

@@ -3,16 +3,16 @@
 This document describes the data the `things-clone` components need. It is written as input for building the
 backend in **PocketBase**. The source of truth in code is:
 
-| File | Contents |
-|---|---|
-| `src/models/types.ts` | Entity types (`Task`, `Project`, `Tag`, `Subtask`, `ThingsData`, `View`) |
-| `src/models/order.ts` | Fractional-index ordering (`compareOrder`, `reorderKeys`, `keyAfterLast`) |
-| `src/models/selectors.ts` | Derived values and per-view queries (computed, never stored) |
-| `src/state/reducer.ts` | Every mutation and its side effects (business rules) |
-| `src/state/actions.ts` | Public action API used by components (`useThings().actions`) |
-| `src/state/diff.ts` | `diffThingsData` — turns a state transition into the create/update/delete ops a backend adapter sends |
-| `src/state/fieldDiff.ts` | Field-level diffing shared by `diffThingsData` and the task editor's `changes()` |
-| `src/state/id.ts` | `generateId` — PocketBase-compatible client-generated ids |
+| File                           | Contents                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `src/models/types.ts`          | Entity types (`Task`, `Project`, `Tag`, `Subtask`, `ThingsData`, `View`)                                     |
+| `src/models/order.ts`          | Fractional-index ordering (`compareOrder`, `reorderKeys`, `keyAfterLast`)                                    |
+| `src/models/selectors.ts`      | Derived values and per-view queries (computed, never stored)                                                 |
+| `src/state/reducer.ts`         | Every mutation and its side effects (business rules)                                                         |
+| `src/state/actions.ts`         | Public action API used by components (`useThings().actions`)                                                 |
+| `src/state/diff.ts`            | `diffThingsData` — turns a state transition into the create/update/delete ops a backend adapter sends        |
+| `src/state/fieldDiff.ts`       | Field-level diffing shared by `diffThingsData` and the task editor's `changes()`                             |
+| `src/state/id.ts`              | `generateId` — PocketBase-compatible client-generated ids                                                    |
 | `src/state/ThingsProvider.tsx` | The store, plus the sync hooks (`onLocalChange`, `useThings().sync`, `syncRef`) a backend adapter plugs into |
 
 Today all state is in memory, and the store is designed for a **multi-device realtime backend** (PocketBase) even
@@ -39,31 +39,31 @@ Tag  ◄──many-to-many──  Task  ──many-to-one──►  Project
 
 ### 1.1 Shared item fields (Task and Project)
 
-| Field | TS type | Required | Default | Meaning |
-|---|---|---|---|---|
-| `id` | `string` | yes | generated | Primary key. 15 chars, `[a-z0-9]` — see [IDs](#18-ids) |
-| `name` | `string` | yes (may be `""`) | `""` | Title. New items start empty and the UI shows a placeholder |
-| `notes` | `string` | yes (may be `""`) | `""` | Free-text notes (plain text, multi-line) |
-| `order` | `string` | yes | generated | Fractional-index sort key (see [Ordering](#33-ordering)) |
-| `status` | `'new' \| 'completed' \| 'canceled'` | yes | `'new'` | Completion state |
-| `when` | `'today' \| 'upcoming' \| 'anytime' \| 'someday'` | yes | `'anytime'` | Scheduling bucket. **Stored** value — see [Derived values](#2-derived-values-never-store-these) for how "today" is actually determined |
-| `isDeleted` | `boolean` | yes | `false` | Soft delete, meaning the item is in Trash. Kept alongside `deletedAt` — see [1.6](#16-isdeleted--deletedat) |
-| `deadline` | `Date \| null` | no | `null` | Due date (day precision) |
-| `upcomingAt` | `Date \| null` | no | `null` | Scheduled start date. Only meaningful when `when === 'upcoming'` |
-| `processedAt` | `Date \| null` | no | `null` | Set when `status` becomes `completed` or `canceled`. Drives Logbook grouping |
-| `deletedAt` | `Date \| null` | no | `null` | Set when moved to Trash. Kept alongside `isDeleted` — see [1.6](#16-isdeleted--deletedat) |
-| `createdAt` | `Date` | yes | now | Creation timestamp |
-| `tagIds` | `string[]` | yes | `[]` | Many-to-many to Tag. Order is insertion order |
+| Field         | TS type                                           | Required          | Default     | Meaning                                                                                                                                |
+| ------------- | ------------------------------------------------- | ----------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | `string`                                          | yes               | generated   | Primary key. 15 chars, `[a-z0-9]` — see [IDs](#18-ids)                                                                                 |
+| `name`        | `string`                                          | yes (may be `""`) | `""`        | Title. New items start empty and the UI shows a placeholder                                                                            |
+| `notes`       | `string`                                          | yes (may be `""`) | `""`        | Free-text notes (plain text, multi-line)                                                                                               |
+| `order`       | `string`                                          | yes               | generated   | Fractional-index sort key (see [Ordering](#33-ordering))                                                                               |
+| `status`      | `'new' \| 'completed' \| 'canceled'`              | yes               | `'new'`     | Completion state                                                                                                                       |
+| `when`        | `'today' \| 'upcoming' \| 'anytime' \| 'someday'` | yes               | `'anytime'` | Scheduling bucket. **Stored** value — see [Derived values](#2-derived-values-never-store-these) for how "today" is actually determined |
+| `isDeleted`   | `boolean`                                         | yes               | `false`     | Soft delete, meaning the item is in Trash. Kept alongside `deletedAt` — see [1.6](#16-isdeleted--deletedat)                            |
+| `deadline`    | `Date \| null`                                    | no                | `null`      | Due date (day precision)                                                                                                               |
+| `upcomingAt`  | `Date \| null`                                    | no                | `null`      | Scheduled start date. Only meaningful when `when === 'upcoming'`                                                                       |
+| `processedAt` | `Date \| null`                                    | no                | `null`      | Set when `status` becomes `completed` or `canceled`. Drives Logbook grouping                                                           |
+| `deletedAt`   | `Date \| null`                                    | no                | `null`      | Set when moved to Trash. Kept alongside `isDeleted` — see [1.6](#16-isdeleted--deletedat)                                              |
+| `createdAt`   | `Date`                                            | yes               | now         | Creation timestamp                                                                                                                     |
+| `tagIds`      | `string[]`                                        | yes               | `[]`        | Many-to-many to Tag. Order is insertion order                                                                                          |
 
 ### 1.2 Task (`kind: 'task'`)
 
 Task has all the shared fields, plus:
 
-| Field | TS type | Required | Default | Meaning |
-|---|---|---|---|---|
-| `projectId` | `string \| null` | no | `null` | Parent project (many-to-one) |
-| `isInbox` | `boolean` | yes | `true` (see note) | The task is in the Inbox (not yet triaged) |
-| `subtasks` | `Subtask[]` | yes | `[]` | Ordered checklist embedded in the task |
+| Field       | TS type          | Required | Default           | Meaning                                    |
+| ----------- | ---------------- | -------- | ----------------- | ------------------------------------------ |
+| `projectId` | `string \| null` | no       | `null`            | Parent project (many-to-one)               |
+| `isInbox`   | `boolean`        | yes      | `true` (see note) | The task is in the Inbox (not yet triaged) |
+| `subtasks`  | `Subtask[]`      | yes      | `[]`              | Ordered checklist embedded in the task     |
 
 Note: `createTask()` sets `isInbox = true` only when the task is created from the Inbox view. Otherwise it is
 `false`, with `when` seeded from the view (`today`, `someday`, or else `anytime`) and `projectId` seeded when
@@ -75,18 +75,18 @@ Project has only the shared fields. A project's tasks are found by the reverse l
 
 ### 1.4 Tag
 
-| Field | TS type | Required | Meaning |
-|---|---|---|---|
-| `id` | `string` | yes | Primary key |
-| `name` | `string` | yes | Display name. Treat it as unique per user. `TagsField` autocompletes on it and creates tags by name |
+| Field  | TS type  | Required | Meaning                                                                                             |
+| ------ | -------- | -------- | --------------------------------------------------------------------------------------------------- |
+| `id`   | `string` | yes      | Primary key                                                                                         |
+| `name` | `string` | yes      | Display name. Treat it as unique per user. `TagsField` autocompletes on it and creates tags by name |
 
 ### 1.5 Subtask (embedded, not its own entity)
 
-| Field | TS type | Meaning |
-|---|---|---|
-| `id` | `string` | Client-generated stable key (used for React keys and drag-and-drop) |
-| `name` | `string` | Text |
-| `isCompleted` | `boolean` | Checked state |
+| Field         | TS type   | Meaning                                                             |
+| ------------- | --------- | ------------------------------------------------------------------- |
+| `id`          | `string`  | Client-generated stable key (used for React keys and drag-and-drop) |
+| `name`        | `string`  | Text                                                                |
+| `isCompleted` | `boolean` | Checked state                                                       |
 
 Subtasks are always read and written **as a whole array** on the task: `SubtasksList` emits the full reordered or
 edited array through `updateTask(id, { subtasks })`. Array order is display order. They have no timestamps,
@@ -121,23 +121,23 @@ in tests and stories. These are **not** valid PocketBase ids and would need to b
 The client computes all of these in `src/models/selectors.ts`. Don't add them as columns, because they would go
 stale.
 
-| Value | Rule |
-|---|---|
-| `isDue(item, now)` | `when === 'upcoming' && upcomingAt !== null` and `upcomingAt` is today or earlier (`differenceInCalendarDays(upcomingAt, now) <= 0`), in the caller's local time zone |
-| `isToday(item, now)` | `when === 'today' \|\| isDue(item, now)` — **this is how an "upcoming" item becomes "today"**; see below |
-| `isUpcoming(item, now)` | `when === 'upcoming' && !isDue(item, now)` |
-| `effectiveWhen(item, now)` | `item.when`, except a due upcoming item reads as `'today'` (i.e. `isToday(item, now) ? 'today' : isUpcoming(item, now) ? 'upcoming' : item.when`) |
-| `isProcessed` | `status` is `completed` or `canceled` |
-| `isActive` | `!isProcessed && !isDeleted` |
-| Project `isActive` | `!isProcessed && !isDeleted && when` is not `someday` or `upcoming` (uses `isUpcoming(item, now)`, so a due upcoming project counts as active) |
-| Project `progress` (0–100) | processed ÷ total over the project's **non-deleted** tasks. 0 if there are none |
-| Project active tasks | its tasks where `isActive` |
-| Task `isProjectInactive` | the task has a project and that project is not `isActive` |
-| `upcomingGroup` | `upcomingAt` formatted as a month name ("October", or "October, 2027" if not this year) |
-| `logbookGroup` | `processedAt` as "Today", "Yesterday", or a month name like the above |
-| Sidebar counters | Inbox count, and Today count over tasks plus projects |
+| Value                      | Rule                                                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isDue(item, now)`         | `when === 'upcoming' && upcomingAt !== null` and `upcomingAt` is today or earlier (`differenceInCalendarDays(upcomingAt, now) <= 0`), in the caller's local time zone |
+| `isToday(item, now)`       | `when === 'today' \|\| isDue(item, now)` — **this is how an "upcoming" item becomes "today"**; see below                                                              |
+| `isUpcoming(item, now)`    | `when === 'upcoming' && !isDue(item, now)`                                                                                                                            |
+| `effectiveWhen(item, now)` | `item.when`, except a due upcoming item reads as `'today'` (i.e. `isToday(item, now) ? 'today' : isUpcoming(item, now) ? 'upcoming' : item.when`)                     |
+| `isProcessed`              | `status` is `completed` or `canceled`                                                                                                                                 |
+| `isActive`                 | `!isProcessed && !isDeleted`                                                                                                                                          |
+| Project `isActive`         | `!isProcessed && !isDeleted && when` is not `someday` or `upcoming` (uses `isUpcoming(item, now)`, so a due upcoming project counts as active)                        |
+| Project `progress` (0–100) | processed ÷ total over the project's **non-deleted** tasks. 0 if there are none                                                                                       |
+| Project active tasks       | its tasks where `isActive`                                                                                                                                            |
+| Task `isProjectInactive`   | the task has a project and that project is not `isActive`                                                                                                             |
+| `upcomingGroup`            | `upcomingAt` formatted as a month name ("October", or "October, 2027" if not this year)                                                                               |
+| `logbookGroup`             | `processedAt` as "Today", "Yesterday", or a month name like the above                                                                                                 |
+| Sidebar counters           | Inbox count, and Today count over tasks plus projects                                                                                                                 |
 
-**"Upcoming → Today" is computed, not stored.** An item scheduled for a date that has now arrived is *not*
+**"Upcoming → Today" is computed, not stored.** An item scheduled for a date that has now arrived is _not_
 rewritten in the database — its stored `when` stays `'upcoming'` forever (or until the user changes it). Every
 place that needs to know whether an item is "today" calls `isDue`/`isToday`/`isUpcoming`/`effectiveWhen` with the
 current time (`useThings().now`, refreshed every 30s on the client — see `useClock()`). There is no client timer
@@ -146,23 +146,23 @@ computes the same bucket a stored, eagerly-updated `when` would have shown. If a
 item's effective bucket server-side (e.g. to send a "today" push notification), compute it with the exact same
 rule (`when === 'upcoming' && upcomingAt <= end of today` for the intended time zone) rather than reading a
 precomputed column — see the time-zone note in [§5.4](#54-dates-and-time-zones), which applies here too, and use
-the *user's* time zone, not the server's.
+the _user's_ time zone, not the server's.
 
 ### 2.1 View membership (what each screen queries)
 
 All rules below use `isToday`/`isUpcoming` (i.e. they're evaluated against `now`, not the raw `when` field), so a
 **due upcoming item shows in Today, not Upcoming**, without anything having rewritten its `when`.
 
-| View | Tasks shown | Projects shown |
-|---|---|---|
-| **Inbox** | `isInbox && isActive` | — |
-| **Today** | `isToday(now) && isActive && !isInbox && !isProjectInactive` | `isToday(now) && isActive` |
-| **Upcoming** | `isUpcoming(now) && isActive && !isInbox && !isProjectInactive`, grouped by `upcomingGroup` | `isUpcoming(now) && !isProcessed && !isDeleted` |
-| **Anytime** | `(when=anytime \|\| isToday(now)) && isActive && !isInbox && !isProjectInactive`. Tasks without a project are listed flat; tasks with one are grouped under their project | projects that are `isActive` and have at least one such task |
-| **Someday** | `when='someday' && isActive && !isInbox && !isProjectInactive` | `when='someday' && !isProcessed && !isDeleted`, plus active projects grouping someday tasks |
-| **Logbook** | `isProcessed && !isDeleted && project not deleted`, grouped by `logbookGroup` | `isProcessed && !isDeleted` |
-| **Trash** | `isDeleted` | `isDeleted` |
-| **Project** | the project's tasks split into anytime (`when=anytime \|\| isToday(now)`), upcoming (`isUpcoming(now)`), someday, and logbook (`isProcessed && !isDeleted`). The first three also require `isActive && !isInbox` | — |
+| View         | Tasks shown                                                                                                                                                                                                      | Projects shown                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **Inbox**    | `isInbox && isActive`                                                                                                                                                                                            | —                                                                                           |
+| **Today**    | `isToday(now) && isActive && !isInbox && !isProjectInactive`                                                                                                                                                     | `isToday(now) && isActive`                                                                  |
+| **Upcoming** | `isUpcoming(now) && isActive && !isInbox && !isProjectInactive`, grouped by `upcomingGroup`                                                                                                                      | `isUpcoming(now) && !isProcessed && !isDeleted`                                             |
+| **Anytime**  | `(when=anytime \|\| isToday(now)) && isActive && !isInbox && !isProjectInactive`. Tasks without a project are listed flat; tasks with one are grouped under their project                                        | projects that are `isActive` and have at least one such task                                |
+| **Someday**  | `when='someday' && isActive && !isInbox && !isProjectInactive`                                                                                                                                                   | `when='someday' && !isProcessed && !isDeleted`, plus active projects grouping someday tasks |
+| **Logbook**  | `isProcessed && !isDeleted && project not deleted`, grouped by `logbookGroup`                                                                                                                                    | `isProcessed && !isDeleted`                                                                 |
+| **Trash**    | `isDeleted`                                                                                                                                                                                                      | `isDeleted`                                                                                 |
+| **Project**  | the project's tasks split into anytime (`when=anytime \|\| isToday(now)`), upcoming (`isUpcoming(now)`), someday, and logbook (`isProcessed && !isDeleted`). The first three also require `isActive && !isInbox` | —                                                                                           |
 
 Every list can also be narrowed by the **tags filter** (UI state): all tags, one or more selected tags, or "No Tag"
 (items with an empty `tagIds`). The tag chips offered in a view are only the tags used by items visible in that view.
@@ -180,13 +180,13 @@ backend exposes custom endpoints, it must reproduce these rules.
 
 ### 3.1 Status and scheduling
 
-| Action | Effect |
-|---|---|
-| `markItemsAs(ids, status, childrenStatus?)` | Sets `status`. If the new status isn't `new`, sets `processedAt = now` (it is kept, not cleared, when reverting to `new`) |
-| — on a **task** set back to `new` | If its project is processed, the project's `status` becomes `new` |
-| — on a **project** set to completed or canceled | Each of its **active** tasks is also marked `childrenStatus ?? status` (with `processedAt = now`) |
-| `setItemsWhen(ids, when, date?)` | Sets `when` and `upcomingAt = date` (or `null`). Tasks also get `isInbox = false`. A deleted item is first restored, and a `completed` item is first set back to `new` |
-| `setItemsDeadline(ids, date \| null)` | Sets `deadline` |
+| Action                                          | Effect                                                                                                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markItemsAs(ids, status, childrenStatus?)`     | Sets `status`. If the new status isn't `new`, sets `processedAt = now` (it is kept, not cleared, when reverting to `new`)                                              |
+| — on a **task** set back to `new`               | If its project is processed, the project's `status` becomes `new`                                                                                                      |
+| — on a **project** set to completed or canceled | Each of its **active** tasks is also marked `childrenStatus ?? status` (with `processedAt = now`)                                                                      |
+| `setItemsWhen(ids, when, date?)`                | Sets `when` and `upcomingAt = date` (or `null`). Tasks also get `isInbox = false`. A deleted item is first restored, and a `completed` item is first set back to `new` |
+| `setItemsDeadline(ids, date \| null)`           | Sets `deadline`                                                                                                                                                        |
 
 **Upcoming → Today is not a mutation.** There used to be a client timer (`ADVANCE_DUE_UPCOMING_ITEMS`) that
 rewrote `when`/`upcomingAt` once a scheduled item's date arrived; it has been removed. The bucket is now derived
@@ -195,12 +195,12 @@ server job, ever changes `when` from `'upcoming'` to `'today'`.
 
 ### 3.2 Moving and structure
 
-| Action | Effect |
-|---|---|
-| `moveTasksToInbox(ids)` | `isInbox=true`, `when='anytime'`, `projectId=null` |
-| `moveTasksToProject(ids, projectId)` | `projectId` is set and `isInbox=false`. When `projectId` isn't null, `order` is set to a fresh key sorting after every existing task in that project (`keyAfterLast`) |
-| `createTask()` | New task with the defaults above and `order` = a fresh key sorting after every existing task (`keyAfterLast`, over **all** tasks). If created in a processed project, the project goes back to `new` |
-| `createProject()` | New project with defaults and `order` = a fresh key sorting after every existing project (`keyAfterLast`) |
+| Action                               | Effect                                                                                                                                                                                               |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `moveTasksToInbox(ids)`              | `isInbox=true`, `when='anytime'`, `projectId=null`                                                                                                                                                   |
+| `moveTasksToProject(ids, projectId)` | `projectId` is set and `isInbox=false`. When `projectId` isn't null, `order` is set to a fresh key sorting after every existing task in that project (`keyAfterLast`)                                |
+| `createTask()`                       | New task with the defaults above and `order` = a fresh key sorting after every existing task (`keyAfterLast`, over **all** tasks). If created in a processed project, the project goes back to `new` |
+| `createProject()`                    | New project with defaults and `order` = a fresh key sorting after every existing project (`keyAfterLast`)                                                                                            |
 
 ### 3.3 Ordering
 
@@ -233,23 +233,23 @@ The sidebar project list and the subtasks list are reordered the same way (subta
 
 ### 3.4 Deletion
 
-| Action | Effect |
-|---|---|
-| `deleteItems(ids)` | Soft delete: `isDeleted=true`, `deletedAt=now` |
-| `undeleteItems(ids)` | `isDeleted=false`. For tasks, the parent project is reopened if it was processed |
+| Action                                  | Effect                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `deleteItems(ids)`                      | Soft delete: `isDeleted=true`, `deletedAt=now`                                                        |
+| `undeleteItems(ids)`                    | `isDeleted=false`. For tasks, the parent project is reopened if it was processed                      |
 | `destroyDeletedItems()` ("Empty Trash") | Hard-deletes every item with `isDeleted=true`, **and every task whose project is being hard-deleted** |
-| `deleteTag(id)` | Removes the tag and strips its id from every task's and project's `tagIds` |
+| `deleteTag(id)`                         | Removes the tag and strips its id from every task's and project's `tagIds`                            |
 
 ### 3.5 Editing
 
-| Action | Effect |
-|---|---|
-| `setItemName`, `setItemNotes` | Single-field update |
-| `addItemTag`, `removeItemTag`, `setItemTags` | Change `tagIds` (no duplicates) |
-| `createTag(name)` | Creates a tag and returns its id (called by `TagsField` when the typed name doesn't match an existing tag) |
-| `setTagName(id, name)` | Rename |
-| `updateTask(id, patch)` | Partial update of any `TaskPatch` field. The task editor (`useTaskEditor()`) commits an edit this way, but sends only the fields that actually changed — see [Field-level patches](#36-field-level-patches) |
-| `updateProject(id, patch)` | Partial update of any `ProjectPatch` field |
+| Action                                       | Effect                                                                                                                                                                                                      |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setItemName`, `setItemNotes`                | Single-field update                                                                                                                                                                                         |
+| `addItemTag`, `removeItemTag`, `setItemTags` | Change `tagIds` (no duplicates)                                                                                                                                                                             |
+| `createTag(name)`                            | Creates a tag and returns its id (called by `TagsField` when the typed name doesn't match an existing tag)                                                                                                  |
+| `setTagName(id, name)`                       | Rename                                                                                                                                                                                                      |
+| `updateTask(id, patch)`                      | Partial update of any `TaskPatch` field. The task editor (`useTaskEditor()`) commits an edit this way, but sends only the fields that actually changed — see [Field-level patches](#36-field-level-patches) |
+| `updateProject(id, patch)`                   | Partial update of any `ProjectPatch` field                                                                                                                                                                  |
 
 ### 3.6 Field-level patches
 
@@ -271,14 +271,14 @@ changed fields means each device only ever asserts the fields the user actually 
 
 These are UI state held in `ThingsProvider`. They are listed so they don't get modeled as tables by mistake.
 
-| State | Hook | Notes |
-|---|---|---|
-| Current view | `useThings().view` | `'inbox' \| 'today' \| 'upcoming' \| 'anytime' \| 'someday' \| 'logbook' \| 'trash' \| { project: id }`. Could become a URL route |
-| Selected items | `useItemSelector()` | Array of ids |
-| Task being edited | `useTaskEditor()` | A draft copy of a Task, written back through `updateTask` |
-| Tags filter | `useTagsFilter()` | Selected tag ids plus a "No Tag" flag. Could optionally be saved as a user preference |
-| Open modal | `useModal()` | — |
-| Clock | `useClock()` | Refreshes every 30 s for relative dates |
+| State             | Hook                | Notes                                                                                                                             |
+| ----------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Current view      | `useThings().view`  | `'inbox' \| 'today' \| 'upcoming' \| 'anytime' \| 'someday' \| 'logbook' \| 'trash' \| { project: id }`. Could become a URL route |
+| Selected items    | `useItemSelector()` | Array of ids                                                                                                                      |
+| Task being edited | `useTaskEditor()`   | A draft copy of a Task, written back through `updateTask`                                                                         |
+| Tags filter       | `useTagsFilter()`   | Selected tag ids plus a "No Tag" flag. Could optionally be saved as a user preference                                             |
+| Open modal        | `useModal()`        | —                                                                                                                                 |
+| Clock             | `useClock()`        | Refreshes every 30 s for relative dates                                                                                           |
 
 ---
 
@@ -291,44 +291,45 @@ Every data collection has a `user` relation for multi-user ownership. PocketBase
 
 #### `tags` (base)
 
-| Field | PB type | Options |
-|---|---|---|
-| `name` | text | required, max ~100 |
+| Field  | PB type            | Options                                       |
+| ------ | ------------------ | --------------------------------------------- |
+| `name` | text               | required, max ~100                            |
 | `user` | relation → `users` | required, maxSelect 1, cascadeDelete **true** |
 
 Index: `CREATE UNIQUE INDEX idx_tags_user_name ON tags (user, name)`
 
 #### `projects` (base)
 
-| Field | PB type | Options |
-|---|---|---|
-| `name` | text | not required (empty allowed) |
-| `notes` | text | not required. Use `editor` only if you want rich text; the UI is plain text |
-| `order` | text | required, not unique (see below), max ~50 |
-| `status` | select | values `new`, `completed`, `canceled`; maxSelect 1; required |
-| `when` | select | values `today`, `upcoming`, `anytime`, `someday`; maxSelect 1; required |
-| `isDeleted` | bool | |
-| `deadline` | date | optional |
-| `upcomingAt` | date | optional |
-| `processedAt` | date | optional |
-| `deletedAt` | date | optional |
-| `tags` | relation → `tags` | multiple (maxSelect empty), cascadeDelete false |
-| `user` | relation → `users` | required, maxSelect 1, cascadeDelete true |
+| Field         | PB type            | Options                                                                     |
+| ------------- | ------------------ | --------------------------------------------------------------------------- |
+| `name`        | text               | not required (empty allowed)                                                |
+| `notes`       | text               | not required. Use `editor` only if you want rich text; the UI is plain text |
+| `order`       | text               | required, not unique (see below), max ~50                                   |
+| `status`      | select             | values `new`, `completed`, `canceled`; maxSelect 1; required                |
+| `when`        | select             | values `today`, `upcoming`, `anytime`, `someday`; maxSelect 1; required     |
+| `isDeleted`   | bool               |                                                                             |
+| `deadline`    | date               | optional                                                                    |
+| `upcomingAt`  | date               | optional                                                                    |
+| `processedAt` | date               | optional                                                                    |
+| `deletedAt`   | date               | optional                                                                    |
+| `tags`        | relation → `tags`  | multiple (maxSelect empty), cascadeDelete false                             |
+| `user`        | relation → `users` | required, maxSelect 1, cascadeDelete true                                   |
 
 #### `tasks` (base)
 
 All the `projects` fields, plus:
 
-| Field | PB type | Options |
-|---|---|---|
-| `project` | relation → `projects` | optional, maxSelect 1, **cascadeDelete true** (reproduces "Empty Trash" removing a deleted project's tasks) |
-| `isInbox` | bool | |
-| `subtasks` | json | array of `{ id, name, isCompleted }`. Default `[]` |
+| Field      | PB type               | Options                                                                                                     |
+| ---------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `project`  | relation → `projects` | optional, maxSelect 1, **cascadeDelete true** (reproduces "Empty Trash" removing a deleted project's tasks) |
+| `isInbox`  | bool                  |                                                                                                             |
+| `subtasks` | json                  | array of `{ id, name, isCompleted }`. Default `[]`                                                          |
 
 Suggested indexes: `(user, isDeleted)`, `(user, project)`, `(user, when)`.
 
 Notes:
-- **Bool fields:** in PocketBase a *required* bool rejects `false`, so leave the `isDeleted` and `isInbox` bool fields not required.
+
+- **Bool fields:** in PocketBase a _required_ bool rejects `false`, so leave the `isDeleted` and `isInbox` bool fields not required.
 - **Tag deletion:** when a tag record is deleted, PocketBase removes its id from non-cascading multi-relation
   fields, which matches `deleteTag`.
 - **Subtasks as JSON vs. a collection:** JSON is recommended because the UI always rewrites the whole array and
@@ -347,32 +348,32 @@ Notes:
 
 For each of `tags`, `projects`, and `tasks`:
 
-| Rule | Value |
-|---|---|
-| List / View | `@request.auth.id != "" && user = @request.auth.id` |
-| Create | `@request.auth.id != "" && @request.body.user = @request.auth.id` |
-| Update | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id)` |
-| Delete | `user = @request.auth.id` |
+| Rule        | Value                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| List / View | `@request.auth.id != "" && user = @request.auth.id`                                                        |
+| Create      | `@request.auth.id != "" && @request.body.user = @request.auth.id`                                          |
+| Update      | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id)` |
+| Delete      | `user = @request.auth.id`                                                                                  |
 
 Hardening you can add to `tasks` Create/Update so records can't point at another user's data:
 `(@request.body.project = "" || @request.body.project.user = @request.auth.id)` and
 `(@request.body.tags:length = 0 || @request.body.tags.user = @request.auth.id)` (for multi-relations `=` requires
-*every* tag to match, while `?=` would accept any one, which is too weak). Check these against your PocketBase
+_every_ tag to match, while `?=` would accept any one, which is too weak). Check these against your PocketBase
 version's rule syntax.
 `@request.body` is the PocketBase ≥ 0.23 syntax. Older versions use `@request.data`.
 
 ### 5.3 Field mapping (record ⇄ client type)
 
-| Client (`types.ts`) | PocketBase record | Conversion |
-|---|---|---|
-| `id` | `id` | same |
-| `kind` | — | from the collection name |
-| `createdAt: Date` | `created` | `new Date(created)` |
-| `projectId: string \| null` | `project: string` | `""` ⇄ `null` |
-| `tagIds: string[]` | `tags: string[]` | same |
-| `Date \| null` fields | date string | `""` ⇄ `null`; otherwise `new Date(value)` / `toISOString()` |
-| `subtasks` | `subtasks` (json) | `null` ⇄ `[]` |
-| everything else | same name | same |
+| Client (`types.ts`)         | PocketBase record | Conversion                                                   |
+| --------------------------- | ----------------- | ------------------------------------------------------------ |
+| `id`                        | `id`              | same                                                         |
+| `kind`                      | —                 | from the collection name                                     |
+| `createdAt: Date`           | `created`         | `new Date(created)`                                          |
+| `projectId: string \| null` | `project: string` | `""` ⇄ `null`                                                |
+| `tagIds: string[]`          | `tags: string[]`  | same                                                         |
+| `Date \| null` fields       | date string       | `""` ⇄ `null`; otherwise `new Date(value)` / `toISOString()` |
+| `subtasks`                  | `subtasks` (json) | `null` ⇄ `[]`                                                |
+| everything else             | same name         | same                                                         |
 
 ```ts
 // Sketch: record → Task
@@ -403,10 +404,11 @@ const toDate = (v: string) => (v ? new Date(v) : null);
 `deadline` and `upcomingAt` are **calendar days**. The UI compares them with `differenceInCalendarDays` in local
 time. PocketBase date fields are UTC timestamps, so a local-midnight date can show up as the previous day for
 users east or west of UTC. Pick one convention and apply it in the mapper:
+
 - **Recommended:** write `YYYY-MM-DD 12:00:00.000Z` (UTC noon) for day-only fields, and read back with the local
   calendar date of that value. Noon avoids off-by-one errors in every time zone.
 - Alternatively, store day-only fields as `text` in `YYYY-MM-DD` format.
-`processedAt`, `deletedAt`, and `created` are real instants and need no special handling.
+  `processedAt`, `deletedAt`, and `created` are real instants and need no special handling.
 
 ### 5.5 Server-side jobs (optional)
 
@@ -504,7 +506,9 @@ of `useThings().sync` — both point at the same `ThingsSync` object:
 
 ```tsx
 const syncRef = useRef<ThingsSync>(null);
-<ThingsProvider syncRef={syncRef} onLocalChange={handleLocalChange}>...</ThingsProvider>
+<ThingsProvider syncRef={syncRef} onLocalChange={handleLocalChange}>
+  ...
+</ThingsProvider>;
 // elsewhere, outside React:
 syncRef.current?.applyRemoteUpsert({ collection: 'tasks', record });
 ```
@@ -534,7 +538,7 @@ are safe (see [Conflict model](#conflict-model) below).
 There is no operational-transform or CRDT merge here: it's **last write wins, per field**. A PocketBase record
 update only touches the fields present in the request body, so two devices editing different fields of the same
 record concurrently both succeed and neither clobbers the other (this is the whole point of §3.6's field-level
-patches). Two devices editing the *same* field concurrently: whichever write reaches PocketBase second wins: no
+patches). Two devices editing the _same_ field concurrently: whichever write reaches PocketBase second wins: no
 error, no merge, silently. This is judged acceptable for a single-user, multi-device app where true simultaneous
 edits to the same field are rare.
 
@@ -548,7 +552,7 @@ same task's subtasks by different people at the same time, move `subtasks` into 
 else.
 
 **Tag name conflicts** are the one case the client can't resolve with plain last-write-wins, because they involve
-a *uniqueness* constraint, not just a field value: the `(user, name)` unique index (§5.1) means that if two
+a _uniqueness_ constraint, not just a field value: the `(user, name)` unique index (§5.1) means that if two
 devices independently create a tag with the same (trimmed, case-insensitive) name while offline, only the first
 create to reach PocketBase succeeds — the second gets a unique-constraint error back. When the adapter sees that
 error on a tag create, it should fetch the existing tag with that name and call
@@ -558,7 +562,7 @@ the tag that already exists on the server. `mergeTag` is itself a `REMOTE_ACTION
 separately sending the resulting `tagIds` updates (every task/project that referenced `localId` now needs its
 `tagIds` sent to the backend with `existingId` in place of `localId`) itself, e.g. by diffing before/after
 `tagIds` for the affected records and writing them directly, since there's no local-change event to piggyback on.
-This is distinct from `createTag(name)`'s existing **local** dedupe: if the *same* device already has a tag with
+This is distinct from `createTag(name)`'s existing **local** dedupe: if the _same_ device already has a tag with
 that trimmed/case-insensitive name in its local `ThingsData`, `createTag` returns the existing tag's id directly
 and never dispatches a `CREATE_TAG` action at all — the unique-index conflict above only arises across devices
 that haven't seen each other's tags yet.
@@ -589,7 +593,8 @@ async function sendChanges(changes: Change[]) {
   const batch = pb.createBatch();
   for (const change of changes) {
     const body = change.fields ? toRecordFields(change.collection, change.fields) : undefined;
-    if (change.op === 'create') batch.collection(change.collection).create({ id: change.id, ...body });
+    if (change.op === 'create')
+      batch.collection(change.collection).create({ id: change.id, ...body });
     if (change.op === 'update') batch.collection(change.collection).update(change.id, body);
     if (change.op === 'delete') batch.collection(change.collection).delete(change.id);
   }
@@ -612,7 +617,9 @@ function subscribeAll(sync: ThingsSync) {
 }
 
 // --- Reconnect --------------------------------------------------------------
-pb.realtime.onDisconnect = () => { /* mark offline, keep queueing */ };
+pb.realtime.onDisconnect = () => {
+  /* mark offline, keep queueing */
+};
 pb.realtime.onConnect = async () => {
   const data = await fetchFullThingsData(pb); // getFullList on all 3 collections, mapped
   sync.replaceAll(data);

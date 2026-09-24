@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { getProjectTasks, isTaskShownInSomeday, projectProgress, somedayView } from '../../models/selectors';
+import {
+  getProjectTasks,
+  isTaskShownInSomeday,
+  projectProgress,
+  somedayView
+} from '../../models/selectors';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
@@ -28,15 +33,20 @@ export function SomedayView() {
 
           {view.hasActiveProjects && (
             <div className="c-folder__buttons">
-              <button className="c-folder__button" onClick={() => setIsProjectListShown(shown => !shown)}>
+              <button
+                className="c-folder__button"
+                onClick={() => setIsProjectListShown(shown => !shown)}
+              >
                 {isProjectListShown ? 'Hide' : 'Show'} items from active projects
               </button>
             </div>
           )}
 
-          {isProjectListShown
-            && activeProjects.map(project => {
-              const tasks = getProjectTasks(data, project.id).filter(task => isTaskShownInSomeday(task, data, now));
+          {isProjectListShown &&
+            activeProjects.map(project => {
+              const tasks = getProjectTasks(data, project.id).filter(task =>
+                isTaskShownInSomeday(task, data, now)
+              );
 
               return (
                 <div className="c-folder__group" key={project.id}>
@@ -47,7 +57,10 @@ export function SomedayView() {
                     onClick={() => setView({ project: project.id })}
                   >
                     <div className="c-folder__group-title-inner">
-                      <ProgressPie className="c-folder__group-icon c-folder__group-icon--project" progress={projectProgress(project, data)} />
+                      <ProgressPie
+                        className="c-folder__group-icon c-folder__group-icon--project"
+                        progress={projectProgress(project, data)}
+                      />
 
                       <div className="c-folder__group-text">{project.name}</div>
                     </div>
@@ -63,7 +76,13 @@ export function SomedayView() {
   );
 }
 
-function ItemsListForTasks({ tasks, selectBetween }: { tasks: ReturnType<typeof getProjectTasks>; selectBetween(element: HTMLElement): void }) {
+function ItemsListForTasks({
+  tasks,
+  selectBetween
+}: {
+  tasks: ReturnType<typeof getProjectTasks>;
+  selectBetween(element: HTMLElement): void;
+}) {
   const filtered = useFilterByTags(tasks);
   return <ItemsList items={sortByOrder(filtered)} selectBetween={selectBetween} />;
 }

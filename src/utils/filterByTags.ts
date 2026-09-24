@@ -8,7 +8,10 @@ export interface TagsFilterState {
 }
 
 /** `../app/helpers/filter-by-tags.js`, as a pure function over `{ items, tagsFilter }` state. */
-export function filterByTags<T extends { tagIds: string[] }>(items: T[], tagsFilter: TagsFilterState): T[] {
+export function filterByTags<T extends { tagIds: string[] }>(
+  items: T[],
+  tagsFilter: TagsFilterState
+): T[] {
   if (tagsFilter.isAllTagsMode) {
     return items;
   }

@@ -28,7 +28,11 @@ export function DeadlineInfo({ deadline, className }: DeadlineInfoProps) {
         return `${daysCount} ${daysOrDay} ${leftOrAgo}`;
       })();
 
-  return <div className={clsx(className, isToday && 'is-today', isOverdue && 'is-overdue')}>{deadlineInfo}</div>;
+  return (
+    <div className={clsx(className, isToday && 'is-today', isOverdue && 'is-overdue')}>
+      {deadlineInfo}
+    </div>
+  );
 }
 
 export default DeadlineInfo;

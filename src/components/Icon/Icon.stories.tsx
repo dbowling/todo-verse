@@ -73,7 +73,9 @@ export const AllIcons: Story = {
           }}
         >
           <Icon name={name} className="c-icon c-icon--24" style={{ color: '#555' }} />
-          <code style={{ fontSize: '11px', textAlign: 'center', wordBreak: 'break-word' }}>{name}</code>
+          <code style={{ fontSize: '11px', textAlign: 'center', wordBreak: 'break-word' }}>
+            {name}
+          </code>
         </div>
       ))}
     </div>

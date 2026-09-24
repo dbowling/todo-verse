@@ -27,7 +27,11 @@ export function TagsFilterItem({ item, selectItem, toggleItem, ...rest }: TagsFi
   };
 
   return (
-    <div className={clsx('c-tags-filter__item', { 'is-selected': isSelected })} onMouseDown={handleMouseDown} {...rest}>
+    <div
+      className={clsx('c-tags-filter__item', { 'is-selected': isSelected })}
+      onMouseDown={handleMouseDown}
+      {...rest}
+    >
       {item.name}
     </div>
   );

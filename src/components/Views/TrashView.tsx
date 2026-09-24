@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { FloatingPortal, offset, flip, shift, useClick, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
+import {
+  FloatingPortal,
+  offset,
+  flip,
+  shift,
+  useClick,
+  useDismiss,
+  useFloating,
+  useInteractions
+} from '@floating-ui/react';
 import { trashItems } from '../../models/selectors';
 import { useThings } from '../../state';
 import { AppMain } from '../AppMain';
@@ -26,7 +35,9 @@ export function TrashView() {
     useDismiss(context, { outsidePressEvent: 'mousedown' })
   ]);
 
-  const sorted = [...items].sort((a, b) => (b.deletedAt?.getTime() ?? 0) - (a.deletedAt?.getTime() ?? 0));
+  const sorted = [...items].sort(
+    (a, b) => (b.deletedAt?.getTime() ?? 0) - (a.deletedAt?.getTime() ?? 0)
+  );
 
   return (
     <AppMain folder="trash" hasContent={items.length > 0}>
@@ -43,7 +54,12 @@ export function TrashView() {
 
             {isPopoverOpen && (
               <FloatingPortal>
-                <div ref={refs.setFloating} style={floatingStyles} className="c-popover" {...getFloatingProps()}>
+                <div
+                  ref={refs.setFloating}
+                  style={floatingStyles}
+                  className="c-popover"
+                  {...getFloatingProps()}
+                >
                   <div className="c-popover__inner">
                     <div className="c-popover__title">
                       Are you sure you want to remove the items in the Trash permanently?

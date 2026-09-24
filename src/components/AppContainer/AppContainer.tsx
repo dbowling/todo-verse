@@ -1,6 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { FloatingPortal, offset, flip, shift, useDismiss, useFloating, useFocus, useHover, useInteractions, useTransitionStyles } from '@floating-ui/react';
+import {
+  FloatingPortal,
+  offset,
+  flip,
+  shift,
+  useDismiss,
+  useFloating,
+  useFocus,
+  useHover,
+  useInteractions,
+  useTransitionStyles
+} from '@floating-ui/react';
 import type { Status, Task, When } from '../../models/types';
 import { useItemSelector, useModal, useTaskEditor, useThings } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
@@ -97,7 +108,8 @@ export function AppContainer({
   const hasSelectedProjects = itemSelector.hasProjects;
   const isInTrashList = view === 'trash';
 
-  const canCreateTask = !isEditing && !(typeof view === 'string' && EXCLUDED_CREATE_TASK_VIEWS.has(view));
+  const canCreateTask =
+    !isEditing && !(typeof view === 'string' && EXCLUDED_CREATE_TASK_VIEWS.has(view));
   const isActionsBarShown = hasSelected && !isEditing;
 
   function markSelectedItemsAs(status: Status) {
@@ -235,7 +247,11 @@ export function AppContainer({
 
         <div className="l-container__footer">
           <div className="c-sidebar-actions">
-            <div className="c-sidebar-actions__item" title="Create a new list" onClick={() => doCreateProject()}>
+            <div
+              className="c-sidebar-actions__item"
+              title="Create a new list"
+              onClick={() => doCreateProject()}
+            >
               <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
 
               <div className="c-sidebar-actions__text">New Project</div>

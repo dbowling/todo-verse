@@ -18,7 +18,9 @@ const meta: Meta<typeof TagsField> = {
     createTag: fn((name: string) => ({ id: `tag-new-${name}`, name }))
   },
   parameters: {
-    things: { initialData: { tasks: [], projects: [], tags: sampleTags } } satisfies ThingsStoryParameters
+    things: {
+      initialData: { tasks: [], projects: [], tags: sampleTags }
+    } satisfies ThingsStoryParameters
   }
 };
 
@@ -60,6 +62,8 @@ export const Interactive: Story = {
     );
   },
   parameters: {
-    things: { initialData: { tasks: [], projects: [], tags: sampleTags } } satisfies ThingsStoryParameters
+    things: {
+      initialData: { tasks: [], projects: [], tags: sampleTags }
+    } satisfies ThingsStoryParameters
   }
 };

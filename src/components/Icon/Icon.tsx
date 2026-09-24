@@ -3,10 +3,13 @@ import type { SVGProps } from 'react';
 // `ember-svg-jar` (`{{svg-jar "inbox" class="c-icon c-icon--inbox c-icon--18"}}`) replacement: every
 // icon under `src/assets/icons/*.svg` is inlined as an `<svg>` React component via `vite-plugin-svgr`,
 // and `class`/props passed to `<Icon>` land on that `<svg>` root exactly like `svg-jar`'s `class=` did.
-const modules = import.meta.glob<{ default: React.FC<SVGProps<SVGSVGElement>> }>('../../assets/icons/*.svg', {
-  query: '?react',
-  eager: true
-});
+const modules = import.meta.glob<{ default: React.FC<SVGProps<SVGSVGElement>> }>(
+  '../../assets/icons/*.svg',
+  {
+    query: '?react',
+    eager: true
+  }
+);
 
 const icons = Object.fromEntries(
   Object.entries(modules).map(([path, mod]) => {

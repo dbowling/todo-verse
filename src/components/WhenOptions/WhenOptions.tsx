@@ -5,7 +5,11 @@ import { Calendar } from '../Calendar';
 
 // Ports `../app/components/when-options.js` + `../app/templates/components/when-options.hbs`.
 
-const WHEN_OPTIONS: Extract<When, 'today' | 'anytime' | 'someday'>[] = ['today', 'anytime', 'someday'];
+const WHEN_OPTIONS: Extract<When, 'today' | 'anytime' | 'someday'>[] = [
+  'today',
+  'anytime',
+  'someday'
+];
 
 export interface WhenOptionsProps {
   /** Currently selected "upcoming" date, shown/selected in the calendar. */

@@ -22,14 +22,20 @@ function SyncLogDemo() {
   const [nextId, setNextId] = useState(1);
 
   function handleLocalChange(event: LocalChangeEvent) {
-    setLog(prev => [{ id: nextId, actionType: event.action.type, changes: event.changes }, ...prev].slice(0, 50));
+    setLog(prev =>
+      [{ id: nextId, actionType: event.action.type, changes: event.changes }, ...prev].slice(0, 50)
+    );
     setNextId(id => id + 1);
   }
 
   return (
     <div style={{ display: 'flex', height: '100vh' }}>
       <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-        <ThingsProvider initialData={sampleData} initialView="inbox" onLocalChange={handleLocalChange}>
+        <ThingsProvider
+          initialData={sampleData}
+          initialView="inbox"
+          onLocalChange={handleLocalChange}
+        >
           <ThingsApp />
         </ThingsProvider>
       </div>
@@ -49,14 +55,20 @@ function SyncLogDemo() {
           onLocalChange log ({log.length})
         </div>
 
-        {log.length === 0 && <div style={{ color: '#888' }}>Edit something in the app to see diffs here.</div>}
+        {log.length === 0 && (
+          <div style={{ color: '#888' }}>Edit something in the app to see diffs here.</div>
+        )}
 
         {log.map(entry => (
-          <div key={entry.id} style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px dashed #ccc' }}>
+          <div
+            key={entry.id}
+            style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px dashed #ccc' }}
+          >
             <div style={{ fontWeight: 'bold' }}>{entry.actionType}</div>
             {entry.changes.map((change, index) => (
               <div key={index} style={{ paddingLeft: '8px' }}>
-                <span style={{ color: '#0a7' }}>{change.op}</span> {change.collection}/{change.id.slice(0, 8)}
+                <span style={{ color: '#0a7' }}>{change.op}</span> {change.collection}/
+                {change.id.slice(0, 8)}
                 {change.fields && (
                   <pre style={{ margin: '2px 0 0 0', whiteSpace: 'pre-wrap' }}>
                     {JSON.stringify(change.fields, null, 0)}

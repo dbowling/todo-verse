@@ -107,7 +107,11 @@ export function SubtasksItem({
     <div
       ref={setRefs}
       style={style}
-      className={clsx('c-subtasks__item', item.isCompleted && 'is-completed', isEditing && 'is-editing')}
+      className={clsx(
+        'c-subtasks__item',
+        item.isCompleted && 'is-completed',
+        isEditing && 'is-editing'
+      )}
     >
       <div className="c-subtasks__checkbox" onClick={() => toggleItem(item)}>
         <Icon name={item.isCompleted ? 'checkbox-mark' : 'subtask-checkbox'} />
@@ -128,7 +132,11 @@ export function SubtasksItem({
         <Icon name="subtask-delete" />
       </div>
 
-      <div className="c-subtasks__action c-subtasks__action--handle js-handle" {...attributes} {...listeners}>
+      <div
+        className="c-subtasks__action c-subtasks__action--handle js-handle"
+        {...attributes}
+        {...listeners}
+      >
         <Icon name="handle" />
       </div>
     </div>

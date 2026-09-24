@@ -76,7 +76,11 @@ export function ModalDialog({ title, closeTitle, close, children }: ModalDialogP
   return createPortal(
     <div
       ref={rootRef}
-      className={clsx('c-dialog', isTransitioningIn && 'is-transitioning-in', isTransitioningOut && 'is-transitioning-out')}
+      className={clsx(
+        'c-dialog',
+        isTransitioningIn && 'is-transitioning-in',
+        isTransitioningOut && 'is-transitioning-out'
+      )}
       onClick={handleRootClick}
     >
       <div className="c-dialog__inner js-dialog-body">

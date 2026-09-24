@@ -1,9 +1,25 @@
 import { useState } from 'react';
 import clsx from 'clsx';
-import { FloatingPortal, offset, flip, shift, useClick, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
+import {
+  FloatingPortal,
+  offset,
+  flip,
+  shift,
+  useClick,
+  useDismiss,
+  useFloating,
+  useInteractions
+} from '@floating-ui/react';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
-import { isCanceled, isCompleted, isProcessed, isSomeday, projectActiveTasks, projectProgress } from '../../models/selectors';
+import {
+  isCanceled,
+  isCompleted,
+  isProcessed,
+  isSomeday,
+  projectActiveTasks,
+  projectProgress
+} from '../../models/selectors';
 import { useThings } from '../../state';
 import type { Project, Status } from '../../models/types';
 
@@ -20,7 +36,12 @@ export interface ProjectCheckboxProps {
   markProjectAsCompleted: (status?: Status) => void;
 }
 
-export function ProjectCheckbox({ project, isBig, markProjectAsNew, markProjectAsCompleted }: ProjectCheckboxProps) {
+export function ProjectCheckbox({
+  project,
+  isBig,
+  markProjectAsNew,
+  markProjectAsCompleted
+}: ProjectCheckboxProps) {
   const { data } = useThings();
   const [isOpen, setIsOpen] = useState(false);
 
@@ -38,12 +59,17 @@ export function ProjectCheckbox({ project, isBig, markProjectAsNew, markProjectA
   if (isProcessed(project)) {
     return (
       <div
-        className={clsx('c-checkbox c-checkbox--project is-checked js-checkbox', isBig && 'c-checkbox--big')}
+        className={clsx(
+          'c-checkbox c-checkbox--project is-checked js-checkbox',
+          isBig && 'c-checkbox--big'
+        )}
         title="Mark project as uncompleted"
         onClick={markProjectAsNew}
       >
         {isCompleted(project) && <Icon name="checkbox-mark" className="c-checkbox__icon" />}
-        {isCanceled(project) && <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />}
+        {isCanceled(project) && (
+          <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />
+        )}
       </div>
     );
   }
@@ -73,15 +99,24 @@ export function ProjectCheckbox({ project, isBig, markProjectAsNew, markProjectA
 
       {isOpen && hasActiveTasks && (
         <FloatingPortal>
-          <div ref={refs.setFloating} style={floatingStyles} className="c-popover" {...getFloatingProps()}>
+          <div
+            ref={refs.setFloating}
+            style={floatingStyles}
+            className="c-popover"
+            {...getFloatingProps()}
+          >
             <div className="c-popover__inner">
               <div className="c-popover__title">
-                This project contains {activeTasksCount} incomplete to-do{activeTasksCount === 1 ? '' : 's'}.
+                This project contains {activeTasksCount} incomplete to-do
+                {activeTasksCount === 1 ? '' : 's'}.
                 <br />
                 What would you like to do with {activeTasksCount === 1 ? 'it' : 'them'}?
               </div>
 
-              <div className="c-popover__option" onClick={() => markProjectAsCompleted('completed')}>
+              <div
+                className="c-popover__option"
+                onClick={() => markProjectAsCompleted('completed')}
+              >
                 Mark as Completed
               </div>
 

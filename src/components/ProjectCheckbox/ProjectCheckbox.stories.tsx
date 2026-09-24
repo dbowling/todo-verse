@@ -4,11 +4,23 @@ import { ProjectCheckbox } from './ProjectCheckbox';
 import { projects, tasks } from '../../fixtures/sampleData';
 import type { Project } from '../../models/types';
 
-const activeProject = projects.find(project => project.id === 'project-website-redesign') as Project;
+const activeProject = projects.find(
+  project => project.id === 'project-website-redesign'
+) as Project;
 const somedayProject = projects.find(project => project.id === 'project-japan-trip') as Project;
-const completedProject = projects.find(project => project.id === 'project-newsletter-relaunch') as Project;
-const canceledProject: Project = { ...completedProject, id: 'project-canceled-demo', status: 'canceled' };
-const noTasksProject: Project = { ...activeProject, id: 'project-no-tasks-demo', name: 'Empty project' };
+const completedProject = projects.find(
+  project => project.id === 'project-newsletter-relaunch'
+) as Project;
+const canceledProject: Project = {
+  ...completedProject,
+  id: 'project-canceled-demo',
+  status: 'canceled'
+};
+const noTasksProject: Project = {
+  ...activeProject,
+  id: 'project-no-tasks-demo',
+  name: 'Empty project'
+};
 const projectTasks = tasks.filter(task => task.projectId === activeProject.id);
 
 const meta: Meta<typeof ProjectCheckbox> = {

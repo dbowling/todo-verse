@@ -3,7 +3,10 @@
 export { sortByOrder } from '../../models/order';
 
 /** `{{group-by "key" (sort-by ...)}}` — groups already-sorted items by key, preserving first-seen order. */
-export function groupPreserveOrder<T>(items: T[], keyFn: (item: T) => string | null): Array<[string, T[]]> {
+export function groupPreserveOrder<T>(
+  items: T[],
+  keyFn: (item: T) => string | null
+): Array<[string, T[]]> {
   const groups = new Map<string, T[]>();
 
   for (const item of items) {

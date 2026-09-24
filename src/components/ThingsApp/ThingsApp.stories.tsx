@@ -56,6 +56,9 @@ export const Trash: Story = {
 
 export const Project: Story = {
   parameters: {
-    things: { initialData: sampleData, initialView: { project: sampleProject.id } } satisfies ThingsStoryParameters
+    things: {
+      initialData: sampleData,
+      initialView: { project: sampleProject.id }
+    } satisfies ThingsStoryParameters
   }
 };

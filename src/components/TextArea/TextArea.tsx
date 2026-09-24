@@ -4,8 +4,10 @@ import type { KeyboardEvent } from 'react';
 // Ported from `../app/components/text-area.js` (tagName: 'textarea' + `ember-autoresize`'s
 // `shouldResizeHeight`), replaced with `react-textarea-autosize`.
 
-export interface TextAreaProps
-  extends Omit<TextareaAutosizeProps, 'value' | 'onChange' | 'className' | 'placeholder' | 'maxRows'> {
+export interface TextAreaProps extends Omit<
+  TextareaAutosizeProps,
+  'value' | 'onChange' | 'className' | 'placeholder' | 'maxRows'
+> {
   value: string;
   placeholder?: string;
   className?: string;

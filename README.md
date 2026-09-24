@@ -36,10 +36,10 @@ Opens at http://localhost:6006.
 
 ## Other commands
 
-| Command | What it does |
-|---|---|
+| Command                   | What it does                                    |
+| ------------------------- | ----------------------------------------------- |
 | `npm run build-storybook` | Static Storybook build into `storybook-static/` |
-| `npm run typecheck` | `tsc --noEmit` |
+| `npm run typecheck`       | `tsc --noEmit`                                  |
 
 ## What's inside
 
@@ -103,19 +103,19 @@ you interact with the app.
 
 ## Dependency mapping (Ember → React)
 
-| Ember | React |
-|---|---|
-| ember-data models, services, route actions | `src/models`, `src/state` (context + reducer) |
-| router / link-to | `view` state in the store (`useThings().setView`) |
-| ember-svg-jar | `Icon` + vite-plugin-svgr |
-| moment | date-fns |
-| ember-power-calendar | `Calendar` (same class names) |
-| ember-basic-dropdown, ember-attacher | @floating-ui/react |
-| ember-sortable | @dnd-kit |
-| ember-autoresize | react-textarea-autosize |
-| ember-keyboard | `useKeyboard` hook |
-| ember-elsewhere | `useModal` + portal |
-| ember-animated | removed (no animations) |
+| Ember                                      | React                                             |
+| ------------------------------------------ | ------------------------------------------------- |
+| ember-data models, services, route actions | `src/models`, `src/state` (context + reducer)     |
+| router / link-to                           | `view` state in the store (`useThings().setView`) |
+| ember-svg-jar                              | `Icon` + vite-plugin-svgr                         |
+| moment                                     | date-fns                                          |
+| ember-power-calendar                       | `Calendar` (same class names)                     |
+| ember-basic-dropdown, ember-attacher       | @floating-ui/react                                |
+| ember-sortable                             | @dnd-kit                                          |
+| ember-autoresize                           | react-textarea-autosize                           |
+| ember-keyboard                             | `useKeyboard` hook                                |
+| ember-elsewhere                            | `useModal` + portal                               |
+| ember-animated                             | removed (no animations)                           |
 
 `fractional-indexing` has no Ember equivalent — it's new, used for the `order` field's conflict-free sort keys
 (see [DATA_MODEL.md §3.3](DATA_MODEL.md#33-ordering)).

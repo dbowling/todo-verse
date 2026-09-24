@@ -10,7 +10,7 @@
   --bold: 700;
 
   /* Base styles */
-  --base-font-family: "Source Sans Pro", "Helvetica Neue", Arial, sans-serif;
+  --base-font-family: 'Source Sans Pro', 'Helvetica Neue', Arial, sans-serif;
   --base-font-size: rem(16px);
   --base-font-weight: 400;
   --base-line-height: 1.2;

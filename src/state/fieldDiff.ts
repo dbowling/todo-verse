@@ -54,7 +54,10 @@ export function diffChangedFields<T extends object, K extends keyof T>(
 
 /** Picks `keys` off `obj` verbatim (no comparison) — used for the "create" side of a diff, where every
  * field is "changed" relative to nonexistence. */
-export function pickFields<T extends object, K extends keyof T>(obj: T, keys: readonly K[]): Pick<T, K> {
+export function pickFields<T extends object, K extends keyof T>(
+  obj: T,
+  keys: readonly K[]
+): Pick<T, K> {
   const picked = {} as Pick<T, K>;
   for (const key of keys) {
     picked[key] = obj[key];

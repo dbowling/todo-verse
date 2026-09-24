@@ -39,7 +39,10 @@ export function ProjectView({ projectId }: ProjectViewProps) {
 
           {(pv.hasUpcoming || pv.hasSomeday) && (
             <div className="c-folder__buttons">
-              <button className="c-folder__button" onClick={() => setAreLaterItemsShown(shown => !shown)}>
+              <button
+                className="c-folder__button"
+                onClick={() => setAreLaterItemsShown(shown => !shown)}
+              >
                 {areLaterItemsShown ? 'Hide' : 'Show'} later items
               </button>
             </div>
@@ -47,14 +50,21 @@ export function ProjectView({ projectId }: ProjectViewProps) {
 
           {areLaterItemsShown && (
             <div className="c-folder__group">
-              <ItemsList items={sortByOrder(upcomingTasks)} isSortable={false} selectBetween={selectBetween} />
+              <ItemsList
+                items={sortByOrder(upcomingTasks)}
+                isSortable={false}
+                selectBetween={selectBetween}
+              />
               <ItemsList items={sortByOrder(somedayTasks)} selectBetween={selectBetween} />
             </div>
           )}
 
           {pv.hasLogbook && (
             <div className="c-folder__buttons">
-              <button className="c-folder__button" onClick={() => setAreLoggedItemsShown(shown => !shown)}>
+              <button
+                className="c-folder__button"
+                onClick={() => setAreLoggedItemsShown(shown => !shown)}
+              >
                 {areLoggedItemsShown ? 'Hide' : 'Show'} logged items
               </button>
             </div>
@@ -62,7 +72,11 @@ export function ProjectView({ projectId }: ProjectViewProps) {
 
           {areLoggedItemsShown && (
             <div className="c-folder__group">
-              <ItemsList items={sortByOrder(logbookTasks)} isSortable={false} selectBetween={selectBetween} />
+              <ItemsList
+                items={sortByOrder(logbookTasks)}
+                isSortable={false}
+                selectBetween={selectBetween}
+              />
             </div>
           )}
         </>

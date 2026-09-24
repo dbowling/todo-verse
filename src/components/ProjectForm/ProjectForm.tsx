@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { FloatingPortal, flip, offset, shift, useClick, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
+import {
+  FloatingPortal,
+  flip,
+  offset,
+  shift,
+  useClick,
+  useDismiss,
+  useFloating,
+  useInteractions
+} from '@floating-ui/react';
 import type { Project, Status, Tag, When } from '../../models/types';
 import { effectiveWhen, isAnytime, isProcessed, projectActiveTasks } from '../../models/selectors';
 import { useThings } from '../../state';
@@ -202,7 +211,10 @@ export function ProjectForm({
             ref={moreFloating.refs.setReference}
             {...moreInteractions.getReferenceProps()}
           >
-            <Icon name="more" className="c-dropdown__trigger-icon c-item-form__dropdown-trigger-icon" />
+            <Icon
+              name="more"
+              className="c-dropdown__trigger-icon c-item-form__dropdown-trigger-icon"
+            />
           </div>
 
           {isMoreOpen && (
@@ -249,7 +261,9 @@ export function ProjectForm({
                         <div
                           className="c-dropdown__item"
                           ref={completePopoverFloating.refs.setReference}
-                          {...(hasActiveTasks ? completePopoverInteractions.getReferenceProps() : {})}
+                          {...(hasActiveTasks
+                            ? completePopoverInteractions.getReferenceProps()
+                            : {})}
                           onClick={handleMarkAsCompletedClick}
                         >
                           <Icon name="completed-project" className="c-dropdown__item-icon" />
@@ -268,7 +282,8 @@ export function ProjectForm({
                                     This project contains {activeTasksCount} incomplete to-do
                                     {activeTasksCount === 1 ? '' : 's'}.
                                     <br />
-                                    What would you like to do with {activeTasksCount === 1 ? 'it' : 'them'}?
+                                    What would you like to do with{' '}
+                                    {activeTasksCount === 1 ? 'it' : 'them'}?
                                   </div>
 
                                   <div
@@ -356,10 +371,15 @@ export function ProjectForm({
               {...whenRowInteractions.getReferenceProps()}
             >
               <div className="c-item-form__value-box">
-                <Icon name={displayedWhen} className={`c-icon c-icon--16 c-icon--${displayedWhen}`} />
+                <Icon
+                  name={displayedWhen}
+                  className={`c-icon c-icon--16 c-icon--${displayedWhen}`}
+                />
 
                 <div className="c-item-form__value-text u-capitalize">
-                  {displayedWhen === 'upcoming' && project.upcomingAt ? formatDate(project.upcomingAt) : displayedWhen}
+                  {displayedWhen === 'upcoming' && project.upcomingAt
+                    ? formatDate(project.upcomingAt)
+                    : displayedWhen}
                 </div>
 
                 <div
@@ -450,7 +470,12 @@ export function ProjectForm({
       )}
 
       <div className="c-item-form__section">
-        <TagsField itemTags={itemTags} addTag={addTag} removeTag={removeTag} createTag={createTag} />
+        <TagsField
+          itemTags={itemTags}
+          addTag={addTag}
+          removeTag={removeTag}
+          createTag={createTag}
+        />
       </div>
 
       <div className="c-item-form__section c-item-form__section--notes">

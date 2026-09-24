@@ -1,7 +1,12 @@
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
 import type { Task } from '../../models/types';
-import { isCanceled, isProcessed, isSomeday, isTaskShownInProjectSomeday } from '../../models/selectors';
+import {
+  isCanceled,
+  isProcessed,
+  isSomeday,
+  isTaskShownInProjectSomeday
+} from '../../models/selectors';
 import { useItemSelector, useTaskEditor, useThings } from '../../state';
 import { TaskForm } from '../TaskForm';
 import { TaskInfo } from '../TaskInfo';
@@ -113,7 +118,12 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
       {editing ? (
         <TaskForm placeholder={placeholder} stopEditing={stopEditing} />
       ) : (
-        <TaskInfo task={task} placeholder={placeholder} isProjectShown={isProjectShown} toggleCheckbox={toggleCheckbox} />
+        <TaskInfo
+          task={task}
+          placeholder={placeholder}
+          isProjectShown={isProjectShown}
+          toggleCheckbox={toggleCheckbox}
+        />
       )}
     </div>
   );

@@ -3,7 +3,14 @@ import type { ReactElement, ReactNode } from 'react';
 import { useEffect } from 'react';
 import { fn } from 'storybook/test';
 import type { Task } from '../../models/types';
-import { sampleCompletedTask, sampleData, sampleOverdueTask, sampleTask, sampleTaskWithSubtasks, tasks } from '../../fixtures/sampleData';
+import {
+  sampleCompletedTask,
+  sampleData,
+  sampleOverdueTask,
+  sampleTask,
+  sampleTaskWithSubtasks,
+  tasks
+} from '../../fixtures/sampleData';
 import { useTaskEditor } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { TaskForm } from './TaskForm';

@@ -101,7 +101,9 @@ export const REMOTE_ACTION_TYPES: ReadonlySet<Action['type']> = new Set([
 ]);
 
 function findItem(data: ThingsData, id: string): Item | undefined {
-  return data.tasks.find(task => task.id === id) ?? data.projects.find(project => project.id === id);
+  return (
+    data.tasks.find(task => task.id === id) ?? data.projects.find(project => project.id === id)
+  );
 }
 
 function updateTaskById(data: ThingsData, id: string, updater: (task: Task) => Task): ThingsData {
@@ -116,7 +118,11 @@ function updateTaskById(data: ThingsData, id: string, updater: (task: Task) => T
   return changed ? { ...data, tasks } : data;
 }
 
-function updateProjectById(data: ThingsData, id: string, updater: (project: Project) => Project): ThingsData {
+function updateProjectById(
+  data: ThingsData,
+  id: string,
+  updater: (project: Project) => Project
+): ThingsData {
   let changed = false;
   const projects = data.projects.map(project => {
     if (project.id !== id) {
@@ -164,7 +170,12 @@ function markSingleItemAs(data: ThingsData, id: string, status: Status): ThingsD
 }
 
 /** `../app/routes/application.js` action `markItemsAs` */
-function markItemsAs(data: ThingsData, ids: string[], status: Status, childrenStatus?: Status): ThingsData {
+function markItemsAs(
+  data: ThingsData,
+  ids: string[],
+  status: Status,
+  childrenStatus?: Status
+): ThingsData {
   for (const id of ids) {
     data = markSingleItemAs(data, id, status);
     const item = findItem(data, id);
@@ -265,7 +276,8 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         .filter((item): item is Item => item !== undefined);
       const changes = reorderKeys(items);
       return changes.reduce(
-        (acc, change) => updateItemById(acc, change.id, current => ({ ...current, order: change.order })),
+        (acc, change) =>
+          updateItemById(acc, change.id, current => ({ ...current, order: change.order })),
         data
       );
     }
@@ -289,7 +301,10 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       return setItemsWhen(data, action.ids, action.when, action.date ?? null);
 
     case 'ADD_ITEM_TAG':
-      return updateItemById(data, action.id, item => ({ ...item, tagIds: addTagId(item.tagIds, action.tagId) }));
+      return updateItemById(data, action.id, item => ({
+        ...item,
+        tagIds: addTagId(item.tagIds, action.tagId)
+      }));
 
     case 'REMOVE_ITEM_TAG':
       return updateItemById(data, action.id, item => ({
@@ -303,7 +318,12 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
     case 'MOVE_TASKS_TO_INBOX':
       return action.ids.reduce(
         (acc, id) =>
-          updateTaskById(acc, id, task => ({ ...task, isInbox: true, when: 'anytime', projectId: null })),
+          updateTaskById(acc, id, task => ({
+            ...task,
+            isInbox: true,
+            when: 'anytime',
+            projectId: null
+          })),
         data
       );
 
@@ -375,13 +395,19 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       return { ...data, tags: [...data.tags, { id: action.id, name: action.name }] };
 
     case 'SET_TAG_NAME':
-      return { ...data, tags: data.tags.map(tag => (tag.id === action.id ? { ...tag, name: action.name } : tag)) };
+      return {
+        ...data,
+        tags: data.tags.map(tag => (tag.id === action.id ? { ...tag, name: action.name } : tag))
+      };
 
     case 'DELETE_TAG':
       return {
         tags: data.tags.filter(tag => tag.id !== action.id),
         tasks: data.tasks.map(task => ({ ...task, tagIds: removeTagId(task.tagIds, action.id) })),
-        projects: data.projects.map(project => ({ ...project, tagIds: removeTagId(project.tagIds, action.id) }))
+        projects: data.projects.map(project => ({
+          ...project,
+          tagIds: removeTagId(project.tagIds, action.id)
+        }))
       };
 
     case 'UPDATE_TASK':
@@ -396,7 +422,9 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         const exists = data.tasks.some(task => task.id === record.id);
         return {
           ...data,
-          tasks: exists ? data.tasks.map(task => (task.id === record.id ? record : task)) : [...data.tasks, record]
+          tasks: exists
+            ? data.tasks.map(task => (task.id === record.id ? record : task))
+            : [...data.tasks, record]
         };
       }
 
@@ -415,7 +443,9 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       const exists = data.tags.some(tag => tag.id === record.id);
       return {
         ...data,
-        tags: exists ? data.tags.map(tag => (tag.id === record.id ? record : tag)) : [...data.tags, record]
+        tags: exists
+          ? data.tags.map(tag => (tag.id === record.id ? record : tag))
+          : [...data.tags, record]
       };
     }
 
@@ -437,7 +467,10 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       return {
         tags: data.tags.filter(tag => tag.id !== action.id),
         tasks: data.tasks.map(task => ({ ...task, tagIds: removeTagId(task.tagIds, action.id) })),
-        projects: data.projects.map(project => ({ ...project, tagIds: removeTagId(project.tagIds, action.id) }))
+        projects: data.projects.map(project => ({
+          ...project,
+          tagIds: removeTagId(project.tagIds, action.id)
+        }))
       };
     }
 

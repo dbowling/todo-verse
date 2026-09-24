@@ -15,7 +15,9 @@
   box-shadow: 0 1px rem(6px) 0 rgba(0, 0, 0, 0.15);
   border-radius: 100%;
   background-color: #0d95ec;
-  transition: transform ease-out 200ms, opacity ease-out 200ms;
+  transition:
+    transform ease-out 200ms,
+    opacity ease-out 200ms;
   cursor: pointer;
 
   &:active {

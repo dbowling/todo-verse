@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
-import { FloatingPortal, flip, offset, shift, useClick, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
+import {
+  FloatingPortal,
+  flip,
+  offset,
+  shift,
+  useClick,
+  useDismiss,
+  useFloating,
+  useInteractions
+} from '@floating-ui/react';
 import type { Tag, When } from '../../models/types';
 import { effectiveWhen, getProject, projectProgress } from '../../models/selectors';
 import { keyAfterLast } from '../../models/order';
@@ -180,7 +189,10 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   return (
     <div ref={setRootRef}>
       <div className="c-item__line c-item__line--form">
-        <div className={clsx('c-checkbox js-checkbox', processed && 'is-checked')} onClick={toggleCheckbox}>
+        <div
+          className={clsx('c-checkbox js-checkbox', processed && 'is-checked')}
+          onClick={toggleCheckbox}
+        >
           {completed && <Icon name="checkbox-mark" className="c-checkbox__icon" />}
           {canceled && <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />}
         </div>
@@ -214,11 +226,19 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
         </div>
 
         <div className="c-item-form__section c-item-form__section--box">
-          <SubtasksList items={task.subtasks} reorderItems={subtasks => taskEditor.update({ subtasks })} />
+          <SubtasksList
+            items={task.subtasks}
+            reorderItems={subtasks => taskEditor.update({ subtasks })}
+          />
         </div>
 
         <div className="c-item-form__section">
-          <TagsField itemTags={itemTags} addTag={addTag} removeTag={removeTag} createTag={createTag} />
+          <TagsField
+            itemTags={itemTags}
+            addTag={addTag}
+            removeTag={removeTag}
+            createTag={createTag}
+          />
         </div>
 
         <div className="c-item-form__section c-item-form__section--box">
@@ -230,10 +250,15 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
             >
               {task.when && !task.isInbox ? (
                 <div className="c-item-form__value-box">
-                  <Icon name={displayedWhen} className={`c-icon c-icon--16 c-icon--${displayedWhen}`} />
+                  <Icon
+                    name={displayedWhen}
+                    className={`c-icon c-icon--16 c-icon--${displayedWhen}`}
+                  />
 
                   <div className="c-item-form__value-text u-capitalize">
-                    {displayedWhen === 'upcoming' && task.upcomingAt ? formatDate(task.upcomingAt) : displayedWhen}
+                    {displayedWhen === 'upcoming' && task.upcomingAt
+                      ? formatDate(task.upcomingAt)
+                      : displayedWhen}
                   </div>
 
                   {task.when !== 'anytime' && (
@@ -279,7 +304,10 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
             >
               {project ? (
                 <div className="c-item-form__value-box">
-                  <ProgressPie className="c-icon c-icon--16 c-icon--project" progress={projectProgress(project, data)} />
+                  <ProgressPie
+                    className="c-icon c-icon--16 c-icon--project"
+                    progress={projectProgress(project, data)}
+                  />
 
                   <div className="c-item-form__value-text">{project.name || 'New project'}</div>
 

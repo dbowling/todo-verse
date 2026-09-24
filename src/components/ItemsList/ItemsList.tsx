@@ -7,7 +7,12 @@ import {
   useSensors,
   type DragEndEvent
 } from '@dnd-kit/core';
-import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import clsx from 'clsx';
 import type { Item } from '../../models/types';
@@ -43,7 +48,10 @@ interface SortableItemProps {
 
 // Ports `ember-sortable`'s `{{#sortable-item}}` wrapper element itself.
 function SortableItem({ id, disabled, selected, children }: SortableItemProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled
+  });
 
   const style = { transform: CSS.Transform.toString(transform), transition };
 

@@ -50,10 +50,10 @@ function tagsForView(view: View, data: ThingsData, now: Date): Tag[] {
 function tagsForProject(project: Project, data: ThingsData, now: Date): Tag[] {
   const tasks = getProjectTasks(data, project.id).filter(
     task =>
-      isTaskShownInProjectAnytime(task, now)
-      || isTaskShownInProjectUpcoming(task, now)
-      || isTaskShownInProjectSomeday(task, now)
-      || isTaskShownInProjectLogbook(task)
+      isTaskShownInProjectAnytime(task, now) ||
+      isTaskShownInProjectUpcoming(task, now) ||
+      isTaskShownInProjectSomeday(task, now) ||
+      isTaskShownInProjectLogbook(task)
   );
 
   const tagIds = new Set(tasks.flatMap(task => task.tagIds));
@@ -99,12 +99,16 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
   }
 
   function lastSelectedElement(allElements: HTMLElement[]): HTMLElement | undefined {
-    const selected = allElements.filter(el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId));
+    const selected = allElements.filter(
+      el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId)
+    );
     return selected[selected.length - 1];
   }
 
   function firstSelectedElement(allElements: HTMLElement[]): HTMLElement | undefined {
-    return allElements.find(el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId));
+    return allElements.find(
+      el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId)
+    );
   }
 
   useKeyboard(
@@ -192,7 +196,8 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
       el => el.dataset.itemId && itemSelectorRef.current.isSelected(el.dataset.itemId)
     );
     const first = selectedElements[0];
-    const last = clickedElement === first ? selectedElements[selectedElements.length - 1] : clickedElement;
+    const last =
+      clickedElement === first ? selectedElements[selectedElements.length - 1] : clickedElement;
 
     const firstIndex = allElements.indexOf(first);
     const lastIndex = allElements.indexOf(last);
@@ -215,7 +220,9 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
     }
 
     const target = event.target as HTMLElement;
-    const isItemsAction = Array.from(document.querySelectorAll('.js-items-actions')).some(el => el.contains(target));
+    const isItemsAction = Array.from(document.querySelectorAll('.js-items-actions')).some(el =>
+      el.contains(target)
+    );
 
     if (!isItemsAction) {
       itemSelector.clear();
@@ -230,7 +237,9 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
             project={project}
             setProjectName={name => actions.setItemName(project.id, name)}
             setProjectNotes={notes => actions.setItemNotes(project.id, notes)}
-            markProjectAsCompleted={status => actions.markItemsAs([project.id], 'completed', status)}
+            markProjectAsCompleted={status =>
+              actions.markItemsAs([project.id], 'completed', status)
+            }
             markProjectAsNew={() => actions.markItemsAs([project.id], 'new')}
             deleteProject={() => {
               actions.deleteItems([project.id]);
@@ -244,7 +253,10 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
           />
         ) : (
           <div className="c-folder__title">
-            <Icon name={folder as Exclude<PlaceholderFolder, 'project'>} className={`c-icon c-icon--24 c-icon--${folder}`} />
+            <Icon
+              name={folder as Exclude<PlaceholderFolder, 'project'>}
+              className={`c-icon c-icon--24 c-icon--${folder}`}
+            />
 
             <div className="c-folder__title-text">{folder}</div>
           </div>

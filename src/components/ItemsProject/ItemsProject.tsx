@@ -31,7 +31,11 @@ export interface ItemsProjectProps {
   selectBetween?(element: HTMLElement): void;
 }
 
-export function ItemsProject({ item, placeholder = 'New Project', selectBetween }: ItemsProjectProps) {
+export function ItemsProject({
+  item,
+  placeholder = 'New Project',
+  selectBetween
+}: ItemsProjectProps) {
   const { data, setView, actions, now } = useThings();
   const itemSelector = useItemSelector();
 
@@ -94,7 +98,11 @@ export function ItemsProject({ item, placeholder = 'New Project', selectBetween 
       onDoubleClick={handleDoubleClick}
     >
       <div className="c-item__line">
-        <ProjectCheckbox project={item} markProjectAsNew={markProjectAsNew} markProjectAsCompleted={markProjectAsCompleted} />
+        <ProjectCheckbox
+          project={item}
+          markProjectAsNew={markProjectAsNew}
+          markProjectAsCompleted={markProjectAsCompleted}
+        />
 
         {isProjectShownInToday(item, now) && <Icon name="today" className="c-item__star" />}
 
@@ -106,7 +114,13 @@ export function ItemsProject({ item, placeholder = 'New Project', selectBetween 
           <div className="c-item__upcoming-at">{formatDate(item.upcomingAt)}</div>
         )}
 
-        <div className={clsx('c-item__name', 'c-item__name--project', !item.name && 'c-item__name--placeholder')}>
+        <div
+          className={clsx(
+            'c-item__name',
+            'c-item__name--project',
+            !item.name && 'c-item__name--placeholder'
+          )}
+        >
           {item.name || placeholder}
         </div>
 
@@ -120,7 +134,9 @@ export function ItemsProject({ item, placeholder = 'New Project', selectBetween 
           </div>
         ))}
 
-        {!completed && item.deadline && <DeadlineInfo className="c-item__deadline" deadline={item.deadline} />}
+        {!completed && item.deadline && (
+          <DeadlineInfo className="c-item__deadline" deadline={item.deadline} />
+        )}
       </div>
     </div>
   );

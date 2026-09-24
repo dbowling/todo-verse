@@ -42,7 +42,15 @@ function useTooltip() {
   const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss]);
   const { isMounted, styles: transitionStyles } = useTransitionStyles(context, { duration: 150 });
 
-  return { refs, floatingStyles, transitionStyles, isMounted, getReferenceProps, getFloatingProps, close: () => setIsOpen(false) };
+  return {
+    refs,
+    floatingStyles,
+    transitionStyles,
+    isMounted,
+    getReferenceProps,
+    getFloatingProps,
+    close: () => setIsOpen(false)
+  };
 }
 
 interface ActionButtonProps {
@@ -53,8 +61,15 @@ interface ActionButtonProps {
 }
 
 function ActionButton({ className, onClick, tooltip, children }: ActionButtonProps) {
-  const { refs, floatingStyles, transitionStyles, isMounted, getReferenceProps, getFloatingProps, close } =
-    useTooltip();
+  const {
+    refs,
+    floatingStyles,
+    transitionStyles,
+    isMounted,
+    getReferenceProps,
+    getFloatingProps,
+    close
+  } = useTooltip();
 
   return (
     <div
@@ -161,12 +176,20 @@ export function ActionsBar({
       </ActionButton>
 
       {isInTrashList ? (
-        <ActionButton className="c-actions-bar__action" onClick={undelete} tooltip="Recover selected items">
+        <ActionButton
+          className="c-actions-bar__action"
+          onClick={undelete}
+          tooltip="Recover selected items"
+        >
           <Icon name="redo" className="c-actions-bar__icon" />
           <div className="c-actions-bar__text">Put back</div>
         </ActionButton>
       ) : (
-        <ActionButton className="c-actions-bar__action" onClick={deleteItems} tooltip="Delete selected items">
+        <ActionButton
+          className="c-actions-bar__action"
+          onClick={deleteItems}
+          tooltip="Delete selected items"
+        >
           <Icon name="delete2" className="c-actions-bar__icon c-actions-bar__icon--delete" />
           <div className="c-actions-bar__text">Delete</div>
         </ActionButton>

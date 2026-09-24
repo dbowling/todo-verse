@@ -8,11 +8,25 @@ import { useItemSelector } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsProject } from './ItemsProject';
 
-const activeProject = projects.find(project => project.id === 'project-website-redesign') as Project;
+const activeProject = projects.find(
+  project => project.id === 'project-website-redesign'
+) as Project;
 const somedayProject = projects.find(project => project.id === 'project-japan-trip') as Project;
-const completedProject = projects.find(project => project.id === 'project-newsletter-relaunch') as Project;
-const canceledProject: Project = { ...completedProject, id: 'project-canceled-demo', status: 'canceled' };
-const noProgressProject: Project = { ...activeProject, id: 'project-empty-demo', name: '', deadline: null, tagIds: [] };
+const completedProject = projects.find(
+  project => project.id === 'project-newsletter-relaunch'
+) as Project;
+const canceledProject: Project = {
+  ...completedProject,
+  id: 'project-canceled-demo',
+  status: 'canceled'
+};
+const noProgressProject: Project = {
+  ...activeProject,
+  id: 'project-empty-demo',
+  name: '',
+  deadline: null,
+  tagIds: []
+};
 
 // `ItemsProject` no longer calls `useSortable` itself — that now lives on `ItemsList`'s `SortableItem`
 // wrapper — so no `DndContext`/`SortableContext` ancestor is needed here. Still wrapped in a `.c-folder`
@@ -59,7 +73,13 @@ const meta: Meta<typeof ItemsProject> = {
     things: {
       initialData: {
         tasks,
-        projects: [activeProject, somedayProject, completedProject, canceledProject, noProgressProject],
+        projects: [
+          activeProject,
+          somedayProject,
+          completedProject,
+          canceledProject,
+          noProgressProject
+        ],
         tags: sampleData.tags
       }
     } satisfies ThingsStoryParameters

@@ -11,7 +11,10 @@ const meta: Meta<typeof ProjectView> = {
     projectId: sampleProject.id
   },
   parameters: {
-    things: { initialData: sampleData, initialView: { project: sampleProject.id } } satisfies ThingsStoryParameters
+    things: {
+      initialData: sampleData,
+      initialView: { project: sampleProject.id }
+    } satisfies ThingsStoryParameters
   }
 };
 
