@@ -4,14 +4,16 @@ import type { Project, Subtask, Tag, Task, ThingsData } from '../models/types';
 // Realistic-ish sample data covering every view described in `CONVERSION_SPEC.md`: inbox, today,
 // upcoming (future `upcomingAt`), anytime (incl. project groups), someday (incl. project groups),
 // logbook (completed & canceled), trash, and project sub-lists (anytime/upcoming/someday/logbook).
+//
+// IDs use PocketBase record format: exactly 15 characters of [a-z0-9].
 
 const now = new Date();
 
 export const tags: Tag[] = [
-  { id: 'tag-work', name: 'Work' },
-  { id: 'tag-personal', name: 'Personal' },
-  { id: 'tag-errands', name: 'Errands' },
-  { id: 'tag-urgent', name: 'Urgent' }
+  { id: 'tagwork00000000', name: 'Work' },
+  { id: 'tagpersonal0000', name: 'Personal' },
+  { id: 'tagerrands00000', name: 'Errands' },
+  { id: 'tagurgent000000', name: 'Urgent' }
 ];
 
 function subtask(id: string, name: string, isCompleted = false): Subtask {
@@ -20,7 +22,7 @@ function subtask(id: string, name: string, isCompleted = false): Subtask {
 
 export const projects: Project[] = [
   {
-    id: 'project-website-redesign',
+    id: 'prjwebsite00000',
     kind: 'project',
     name: 'Website Redesign',
     notes: 'Refresh the marketing site: new visual design, copy pass, and a faster build pipeline.',
@@ -33,10 +35,10 @@ export const projects: Project[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 30),
-    tagIds: ['tag-work']
+    tagIds: ['tagwork00000000']
   },
   {
-    id: 'project-japan-trip',
+    id: 'prjjapantrip000',
     kind: 'project',
     name: 'Plan Japan Trip',
     notes: 'Flights, JR pass, and a rough itinerary for Tokyo/Kyoto/Osaka.',
@@ -49,10 +51,10 @@ export const projects: Project[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 10),
-    tagIds: ['tag-personal']
+    tagIds: ['tagpersonal0000']
   },
   {
-    id: 'project-newsletter-relaunch',
+    id: 'prjnewsletter00',
     kind: 'project',
     name: 'Newsletter Relaunch',
     notes: 'Old newsletter revamp — shipped and wrapped up.',
@@ -72,7 +74,7 @@ export const projects: Project[] = [
 export const tasks: Task[] = [
   // --- Inbox ---
   {
-    id: 'task-reply-sarah',
+    id: 'tskreplysarah00',
     kind: 'task',
     name: "Reply to Sarah's email",
     notes: 'She asked about the Q3 budget numbers.',
@@ -85,13 +87,13 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 1),
-    tagIds: ['tag-work'],
+    tagIds: ['tagwork00000000'],
     subtasks: [],
     isInbox: true,
     projectId: null
   },
   {
-    id: 'task-birthday-gift',
+    id: 'tskbirthday0000',
     kind: 'task',
     name: "Buy Mom's birthday gift",
     notes: '',
@@ -104,7 +106,7 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 2),
-    tagIds: ['tag-personal'],
+    tagIds: ['tagpersonal0000'],
     subtasks: [],
     isInbox: true,
     projectId: null
@@ -112,7 +114,7 @@ export const tasks: Task[] = [
 
   // --- Today ---
   {
-    id: 'task-standup',
+    id: 'tskstandup00000',
     kind: 'task',
     name: 'Daily stand-up meeting',
     notes: '',
@@ -125,13 +127,13 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 5),
-    tagIds: ['tag-work'],
+    tagIds: ['tagwork00000000'],
     subtasks: [],
     isInbox: false,
     projectId: null
   },
   {
-    id: 'task-tax-documents',
+    id: 'tsktaxdocs00000',
     kind: 'task',
     name: 'Submit tax documents',
     notes: 'Overdue — accountant is waiting on these.',
@@ -144,7 +146,7 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 20),
-    tagIds: ['tag-urgent', 'tag-errands'],
+    tagIds: ['tagurgent000000', 'tagerrands00000'],
     subtasks: [],
     isInbox: false,
     projectId: null
@@ -152,7 +154,7 @@ export const tasks: Task[] = [
 
   // --- Upcoming ---
   {
-    id: 'task-dentist',
+    id: 'tskdentist00000',
     kind: 'task',
     name: 'Dentist appointment',
     notes: '',
@@ -165,13 +167,13 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 7),
-    tagIds: ['tag-personal'],
+    tagIds: ['tagpersonal0000'],
     subtasks: [],
     isInbox: false,
     projectId: null
   },
   {
-    id: 'task-renew-passport',
+    id: 'tskrenewpass000',
     kind: 'task',
     name: 'Renew passport',
     notes: 'Needed before the Japan trip.',
@@ -184,7 +186,7 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 3),
-    tagIds: ['tag-errands'],
+    tagIds: ['tagerrands00000'],
     subtasks: [],
     isInbox: false,
     projectId: null
@@ -192,7 +194,7 @@ export const tasks: Task[] = [
 
   // --- Anytime (no project) ---
   {
-    id: 'task-read-atomic-habits',
+    id: 'tskreadhabits00',
     kind: 'task',
     name: "Read 'Atomic Habits'",
     notes: '',
@@ -205,13 +207,13 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 15),
-    tagIds: ['tag-personal'],
+    tagIds: ['tagpersonal0000'],
     subtasks: [],
     isInbox: false,
     projectId: null
   },
   {
-    id: 'task-plan-weekend-trip',
+    id: 'tskweekendcamp0',
     kind: 'task',
     name: 'Plan weekend camping trip',
     notes: 'Checklist for the trip.',
@@ -226,9 +228,9 @@ export const tasks: Task[] = [
     createdAt: subDays(now, 6),
     tagIds: [],
     subtasks: [
-      subtask('sub-tent', 'Pack the tent', true),
-      subtask('sub-food', 'Buy groceries', false),
-      subtask('sub-route', 'Map the route', false)
+      subtask('subtent00000000', 'Pack the tent', true),
+      subtask('subfood00000000', 'Buy groceries', false),
+      subtask('subroute0000000', 'Map the route', false)
     ],
     isInbox: false,
     projectId: null
@@ -236,7 +238,7 @@ export const tasks: Task[] = [
 
   // --- Someday (no project) ---
   {
-    id: 'task-learn-guitar',
+    id: 'tsklearnguitar0',
     kind: 'task',
     name: 'Learn to play guitar',
     notes: '',
@@ -255,7 +257,7 @@ export const tasks: Task[] = [
     projectId: null
   },
   {
-    id: 'task-rewatch-series',
+    id: 'tskwatchshow000',
     kind: 'task',
     name: 'Rewatch that show everyone recommended',
     notes: '',
@@ -268,7 +270,7 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 40),
-    tagIds: ['tag-personal'],
+    tagIds: ['tagpersonal0000'],
     subtasks: [],
     isInbox: false,
     projectId: null
@@ -276,7 +278,7 @@ export const tasks: Task[] = [
 
   // --- Logbook (completed & canceled, no project) ---
   {
-    id: 'task-completed-groceries',
+    id: 'tskcompleted000',
     kind: 'task',
     name: 'Buy groceries',
     notes: '',
@@ -289,13 +291,13 @@ export const tasks: Task[] = [
     processedAt: subDays(now, 1),
     deletedAt: null,
     createdAt: subDays(now, 2),
-    tagIds: ['tag-errands'],
+    tagIds: ['tagerrands00000'],
     subtasks: [],
     isInbox: false,
     projectId: null
   },
   {
-    id: 'task-canceled-gym',
+    id: 'tskcanceled0000',
     kind: 'task',
     name: 'Sign up for the gym',
     notes: 'Decided to run outside instead.',
@@ -316,7 +318,7 @@ export const tasks: Task[] = [
 
   // --- Trash ---
   {
-    id: 'task-trashed-old-idea',
+    id: 'tsktrashed00000',
     kind: 'task',
     name: 'Old idea that went nowhere',
     notes: '',
@@ -337,7 +339,7 @@ export const tasks: Task[] = [
 
   // --- Project: Website Redesign (anytime + logbook sub-lists) ---
   {
-    id: 'task-wireframes',
+    id: 'tskwireframes00',
     kind: 'task',
     name: 'Draft homepage wireframes',
     notes: '',
@@ -350,16 +352,16 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 12),
-    tagIds: ['tag-work'],
+    tagIds: ['tagwork00000000'],
     subtasks: [
-      subtask('sub-homepage', 'Homepage', true),
-      subtask('sub-pricing', 'Pricing page', false)
+      subtask('subhomepage0000', 'Homepage', true),
+      subtask('subpricing00000', 'Pricing page', false)
     ],
     isInbox: false,
-    projectId: 'project-website-redesign'
+    projectId: 'prjwebsite00000'
   },
   {
-    id: 'task-choose-font',
+    id: 'tskchoosefont00',
     kind: 'task',
     name: 'Choose a new typeface',
     notes: '',
@@ -372,13 +374,13 @@ export const tasks: Task[] = [
     processedAt: subDays(now, 4),
     deletedAt: null,
     createdAt: subDays(now, 18),
-    tagIds: ['tag-work'],
+    tagIds: ['tagwork00000000'],
     subtasks: [],
     isInbox: false,
-    projectId: 'project-website-redesign'
+    projectId: 'prjwebsite00000'
   },
   {
-    id: 'task-hosting-quote',
+    id: 'tskhostingquote',
     kind: 'task',
     name: 'Get a quote for hosting',
     notes: '',
@@ -394,12 +396,12 @@ export const tasks: Task[] = [
     tagIds: [],
     subtasks: [],
     isInbox: false,
-    projectId: 'project-website-redesign'
+    projectId: 'prjwebsite00000'
   },
 
   // --- Project: Plan Japan Trip (someday sub-list) ---
   {
-    id: 'task-book-flights',
+    id: 'tskbookflights0',
     kind: 'task',
     name: 'Book flights',
     notes: '',
@@ -412,10 +414,10 @@ export const tasks: Task[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 5),
-    tagIds: ['tag-personal'],
+    tagIds: ['tagpersonal0000'],
     subtasks: [],
     isInbox: false,
-    projectId: 'project-japan-trip'
+    projectId: 'prjjapantrip000'
   }
 ];
 
@@ -426,8 +428,8 @@ export const sampleTag = tags[0];
 export const sampleProject = projects[0];
 export const sampleCompletedProject = projects[2];
 export const sampleTask = tasks[0];
-export const sampleTaskWithSubtasks = tasks.find(task => task.id === 'task-plan-weekend-trip')!;
-export const sampleOverdueTask = tasks.find(task => task.id === 'task-tax-documents')!;
-export const sampleCompletedTask = tasks.find(task => task.id === 'task-completed-groceries')!;
-export const sampleCanceledTask = tasks.find(task => task.id === 'task-canceled-gym')!;
-export const sampleTrashedTask = tasks.find(task => task.id === 'task-trashed-old-idea')!;
+export const sampleTaskWithSubtasks = tasks.find(task => task.id === 'tskweekendcamp0')!;
+export const sampleOverdueTask = tasks.find(task => task.id === 'tsktaxdocs00000')!;
+export const sampleCompletedTask = tasks.find(task => task.id === 'tskcompleted000')!;
+export const sampleCanceledTask = tasks.find(task => task.id === 'tskcanceled0000')!;
+export const sampleTrashedTask = tasks.find(task => task.id === 'tsktrashed00000')!;

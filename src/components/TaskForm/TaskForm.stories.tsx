@@ -43,7 +43,7 @@ function withTaskDraft(task: Task) {
   };
 }
 
-const taskInProject: Task = tasks.find(task => task.id === 'task-wireframes')!;
+const taskInProject: Task = tasks.find(task => task.id === 'tskwireframes00')!;
 
 const taskWithEverything: Task = {
   ...sampleOverdueTask,

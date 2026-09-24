@@ -10,7 +10,7 @@ import {
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ProjectForm } from './ProjectForm';
 
-const somedayProject: Project = projects.find(project => project.id === 'project-japan-trip')!;
+const somedayProject: Project = projects.find(project => project.id === 'prjjapantrip000')!;
 
 const deletedProject: Project = { ...sampleProject, id: 'project-story-deleted', isDeleted: true };
 
@@ -49,17 +49,17 @@ export default meta;
 
 type Story = StoryObj<typeof ProjectForm>;
 
-/** `project-website-redesign`: has a deadline, tags, and several active tasks (anytime, with a deadline). */
+/** `prjwebsite00000`: has a deadline, tags, and several active tasks (anytime, with a deadline). */
 export const Default: Story = {};
 
-/** `project-japan-trip`: `when: 'someday'`, no deadline — the When row is shown, the deadline row isn't. */
+/** `prjjapantrip000`: `when: 'someday'`, no deadline — the When row is shown, the deadline row isn't. */
 export const Someday: Story = {
   args: {
     project: somedayProject
   }
 };
 
-/** `project-newsletter-relaunch`: `status: 'completed'`, no tasks left. */
+/** `prjnewsletter00`: `status: 'completed'`, no tasks left. */
 export const Completed: Story = {
   args: {
     project: sampleCompletedProject

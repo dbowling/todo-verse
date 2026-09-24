@@ -4,12 +4,12 @@ import { TaskInfo } from './TaskInfo';
 import { projects, tags, tasks } from '../../fixtures/sampleData';
 import type { Task } from '../../models/types';
 
-const todayTaskWithDeadline = tasks.find(task => task.id === 'task-tax-documents') as Task;
-const taskWithSubtasksAndNotes = tasks.find(task => task.id === 'task-plan-weekend-trip') as Task;
-const projectTask = tasks.find(task => task.id === 'task-wireframes') as Task;
-const upcomingProjectTask = tasks.find(task => task.id === 'task-hosting-quote') as Task;
-const completedTask = tasks.find(task => task.id === 'task-completed-groceries') as Task;
-const canceledTask = tasks.find(task => task.id === 'task-canceled-gym') as Task;
+const todayTaskWithDeadline = tasks.find(task => task.id === 'tsktaxdocs00000') as Task;
+const taskWithSubtasksAndNotes = tasks.find(task => task.id === 'tskweekendcamp0') as Task;
+const projectTask = tasks.find(task => task.id === 'tskwireframes00') as Task;
+const upcomingProjectTask = tasks.find(task => task.id === 'tskhostingquote') as Task;
+const completedTask = tasks.find(task => task.id === 'tskcompleted000') as Task;
+const canceledTask = tasks.find(task => task.id === 'tskcanceled0000') as Task;
 const emptyTask: Task = {
   ...todayTaskWithDeadline,
   id: 'task-empty-demo',

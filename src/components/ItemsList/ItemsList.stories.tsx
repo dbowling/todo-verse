@@ -7,15 +7,15 @@ import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsList } from './ItemsList';
 
 const mixedItems: Item[] = sortByOrder([
-  projects.find(project => project.id === 'project-website-redesign')!,
-  tasks.find(task => task.id === 'task-standup')!,
-  tasks.find(task => task.id === 'task-tax-documents')!,
-  tasks.find(task => task.id === 'task-plan-weekend-trip')!
+  projects.find(project => project.id === 'prjwebsite00000')!,
+  tasks.find(task => task.id === 'tskstandup00000')!,
+  tasks.find(task => task.id === 'tsktaxdocs00000')!,
+  tasks.find(task => task.id === 'tskweekendcamp0')!
 ]);
 
 const logbookItems: Item[] = [
-  tasks.find(task => task.id === 'task-completed-groceries')!,
-  tasks.find(task => task.id === 'task-canceled-gym')!
+  tasks.find(task => task.id === 'tskcompleted000')!,
+  tasks.find(task => task.id === 'tskcanceled0000')!
 ];
 
 const meta: Meta<typeof ItemsList> = {

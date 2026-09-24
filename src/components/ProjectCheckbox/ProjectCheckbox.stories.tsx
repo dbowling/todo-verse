@@ -4,13 +4,9 @@ import { ProjectCheckbox } from './ProjectCheckbox';
 import { projects, tasks } from '../../fixtures/sampleData';
 import type { Project } from '../../models/types';
 
-const activeProject = projects.find(
-  project => project.id === 'project-website-redesign'
-) as Project;
-const somedayProject = projects.find(project => project.id === 'project-japan-trip') as Project;
-const completedProject = projects.find(
-  project => project.id === 'project-newsletter-relaunch'
-) as Project;
+const activeProject = projects.find(project => project.id === 'prjwebsite00000') as Project;
+const somedayProject = projects.find(project => project.id === 'prjjapantrip000') as Project;
+const completedProject = projects.find(project => project.id === 'prjnewsletter00') as Project;
 const canceledProject: Project = {
   ...completedProject,
   id: 'project-canceled-demo',
