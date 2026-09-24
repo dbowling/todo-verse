@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect } from 'react';
-import { fn } from 'storybook/test';
+import { expect, fireEvent, fn, waitFor } from 'storybook/test';
 import type { Task } from '../../models/types';
 import {
   sampleCanceledTask,
@@ -12,6 +12,7 @@ import {
 } from '../../fixtures/sampleData';
 import { useItemSelector, useTaskEditor } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
+import { tap } from '../../test/touch';
 import { ItemsTask } from './ItemsTask';
 
 // `ItemsTask` no longer calls `useSortable` itself — that now lives on `ItemsList`'s `SortableItem`
@@ -108,4 +109,59 @@ export const Editing: Story = {
 
 export const WithDeadlineTagsAndNotes: Story = {
   args: { task: sampleOverdueTask }
+};
+
+// MOBILE_SPEC.md §6 touch interaction test #1: touch-tapping a task opens the `TaskForm`.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  play: async ({ canvasElement }) => {
+    const item = canvasElement.querySelector('.js-item') as HTMLElement;
+    expect(item).toBeInTheDocument();
+
+    tap(item);
+
+    await waitFor(() => {
+      expect(canvasElement.querySelector('[data-test-task-name-input]')).toBeInTheDocument();
+    });
+  }
+};
+
+// MOBILE_SPEC.md §6 touch interaction test #5: the checkbox hit area is at least 44px on a no-hover
+// story. This project's headless test browser (Vitest + Playwright, no `hasTouch`/mobile context) can't
+// make `@media (hover: none)` match (see `checkbox.css`'s comment), so this adds the `.is-touch` escape
+// hatch checkbox.css also styles, and measures the resulting `::before` overlay instead of the checkbox
+// box itself (`getBoundingClientRect` doesn't see pseudo-elements).
+export const CheckboxHitArea: Story = {
+  play: async ({ canvasElement }) => {
+    const checkbox = canvasElement.querySelector('.js-checkbox') as HTMLElement;
+    checkbox.classList.add('is-touch');
+
+    const rect = checkbox.getBoundingClientRect();
+    const before = getComputedStyle(checkbox, '::before');
+    const top = parseFloat(before.top);
+    const bottom = parseFloat(before.bottom);
+    const left = parseFloat(before.left);
+    const right = parseFloat(before.right);
+
+    const width = rect.width + Math.abs(left) + Math.abs(right);
+    const height = rect.height + Math.abs(top) + Math.abs(bottom);
+
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
+  }
+};
+
+// MOBILE_SPEC.md §6 touch interaction test #6: desktop mouse behavior is unchanged by the pointer-aware
+// handlers — mouse down selects, double-click edits.
+export const DesktopRegression: Story = {
+  play: async ({ canvasElement }) => {
+    const item = canvasElement.querySelector('.js-item') as HTMLElement;
+
+    fireEvent.mouseDown(item);
+    expect(item.className).toContain('is-selected');
+
+    fireEvent.doubleClick(item);
+    const input = canvasElement.querySelector('[data-test-task-name-input]');
+    expect(input).toBeInTheDocument();
+  }
 };

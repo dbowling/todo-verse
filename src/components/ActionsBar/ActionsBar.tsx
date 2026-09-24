@@ -13,7 +13,9 @@ import {
   useInteractions,
   useTransitionStyles
 } from '@floating-ui/react';
+import { useLayout } from '../../hooks/useLayout';
 import { Icon } from '../Icon';
+import { ResponsivePopover } from '../ResponsivePopover';
 
 // Ports `../app/templates/components/actions-bar.hbs` (template-only component).
 //
@@ -36,7 +38,8 @@ function useTooltip() {
     middleware: [offset(8), flip(), shift()]
   });
 
-  const hover = useHover(context, { delay: { open: 700, close: 0 } });
+  // MOBILE_SPEC.md §5.5: tooltips never open from touch.
+  const hover = useHover(context, { delay: { open: 700, close: 0 }, mouseOnly: true });
   const focus = useFocus(context);
   const dismiss = useDismiss(context);
   const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss]);
@@ -102,6 +105,9 @@ function ActionButton({ className, onClick, tooltip, children }: ActionButtonPro
 
 export interface ActionsBarProps {
   isInTrashList?: boolean;
+  /** MOBILE_SPEC.md §5.2/§6: shown as "N selected" in the compact toolbar (selection mode's only
+   * entry point — regular layouts keep cmd/shift-click and don't need a count). Omitted on regular. */
+  selectedCount?: number;
   /** `undefined`/`null` renders the "Move" action disabled, mirroring `(if @openMoveDialog '' 'is-disabled')`. */
   openMoveDialog?: (() => void) | null;
   openWhenDialog(): void;
@@ -120,6 +126,7 @@ export interface ActionsBarProps {
 
 export function ActionsBar({
   isInTrashList,
+  selectedCount,
   openMoveDialog,
   openWhenDialog,
   openDeadlineDialog,
@@ -130,6 +137,7 @@ export function ActionsBar({
   delete: deleteItems,
   undelete
 }: ActionsBarProps) {
+  const { compact } = useLayout();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   const moreFloating = useFloating({
@@ -145,6 +153,10 @@ export function ActionsBar({
 
   return (
     <div className="c-actions-bar js-items-actions">
+      {compact && typeof selectedCount === 'number' && (
+        <div className="c-actions-bar__count">{selectedCount} selected</div>
+      )}
+
       <ActionButton
         className={clsx('c-actions-bar__action', !openMoveDialog && 'is-disabled')}
         onClick={() => openMoveDialog?.()}
@@ -204,83 +216,88 @@ export function ActionsBar({
           <Icon name="more" className="c-dropdown__trigger-icon c-actions-bar__icon" />
         </div>
 
-        {isMoreOpen && (
-          <FloatingPortal>
-            <div
-              ref={moreFloating.refs.setFloating}
-              style={moreFloating.floatingStyles}
-              className="c-dropdown__content c-actions-bar__dropdown-content js-items-actions"
-              {...moreInteractions.getFloatingProps()}
-            >
-              <div className="c-dropdown__content-inner">
-                <div className="c-dropdown__section">
-                  {openTagsDialog && (
-                    <div
-                      className="c-dropdown__item c-actions-bar__dropdown-item"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        openTagsDialog();
-                      }}
-                    >
-                      <Icon name="tag" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Set Tags</div>
-                    </div>
-                  )}
-
-                  {openDeadlineDialog && (
-                    <div
-                      className="c-dropdown__item c-actions-bar__dropdown-item"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        openDeadlineDialog();
-                      }}
-                    >
-                      <Icon name="flag" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Set Deadline</div>
-                    </div>
-                  )}
-
-                  {markAsNew && (
-                    <div
-                      className="c-dropdown__item c-actions-bar__dropdown-item"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        markAsNew();
-                      }}
-                    >
-                      <Icon name="mark-as-uncompleted" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Mark as Incomplete</div>
-                    </div>
-                  )}
-
-                  {markAsCompleted && (
-                    <div
-                      className="c-dropdown__item c-actions-bar__dropdown-item"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        markAsCompleted();
-                      }}
-                    >
-                      <Icon name="mark-as-completed" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Mark as Completed</div>
-                    </div>
-                  )}
-
-                  <div
-                    className="c-dropdown__item c-actions-bar__dropdown-item"
-                    onClick={() => {
-                      setIsMoreOpen(false);
-                      markAsCanceled();
-                    }}
-                  >
-                    <Icon name="mark-as-canceled" className="c-dropdown__item-icon" />
-                    <div className="c-dropdown__item-text">Mark as Canceled</div>
-                  </div>
+        <ResponsivePopover
+          open={isMoreOpen}
+          onOpenChange={setIsMoreOpen}
+          anchor={{
+            refs: moreFloating.refs,
+            floatingStyles: moreFloating.floatingStyles,
+            getFloatingProps: moreInteractions.getFloatingProps
+          }}
+          title="More"
+          // On regular, `ResponsivePopover` wraps this in a `.c-popover` (fixed 300px width, its own
+          // box-shadow/radius) — neutralized for this bar in `actions-bar.css` so the dropdown keeps
+          // looking exactly as it did before, sized by `.c-dropdown__content-inner` as always. `.c-dropdown__content`
+          // supplies the transparent background and dropdown z-index, unchanged.
+          className="c-dropdown__content c-actions-bar__dropdown-content js-items-actions"
+        >
+          <div className="c-dropdown__content-inner">
+            <div className="c-dropdown__section">
+              {openTagsDialog && (
+                <div
+                  className="c-dropdown__item c-actions-bar__dropdown-item"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    openTagsDialog();
+                  }}
+                >
+                  <Icon name="tag" className="c-dropdown__item-icon" />
+                  <div className="c-dropdown__item-text">Set Tags</div>
                 </div>
+              )}
+
+              {openDeadlineDialog && (
+                <div
+                  className="c-dropdown__item c-actions-bar__dropdown-item"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    openDeadlineDialog();
+                  }}
+                >
+                  <Icon name="flag" className="c-dropdown__item-icon" />
+                  <div className="c-dropdown__item-text">Set Deadline</div>
+                </div>
+              )}
+
+              {markAsNew && (
+                <div
+                  className="c-dropdown__item c-actions-bar__dropdown-item"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    markAsNew();
+                  }}
+                >
+                  <Icon name="mark-as-uncompleted" className="c-dropdown__item-icon" />
+                  <div className="c-dropdown__item-text">Mark as Incomplete</div>
+                </div>
+              )}
+
+              {markAsCompleted && (
+                <div
+                  className="c-dropdown__item c-actions-bar__dropdown-item"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    markAsCompleted();
+                  }}
+                >
+                  <Icon name="mark-as-completed" className="c-dropdown__item-icon" />
+                  <div className="c-dropdown__item-text">Mark as Completed</div>
+                </div>
+              )}
+
+              <div
+                className="c-dropdown__item c-actions-bar__dropdown-item"
+                onClick={() => {
+                  setIsMoreOpen(false);
+                  markAsCanceled();
+                }}
+              >
+                <Icon name="mark-as-canceled" className="c-dropdown__item-icon" />
+                <div className="c-dropdown__item-text">Mark as Canceled</div>
               </div>
             </div>
-          </FloatingPortal>
-        )}
+          </div>
+        </ResponsivePopover>
       </div>
     </div>
   );

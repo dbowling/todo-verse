@@ -138,12 +138,21 @@ export function AppContainer({
     setIsDrawerOpen(false);
   }, [view]);
 
+  // MOBILE_SPEC.md §5.2: the actions bar's actions exit selection mode when they finish — a no-op on
+  // regular layouts, where selection mode is never entered.
+  function exitSelectionModeIfActive() {
+    if (itemSelector.selectionMode) {
+      itemSelector.exitSelectionMode();
+    }
+  }
+
   function markSelectedItemsAs(status: Status) {
     if (!hasSelected) {
       return;
     }
     doMarkItemsAs(itemSelector.items, status);
     itemSelector.clear();
+    exitSelectionModeIfActive();
   }
 
   function deleteSelectedItems() {
@@ -152,6 +161,7 @@ export function AppContainer({
     }
     doDeleteItems(itemSelector.items);
     itemSelector.clear();
+    exitSelectionModeIfActive();
   }
 
   function undeleteSelectedItems() {
@@ -160,6 +170,7 @@ export function AppContainer({
     }
     doUndeleteItems(itemSelector.items);
     itemSelector.clear();
+    exitSelectionModeIfActive();
   }
 
   function setSelectedItemsDeadline(deadline: Date | null) {
@@ -167,6 +178,7 @@ export function AppContainer({
       return;
     }
     doSetItemsDeadline(itemSelector.items, deadline);
+    exitSelectionModeIfActive();
   }
 
   function setSelectedItemsWhen(when: When, date?: Date) {
@@ -174,6 +186,7 @@ export function AppContainer({
       return;
     }
     doSetItemsWhen(itemSelector.items, when, date ?? null);
+    exitSelectionModeIfActive();
   }
 
   function moveSelectedTasksToInbox() {
@@ -181,6 +194,7 @@ export function AppContainer({
       return;
     }
     doMoveTasksToInbox(itemSelector.items);
+    exitSelectionModeIfActive();
   }
 
   function moveSelectedTasksToProject(projectId: string | null) {
@@ -188,6 +202,20 @@ export function AppContainer({
       return;
     }
     doMoveTasksToProject(itemSelector.items, projectId);
+    exitSelectionModeIfActive();
+  }
+
+  // MOBILE_SPEC.md §5.2: "Select All" selects every item in the current view list. Reuses `AppMain`'s
+  // own technique for "every currently rendered item" (`.js-item[data-item-id]`) rather than
+  // duplicating each view's per-bucket selector logic here.
+  function selectAllItems() {
+    const ids = Array.from(document.querySelectorAll<HTMLElement>('.js-item'))
+      .map(element => element.dataset.itemId)
+      .filter((id): id is string => Boolean(id));
+
+    if (ids.length > 0) {
+      itemSelector.selectOnly(...ids);
+    }
   }
 
   function createNewTask() {
@@ -290,7 +318,48 @@ export function AppContainer({
     <div className="l-container">
       {compact ? (
         <>
-          <AppHeader title={viewTitle(view, data)} onMenuClick={() => setIsDrawerOpen(true)} />
+          <AppHeader
+            title={
+              itemSelector.selectionMode
+                ? `${itemSelector.items.length} Selected`
+                : viewTitle(view, data)
+            }
+            onMenuClick={() => setIsDrawerOpen(true)}
+            rightSlot={
+              // MOBILE_SPEC.md §5.2: "Select" enters selection mode (compact only — regular layouts
+              // never enter it, mouse users already have cmd/shift); once in it, "Select All" and
+              // "Done" replace it.
+              itemSelector.selectionMode ? (
+                <>
+                  <button
+                    type="button"
+                    className="c-app-header__action"
+                    onClick={selectAllItems}
+                    data-test-select-all="true"
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    className="c-app-header__action"
+                    onClick={() => itemSelector.exitSelectionMode()}
+                    data-test-selection-done="true"
+                  >
+                    Done
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="c-app-header__action"
+                  onClick={() => itemSelector.enterSelectionMode()}
+                  data-test-select="true"
+                >
+                  Select
+                </button>
+              )
+            }
+          />
 
           <Drawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)}>
             {sidebarContent}
@@ -306,6 +375,7 @@ export function AppContainer({
         {isActionsBarShown && (
           <ActionsBar
             isInTrashList={isInTrashList}
+            selectedCount={itemSelector.items.length}
             openMoveDialog={hasSelectedProjects ? null : openMoveDialog}
             openWhenDialog={openWhenDialog}
             openDeadlineDialog={openDeadlineDialog}

@@ -69,3 +69,44 @@ export const Compact: Story = {
     expect(headerTitle?.textContent).toBe('today');
   }
 };
+
+// MOBILE_SPEC.md §5.2 and §6 touch interaction test #2: Select -> tap two items -> the actions bar
+// shows "2 selected" -> Done clears the selection and exits the mode.
+export const CompactSelectionMode: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  parameters: {
+    things: { initialData: sampleData, initialView: 'today' } satisfies ThingsStoryParameters
+  },
+  render: () => (
+    <AppContainer>
+      <ViewOutlet />
+    </AppContainer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    // Not in selection mode yet: only "Select" is offered.
+    const selectButton = await canvas.findByText('Select');
+    tap(selectButton);
+
+    // Selection mode entered: the header now offers "Select All" and "Done", and no items are selected
+    // yet, so the actions bar isn't shown.
+    await canvas.findByText('Select All');
+    expect(canvas.queryByText(/selected/)).not.toBeInTheDocument();
+
+    const items = canvasElement.querySelectorAll<HTMLElement>('.js-item');
+    expect(items.length).toBeGreaterThanOrEqual(2);
+
+    tap(items[0]);
+    tap(items[1]);
+
+    expect(await canvas.findByText('2 selected')).toBeInTheDocument();
+
+    const doneButton = canvasElement.querySelector('[data-test-selection-done]') as HTMLElement;
+    tap(doneButton);
+
+    await expect(canvas.queryByText('2 selected')).not.toBeInTheDocument();
+    expect(canvas.queryByText('Select All')).not.toBeInTheDocument();
+    expect(await canvas.findByText('Select')).toBeInTheDocument();
+  }
+};

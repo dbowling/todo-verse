@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent, type PointerEvent } from 'react';
 import clsx from 'clsx';
 import type { Tag } from '../../models/types';
 import { useTagsFilter } from '../../state';
@@ -18,7 +18,21 @@ export function TagsFilterItem({ item, selectItem, toggleItem, ...rest }: TagsFi
   const tagsFilter = useTagsFilter();
   const isSelected = tagsFilter.isSelected(item.id);
 
+  // MOBILE_SPEC.md §4/§5.1: touch tap selects the tag, same as a plain mousedown — but must never
+  // select on `pointerdown` (which would fire whenever the horizontally scrollable row starts a
+  // scroll), so a touch/pen pointer skips the desktop `mousedown` handler and acts on `click` instead,
+  // once the tap (no scroll in between) has actually completed. See `ItemsTask.tsx` for the same
+  // pattern.
+  const lastPointerTypeRef = useRef<string | null>(null);
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = event.pointerType;
+  };
+
   const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (lastPointerTypeRef.current === 'touch' || lastPointerTypeRef.current === 'pen') {
+      return;
+    }
     if (event.metaKey) {
       toggleItem?.(item);
     } else {
@@ -26,10 +40,20 @@ export function TagsFilterItem({ item, selectItem, toggleItem, ...rest }: TagsFi
     }
   };
 
+  const handleClick = () => {
+    const pointerType = lastPointerTypeRef.current;
+    if (pointerType !== 'touch' && pointerType !== 'pen') {
+      return;
+    }
+    selectItem?.(item);
+  };
+
   return (
     <div
       className={clsx('c-tags-filter__item', { 'is-selected': isSelected })}
+      onPointerDown={handlePointerDown}
       onMouseDown={handleMouseDown}
+      onClick={handleClick}
       {...rest}
     >
       {item.name}

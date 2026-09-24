@@ -106,6 +106,7 @@
 }
 
 .c-item-form__value-reset {
+  position: relative;
   margin: rem(-6px);
   padding: rem(6px) rem(8px);
   opacity: 0;
@@ -126,10 +127,56 @@
   }
 }
 
+/* MOBILE_SPEC.md §5.3/§5.5: there's no hover on a no-hover device, so the reset "x" — normally revealed
+   by `:hover` — is always visible there, with its hit area grown to `--touch-target` (visual size
+   unchanged, via a transparent `::before` with negative inset, same technique as the checkbox in
+   `checkbox.css`). */
+@media (hover: none) {
+  .c-item-form__value-reset {
+    opacity: 0.8;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: rem(-11px) rem(-9px);
+    }
+  }
+}
+
 .c-item-form__placeholder {
   padding: rem(4px);
   font-size: rem(14px);
   opacity: 0.4;
+}
+
+/* MOBILE_SPEC.md §5.3: the "Done" footer button only makes sense where there's no hover to reveal the
+   other ways to leave the form (click outside, a keyboard's Escape/Enter) — hidden on a hover-capable
+   device, shown on a no-hover one. This project's headless test browser (Vitest + Playwright, no
+   `hasTouch`/mobile context — see `checkbox.css`'s `.is-touch` note) can't make `(hover: none)` match,
+   so the stories that cover this button assert it's present and wired, not its CSS visibility. */
+.c-item-form__footer {
+  display: none;
+}
+
+@media (hover: none) {
+  .c-item-form__footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: rem(8px) rem(4px) 0;
+  }
+}
+
+.c-item-form__done {
+  margin: 0;
+  padding: rem(6px) rem(14px);
+  min-height: var(--touch-target);
+  border: 0;
+  border-radius: rem(6px);
+  background: hsla(216, 83%, 60%, 1);
+  font-size: rem(15px);
+  font-weight: var(--semi-bold);
+  color: #fff;
+  cursor: pointer;
 }
 
 .c-item-form__deadline {

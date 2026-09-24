@@ -139,3 +139,21 @@ export const WhenMenuCompact: Story = {
     expect(await canvas.findByText('someday')).toBeInTheDocument();
   }
 };
+
+// MOBILE_SPEC.md §5.3/§6: a "Done" footer button, calling the same `stopEditing` path as clicking
+// outside or pressing Enter. It's shown only on `(hover: none)` — this project's headless test browser
+// can't emulate that media feature (see `item-form.css`'s comment on `.c-item-form__footer`), so this
+// asserts the button is present and wired, not its CSS visibility.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  decorators: [withTaskDraft(sampleTask)],
+  play: async ({ canvasElement, args }) => {
+    const doneButton = canvasElement.querySelector(
+      '[data-test-task-form-done]'
+    ) as HTMLButtonElement;
+    expect(doneButton).toBeInTheDocument();
+
+    doneButton.click();
+    expect(args.stopEditing).toHaveBeenCalled();
+  }
+};

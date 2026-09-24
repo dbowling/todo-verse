@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type RefObject
+} from 'react';
 import {
   FloatingPortal,
   flip,
@@ -76,6 +82,7 @@ export function ProjectForm({
   const [notesFieldValue, setNotesFieldValue] = useState(project.notes);
   const nameFieldRef = useRef<HTMLInputElement | null>(null);
   const notesFieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     // `didReceiveAttrs`.
@@ -165,6 +172,42 @@ export function ProjectForm({
     }
   }
 
+  // MOBILE_SPEC.md §5.3: keep the form on screen as the on-screen keyboard opens, compact only — same
+  // approach as `TaskForm.tsx`.
+  useEffect(() => {
+    if (!compact || typeof window === 'undefined' || !window.visualViewport) {
+      return;
+    }
+
+    function handleViewportResize() {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && rootRef.current?.contains(active)) {
+        active.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    window.visualViewport.addEventListener('resize', handleViewportResize);
+    return () => window.visualViewport?.removeEventListener('resize', handleViewportResize);
+  }, [compact]);
+
+  function handleFocus(event: ReactFocusEvent<HTMLDivElement>) {
+    if (!compact) {
+      return;
+    }
+    event.target.scrollIntoView({ block: 'nearest' });
+  }
+
+  // MOBILE_SPEC.md §5.3: the footer "Done" button — there's no `stopEditing` concept for a project (its
+  // form is always inline, not modal like a task's), so "done" just blurs whichever field is focused,
+  // which commits its pending `onBlur` handler (`setProjectName`/`setProjectNotes`) and dismisses the
+  // on-screen keyboard.
+  function handleDone() {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && rootRef.current?.contains(active)) {
+      active.blur();
+    }
+  }
+
   function handleMarkAsCompletedClick() {
     if (!hasActiveTasks) {
       setIsMoreOpen(false);
@@ -187,7 +230,7 @@ export function ProjectForm({
   }
 
   return (
-    <div className="c-item-form">
+    <div className="c-item-form" ref={rootRef} onFocus={handleFocus}>
       <div className="c-item-form__section c-item-form__section--project">
         <ProjectCheckbox
           isBig
@@ -528,6 +571,18 @@ export function ProjectForm({
           onBlur={() => setProjectNotes(notesFieldValue)}
           escapePress={() => blurField(notesFieldRef)}
         />
+      </div>
+
+      {/* MOBILE_SPEC.md §5.3: "Done" footer button, shown only on `(hover: none)` — see `handleDone`. */}
+      <div className="c-item-form__footer">
+        <button
+          type="button"
+          className="c-item-form__done"
+          onClick={handleDone}
+          data-test-project-form-done="true"
+        >
+          Done
+        </button>
       </div>
     </div>
   );

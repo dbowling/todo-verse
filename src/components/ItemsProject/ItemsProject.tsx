@@ -1,4 +1,8 @@
-import { useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useRef,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent
+} from 'react';
 import clsx from 'clsx';
 import type { Project, Status } from '../../models/types';
 import {
@@ -60,9 +64,10 @@ export function ItemsProject({
   }
 
   function selectItem(event: ReactMouseEvent<HTMLDivElement>) {
+    // Ignore taps inside the checkbox and inside portaled content (the checkbox's confirmation sheet
+    // bubbles here through the React tree).
     const target = event.target as HTMLElement;
-    const checkbox = rootRef.current?.querySelector('.js-checkbox');
-    if (checkbox?.contains(target)) {
+    if (!rootRef.current?.contains(target) || target.closest('.js-checkbox')) {
       return;
     }
 
@@ -82,6 +87,41 @@ export function ItemsProject({
     setView({ project: item.id });
   }
 
+  // MOBILE_SPEC.md §5.1: pointer-aware handling — see the matching comment in `ItemsTask.tsx`. Touch
+  // tap opens the project (`setView`); in selection mode it toggles selection instead.
+  const lastPointerTypeRef = useRef<string | null>(null);
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    lastPointerTypeRef.current = event.pointerType;
+  }
+
+  function handleMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+    if (lastPointerTypeRef.current === 'touch' || lastPointerTypeRef.current === 'pen') {
+      return;
+    }
+    selectItem(event);
+  }
+
+  function handleClick(event: ReactMouseEvent<HTMLDivElement>) {
+    const pointerType = lastPointerTypeRef.current;
+    if (pointerType !== 'touch' && pointerType !== 'pen') {
+      return;
+    }
+
+    // Ignore taps inside the checkbox and inside portaled content (the checkbox's confirmation sheet
+    // bubbles here through the React tree).
+    const target = event.target as HTMLElement;
+    if (!rootRef.current?.contains(target) || target.closest('.js-checkbox')) {
+      return;
+    }
+
+    if (itemSelector.selectionMode) {
+      itemSelector.toggle(item.id);
+    } else {
+      setView({ project: item.id });
+    }
+  }
+
   return (
     <div
       ref={rootRef}
@@ -94,8 +134,10 @@ export function ItemsProject({
         selected && 'is-selected',
         'is-sortable'
       )}
-      onMouseDown={selectItem}
+      onPointerDown={handlePointerDown}
+      onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
+      onClick={handleClick}
     >
       <div className="c-item__line">
         <ProjectCheckbox

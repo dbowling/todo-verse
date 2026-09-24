@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect } from 'react';
-import { fn } from 'storybook/test';
+import { expect, fireEvent, fn, waitFor } from 'storybook/test';
 import type { Project } from '../../models/types';
 import { projects, sampleData, tasks } from '../../fixtures/sampleData';
-import { useItemSelector } from '../../state';
+import { useItemSelector, useThings } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
+import { tap } from '../../test/touch';
 import { ItemsProject } from './ItemsProject';
 
 const activeProject = projects.find(project => project.id === 'prjwebsite00000') as Project;
@@ -108,4 +109,61 @@ export const Selected: Story = {
 
 export const EmptyNoTasksNoDeadline: Story = {
   args: { item: noProgressProject }
+};
+
+/** Shows the current `view` so a play function can assert a touch tap navigated into the project. */
+function CurrentView() {
+  const { view } = useThings();
+  return (
+    <div data-test-current-view={typeof view === 'object' ? view.project : view}>
+      {typeof view === 'object' ? view.project : view}
+    </div>
+  );
+}
+
+// MOBILE_SPEC.md §6 touch interaction test #1: touch-tapping a project changes the view.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  render: args => (
+    <FolderContainer items={[args.item as Project]}>
+      <ItemsProject {...args} />
+      <CurrentView />
+    </FolderContainer>
+  ),
+  play: async ({ canvasElement }) => {
+    const item = canvasElement.querySelector('.js-item') as HTMLElement;
+    expect(item).toBeInTheDocument();
+
+    tap(item);
+
+    await waitFor(() => {
+      expect(
+        canvasElement.querySelector(`[data-test-current-view="${activeProject.id}"]`)
+      ).toBeInTheDocument();
+    });
+  }
+};
+
+// MOBILE_SPEC.md §6 touch interaction test #6: desktop mouse behavior is unchanged — mouse down
+// selects, double-click navigates into the project.
+export const DesktopRegression: Story = {
+  render: args => (
+    <FolderContainer items={[args.item as Project]}>
+      <ItemsProject {...args} />
+      <CurrentView />
+    </FolderContainer>
+  ),
+  play: async ({ canvasElement }) => {
+    const item = canvasElement.querySelector('.js-item') as HTMLElement;
+
+    fireEvent.mouseDown(item);
+    expect(item.className).toContain('is-selected');
+
+    fireEvent.doubleClick(item);
+    await waitFor(() => {
+      expect(
+        canvasElement.querySelector(`[data-test-current-view="${activeProject.id}"]`)
+      ).toBeInTheDocument();
+    });
+  }
 };

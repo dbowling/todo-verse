@@ -70,3 +70,8 @@ function NoTagModeDecorator() {
 export const NoTagMode: Story = {
   render: () => <NoTagModeDecorator />
 };
+
+// MOBILE_SPEC.md §4/§6: on compact, the tags filter is one horizontally scrollable row.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } }
+};

@@ -47,6 +47,28 @@
   -webkit-touch-callout: none;
 }
 
+/* MOBILE_SPEC.md §5.2: the Select/Select All/Done buttons batch b wires into `rightSlot` from
+   `AppContainer`. Small, localized addition to batch a's file (`AppHeader`/its CSS) — the rest of batch
+   b's work lives in its own owned files; see the batch b report for why this one line of overreach was
+   needed (the buttons live in `rightSlot`, which only `AppHeader.tsx`'s stylesheet has a natural home
+   for, and `AppHeader.tsx`/its CSS aren't otherwise touched). */
+.c-app-header__action {
+  margin: 0;
+  padding: rem(6px) rem(8px);
+  min-height: var(--touch-target);
+  border: 0;
+  background: none;
+  font-size: rem(15px);
+  font-weight: var(--semi-bold);
+  color: hsla(216, 83%, 60%, 1);
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:not(:last-child) {
+    margin-right: rem(4px);
+  }
+}
+
 .c-app-header__menu-icon {
   display: flex;
   flex-flow: column;

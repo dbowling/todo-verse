@@ -54,3 +54,57 @@
 .c-actions-bar__dropdown-content {
   padding-bottom: rem(10px);
 }
+
+/* MOBILE_SPEC.md §4/§5.2: shown only in the compact selection-mode toolbar (`selectedCount` is only
+   passed there). */
+.c-actions-bar__count {
+  padding: 0 rem(12px);
+  font-size: rem(13px);
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+}
+
+/* MOBILE_SPEC.md §4: on compact, the actions bar becomes a full-width bottom toolbar instead of a
+   floating centered pill, with safe-area padding and 44pt buttons showing an icon and a label. */
+@media (max-width: 767px) {
+  .c-actions-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    justify-content: space-between;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: max(0px, env(safe-area-inset-left));
+    padding-right: max(0px, env(safe-area-inset-right));
+  }
+
+  .c-actions-bar__action {
+    flex: 1 1 0;
+    flex-flow: column;
+    min-height: var(--touch-target);
+    padding: rem(6px) rem(4px);
+
+    &:first-child {
+      border-radius: 0;
+    }
+
+    &.c-dropdown__trigger {
+      border-radius: 0;
+    }
+  }
+
+  .c-actions-bar__icon {
+    margin: 0 0 rem(2px);
+
+    &:not(:last-child) {
+      margin-right: 0;
+      margin-bottom: rem(2px);
+    }
+  }
+
+  .c-actions-bar__text {
+    font-size: rem(11px);
+  }
+}

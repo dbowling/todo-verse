@@ -1,4 +1,9 @@
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent
+} from 'react';
 import clsx from 'clsx';
 import type { Task } from '../../models/types';
 import {
@@ -99,6 +104,45 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
     }
   }
 
+  // MOBILE_SPEC.md §5.1: pointer-aware handling. A touch must never select on pointerdown (selecting
+  // there would fire whenever a scroll starts), so `lastPointerTypeRef` — set from the `pointerdown`
+  // that precedes every `mousedown`/`click` — gates both: `handleMouseDown` skips the desktop
+  // select-on-mousedown behavior for a touch/pen pointer (browsers still send a compatibility
+  // `mousedown` after a real tap), and `handleClick` only acts for a touch/pen pointer, leaving mouse
+  // clicks alone (mouse selection/edit already happens via `onMouseDown`/`onDoubleClick`).
+  const lastPointerTypeRef = useRef<string | null>(null);
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    lastPointerTypeRef.current = event.pointerType;
+  }
+
+  function handleMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+    if (lastPointerTypeRef.current === 'touch' || lastPointerTypeRef.current === 'pen') {
+      return;
+    }
+    selectTask(event);
+  }
+
+  function handleClick(event: ReactMouseEvent<HTMLDivElement>) {
+    const pointerType = lastPointerTypeRef.current;
+    if (pointerType !== 'touch' && pointerType !== 'pen') {
+      return;
+    }
+
+    // Ignore taps inside the open form, inside the checkbox, and inside portaled content (sheets and
+    // popovers opened from this item bubble here through the React tree).
+    const target = event.target as HTMLElement;
+    if (editing || !rootRef.current?.contains(target) || target.closest('.js-checkbox')) {
+      return;
+    }
+
+    if (itemSelector.selectionMode) {
+      itemSelector.toggle(task.id);
+    } else {
+      startEditing();
+    }
+  }
+
   return (
     <div
       ref={rootRef}
@@ -112,8 +156,10 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
         selected && 'is-selected',
         !editing && 'is-sortable'
       )}
-      onMouseDown={selectTask}
+      onPointerDown={handlePointerDown}
+      onMouseDown={handleMouseDown}
       onDoubleClick={startEditing}
+      onClick={handleClick}
     >
       {editing ? (
         <TaskForm placeholder={placeholder} stopEditing={stopEditing} />

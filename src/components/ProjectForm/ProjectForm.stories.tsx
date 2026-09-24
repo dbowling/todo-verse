@@ -120,3 +120,24 @@ export const MoreMenuCompact: Story = {
     expect(body.queryByText('today')).not.toBeInTheDocument();
   }
 };
+
+// MOBILE_SPEC.md §5.3/§6: a "Done" footer button. A project's form is always inline (no `stopEditing`
+// concept like a task's), so "Done" just blurs the focused field, which flushes its pending `onBlur`
+// commit. Shown only on `(hover: none)` — see `TaskForm.stories.tsx`'s `Compact` story for why this
+// asserts presence/wiring rather than CSS visibility.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  play: async ({ canvasElement, args }) => {
+    const doneButton = canvasElement.querySelector(
+      '[data-test-project-form-done]'
+    ) as HTMLButtonElement;
+    expect(doneButton).toBeInTheDocument();
+
+    const nameField = canvasElement.querySelector('.js-name-field') as HTMLInputElement;
+    nameField.focus();
+
+    doneButton.click();
+    expect(args.setProjectName).toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(nameField);
+  }
+};

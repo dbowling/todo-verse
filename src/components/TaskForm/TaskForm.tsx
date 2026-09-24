@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { FocusEvent as ReactFocusEvent, MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
 import {
   flip,
@@ -14,6 +14,7 @@ import type { Tag, When } from '../../models/types';
 import { effectiveWhen, getProject, projectProgress } from '../../models/selectors';
 import { keyAfterLast } from '../../models/order';
 import { useThings, useTaskEditor } from '../../state';
+import { useLayout } from '../../hooks/useLayout';
 import { useOutsideClick } from '../../hooks/useOutsideClick';
 import { formatDate } from '../../utils/formatDate';
 import { Icon } from '../Icon';
@@ -48,6 +49,7 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   const { data, view, actions, now } = useThings();
   const taskEditor = useTaskEditor();
   const task = taskEditor.task;
+  const { compact } = useLayout();
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -110,6 +112,32 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
     inputEl?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // MOBILE_SPEC.md §5.3: keep the form on screen as the on-screen keyboard opens, compact only. The
+  // `focus` handler covers moving between fields; the `visualViewport` resize covers the keyboard
+  // itself opening/closing/resizing under the already-focused field.
+  useEffect(() => {
+    if (!compact || typeof window === 'undefined' || !window.visualViewport) {
+      return;
+    }
+
+    function handleViewportResize() {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && rootRef.current?.contains(active)) {
+        active.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    window.visualViewport.addEventListener('resize', handleViewportResize);
+    return () => window.visualViewport?.removeEventListener('resize', handleViewportResize);
+  }, [compact]);
+
+  function handleFocus(event: ReactFocusEvent<HTMLDivElement>) {
+    if (!compact) {
+      return;
+    }
+    event.target.scrollIntoView({ block: 'nearest' });
+  }
 
   if (!task) {
     return null;
@@ -187,7 +215,7 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   }
 
   return (
-    <div ref={setRootRef}>
+    <div ref={setRootRef} onFocus={handleFocus}>
       <div className="c-item__line c-item__line--form">
         <div
           className={clsx('c-checkbox js-checkbox', processed && 'is-checked')}
@@ -401,6 +429,20 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
             </ResponsivePopover>
           </div>
         </div>
+      </div>
+
+      {/* MOBILE_SPEC.md §5.3: "Done" button in the form footer, shown only on `(hover: none)` — a
+          mouse/trackpad user already has other ways to leave the form (click outside, Enter). Calls the
+          same `stopEditing` path as those. */}
+      <div className="c-item-form__footer">
+        <button
+          type="button"
+          className="c-item-form__done"
+          onClick={() => stopEditing()}
+          data-test-task-form-done="true"
+        >
+          Done
+        </button>
       </div>
     </div>
   );

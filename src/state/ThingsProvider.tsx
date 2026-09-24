@@ -80,6 +80,13 @@ export interface ItemSelectorContextValue {
   clear(): void;
   hasItems: boolean;
   hasProjects: boolean;
+  /** MOBILE_SPEC.md §5.2: an explicit multi-select mode replacing cmd/shift-click on touch. Entered
+   * from `AppHeader`'s "Select" button (compact only — regular layouts never enter it, since mouse
+   * users already have cmd/shift). */
+  selectionMode: boolean;
+  enterSelectionMode(): void;
+  /** Also `clear()`s. */
+  exitSelectionMode(): void;
 }
 
 export const ItemSelectorContext = createContext<ItemSelectorContextValue | null>(null);
@@ -242,6 +249,8 @@ export function ThingsProvider({
 
   // item-selector.js
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // MOBILE_SPEC.md §5.2: selection mode, new for touch.
+  const [selectionMode, setSelectionMode] = useState(false);
 
   // tags-filter.js
   const [tagsFilterIds, setTagsFilterIds] = useState<string[]>([]);
@@ -261,11 +270,13 @@ export function ThingsProvider({
     return () => clearInterval(interval);
   }, []);
 
-  // `../app/routes/application.js` `willTransition` action.
+  // `../app/routes/application.js` `willTransition` action. MOBILE_SPEC.md §5.2: changing view also
+  // exits selection mode.
   const setView = useCallback((next: View) => {
     setViewState(next);
     setTagsFilterIds([]);
     setIsNoTagMode(false);
+    setSelectionMode(false);
   }, []);
 
   const actions = useMemo(
@@ -330,6 +341,11 @@ export function ThingsProvider({
     const selectOnly = (...ids: string[]) => setSelectedIds(ids);
     const clear = () => setSelectedIds([]);
     const projectIds = new Set(data.projects.map(project => project.id));
+    const enterSelectionMode = () => setSelectionMode(true);
+    const exitSelectionMode = () => {
+      setSelectionMode(false);
+      clear();
+    };
 
     return {
       items: selectedIds,
@@ -340,10 +356,13 @@ export function ThingsProvider({
       deselect,
       clear,
       hasItems: selectedIds.length > 0,
-      hasProjects: selectedIds.some(id => projectIds.has(id))
+      hasProjects: selectedIds.some(id => projectIds.has(id)),
+      selectionMode,
+      enterSelectionMode,
+      exitSelectionMode
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, data.projects]);
+  }, [selectedIds, data.projects, selectionMode]);
 
   const tagsFilterValue = useMemo<TagsFilterContextValue>(() => {
     const isSelected = (id: string) => tagsFilterIds.includes(id);

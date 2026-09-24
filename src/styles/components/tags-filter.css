@@ -3,7 +3,23 @@
   align-items: center;
 }
 
+/* MOBILE_SPEC.md §4: on compact, the wrapping row becomes one horizontally scrollable row instead, with
+   its scrollbar hidden. */
+@media (max-width: 767px) {
+  .c-tags-filter {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
 .c-tags-filter__item {
+  flex-shrink: 0;
   margin-right: rem(4px);
   padding: 0 rem(10px);
   border: 1px solid transparent;
