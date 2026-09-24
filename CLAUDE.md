@@ -21,6 +21,7 @@ src/components/Views/         Screen-level views (Inbox, Today, Upcoming, Anytim
 src/components/ThingsApp/     The full working app
 src/state/                    ThingsProvider + reducer + sync hooks (onLocalChange, syncRef)
 src/models/                   Types and pure selectors
+src/persistence/              Browser persistence: snapshot storage + client schema migrations (W1)
 src/sync/                     PocketBase adapter (planned, roadmap B5); src/sync/pb-types.ts is generated (B1)
 src/fixtures/                 Sample data used by stories
 src/styles/                   Original CSS (BEM/ITCSS), processed by PostCSS
@@ -63,6 +64,12 @@ layout and touch behavior, drives A4), `SYNC_DESIGN.md` (sync engine brief; B4 i
 - **Ids**: 15 characters, `[a-z0-9]`, client-generated (`src/state/id.ts`), matching PocketBase's id format.
 - **`order`**: a fractional-index string. Compare with plain `<`/`>`, **never `localeCompare`** — see
   [DATA_MODEL.md §3.3](DATA_MODEL.md#33-ordering).
+- **Data-model changes** (a field, entity, enum value or relation added, removed or changed) update all of these
+  in the same commit, so the PocketBase schema never drifts from the client while sync is deferred:
+  1. `src/models/types.ts` (and fixtures, selectors, reducer as needed)
+  2. `DATA_MODEL.md` (entity tables, §5 PocketBase mapping)
+  3. a new Go migration in `backend/migrations`, then `mise run typegen` (never edit an applied migration)
+  4. a client migration step in `src/persistence/` that upgrades saved browser snapshots, with a test
 - **Never hand-edit `src/sync/pb-types.ts`.** It's generated from the PocketBase schema by `mise run typegen`;
   `mise run check` fails if it's stale.
 

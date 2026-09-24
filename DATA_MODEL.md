@@ -634,6 +634,27 @@ type + `diffThingsData` output) in a live side panel. Use it to sanity-check exa
 asked to persist for a given interaction — edit a task, drag to reorder, complete a project, create a duplicate
 tag name, empty the trash — before wiring up a real backend.
 
+#### Browser persistence (roadmap W1, local-only)
+
+`src/persistence/` is a **local-only stand-in** for the adapter above, used while the browser build is the main
+way to iterate on UI and schema (see ROADMAP.md, Track W) and Track B's PocketBase sync is deferred. It plugs
+into the exact same seams described in this section — `onLocalChange` for outbound, `initialData` /
+`syncRef.replaceAll` for inbound — so switching to a real PocketBase adapter later needs no changes to
+`ThingsProvider` or the reducer, only a different thing plugged into those seams.
+
+It saves the whole `ThingsData` (not a diff) to `localStorage` as one JSON `Snapshot` — `{ schemaVersion, savedAt,
+data }` — under the key `toverse.snapshot`, debounced (~250ms) and flushed on `pagehide`/`visibilitychange` so the
+last edit isn't lost. `Snapshot.schemaVersion` is a **client** version, separate from any PocketBase migration
+version; it exists so a snapshot saved by an older build of this app can be upgraded on load instead of crashing
+or being silently discarded. Per CLAUDE.md ("Data-model changes"), any change to `src/models/types.ts` that
+changes what a saved snapshot looks like must bump `CURRENT_SCHEMA_VERSION` (`src/persistence/migrations.ts`) and
+add a migration step alongside the PocketBase migration and this doc's own update, in the same commit.
+
+A dev-only corner menu (`import.meta.env.DEV`, never shown in a production build or in Storybook) offers
+**Reset to sample data** and **Export/Import JSON**, the last two using the same `Snapshot` shape, so a file
+exported from one build can be imported into another (subject to the same schema-version check as the normal
+load path). See `src/persistence/DevMenu.tsx`.
+
 ### 6.1 Example seed record (task)
 
 ```json

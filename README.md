@@ -96,8 +96,13 @@ export default function App() {
 ```
 
 `ThingsProvider` accepts `initialData` (a `ThingsData` object; empty if omitted — see `src/fixtures/sampleData.ts`
-for an example) and `initialView` (defaults to `'inbox'`). State is kept in memory.
-The reducer in `src/state/` is pure, so you can add persistence on top of it.
+for an example) and `initialView` (defaults to `'inbox'`). State is kept in memory by default.
+The reducer in `src/state/` is pure, so you can add persistence on top of it — this app's own browser entry
+(`src/main.tsx`, via `src/persistence/PersistedApp.tsx`) does exactly that: it saves every change to
+`localStorage` and reloads it on startup, falling back to `sampleData` the first time. This is a local-only
+stand-in for real sync (see [DATA_MODEL.md § Sync strategy](DATA_MODEL.md#6-sync-strategy)); a dev-only corner
+menu (`mise run dev` / `npm run dev`, hidden in production builds and in Storybook) can reset to the sample data
+or export/import a snapshot as JSON.
 
 Stories can override the store with `parameters.things = { initialData, initialView }`.
 

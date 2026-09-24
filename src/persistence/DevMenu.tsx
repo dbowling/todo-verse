@@ -1,0 +1,101 @@
+import { useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
+import { sampleData } from '../fixtures/sampleData';
+import { useThings } from '../state';
+import type { ThingsData } from '../models/types';
+import { buildSnapshotJson, parseSnapshotJson } from './transfer';
+
+export interface DevMenuProps {
+  /** `sync.replaceAll` is a remote-origin action (DATA_MODEL.md §6 "Echo prevention"), so it never fires
+   * `onLocalChange` — this is how reset/import get saved to storage anyway. */
+  onReplaceAll(data: ThingsData): void;
+}
+
+/** Dev-only corner tool (roadmap W1) for iterating on UI/schema in the browser: reset to the fixtures,
+ * or export/import a full snapshot as JSON. Rendered only from `PersistedApp` (`import.meta.env.DEV`
+ * guarded there), so it never appears in a production build, and never in Storybook, which renders
+ * stories directly against `ThingsProvider` and never imports `PersistedApp`. */
+export function DevMenu({ onReplaceAll }: DevMenuProps) {
+  const { data, sync } = useThings();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleReset = () => {
+    if (!window.confirm('Reset to sample data? This replaces everything currently stored.')) return;
+    sync.replaceAll(sampleData);
+    onReplaceAll(sampleData);
+    setError(null);
+    setOpen(false);
+  };
+
+  const handleExport = () => {
+    const json = buildSnapshotJson(data);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `toverse-snapshot-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setOpen(false);
+  };
+
+  const handleImportClick = () => fileInputRef.current?.click();
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!window.confirm(`Import "${file.name}"? This replaces everything currently stored.`))
+      return;
+
+    try {
+      const imported = parseSnapshotJson(await file.text());
+      sync.replaceAll(imported);
+      onReplaceAll(imported);
+      setError(null);
+      setOpen(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not read that file.';
+      console.warn('[persistence] failed to import snapshot', err);
+      setError(message);
+    }
+  };
+
+  return (
+    <div className="c-dev-menu">
+      <button
+        type="button"
+        className="c-dev-menu__toggle"
+        onClick={() => setOpen(prev => !prev)}
+        aria-expanded={open}
+        aria-label="Developer menu"
+        title="Developer menu (dev build only)"
+      >
+        DEV
+      </button>
+      {open && (
+        <div className="c-dev-menu__panel">
+          <button type="button" className="c-dev-menu__action" onClick={handleReset}>
+            Reset to sample data
+          </button>
+          <button type="button" className="c-dev-menu__action" onClick={handleExport}>
+            Export JSON
+          </button>
+          <button type="button" className="c-dev-menu__action" onClick={handleImportClick}>
+            Import JSON
+          </button>
+          {error && <p className="c-dev-menu__error">{error}</p>}
+          <input
+            ref={fileInputRef}
+            className="c-dev-menu__file-input"
+            type="file"
+            accept="application/json"
+            onChange={event => void handleFileChange(event)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

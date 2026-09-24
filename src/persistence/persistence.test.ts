@@ -1,0 +1,242 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Project, Tag, Task, ThingsData } from '../models/types';
+import { applyMigrations, CURRENT_SCHEMA_VERSION, type MigrationStep } from './migrations';
+import { loadInitialData } from './load';
+import { createLocalStorageStore } from './localStorageStore';
+import type { Snapshot } from './types';
+import { buildSnapshotJson, parseSnapshotJson } from './transfer';
+
+// In-memory `Storage` fake — the unit test project runs in a Node environment (see `vite.config.ts`),
+// so there's no real `localStorage`/`window` to reach for.
+function createMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    getItem: key => (map.has(key) ? map.get(key)! : null),
+    setItem: (key, value) => {
+      map.set(key, String(value));
+    },
+    removeItem: key => {
+      map.delete(key);
+    },
+    clear: () => map.clear(),
+    key: index => Array.from(map.keys())[index] ?? null,
+    get length() {
+      return map.size;
+    }
+  } as Storage;
+}
+
+function makeTask(overrides: Partial<Task> = {}): Task {
+  return {
+    id: 'task-1',
+    kind: 'task',
+    name: 'Write tests',
+    notes: 'Some notes',
+    order: 'a0',
+    status: 'new',
+    when: 'anytime',
+    isDeleted: false,
+    deadline: new Date('2026-09-19T12:00:00.000Z'),
+    upcomingAt: new Date('2026-09-20T12:00:00.000Z'),
+    processedAt: new Date('2026-09-21T08:30:00.000Z'),
+    deletedAt: null,
+    createdAt: new Date('2026-01-01T12:00:00.000Z'),
+    tagIds: ['tag-1'],
+    subtasks: [{ id: 'sub-1', name: 'Sub', isCompleted: true }],
+    isInbox: false,
+    projectId: null,
+    ...overrides
+  };
+}
+
+function makeProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: 'project-1',
+    kind: 'project',
+    name: 'A project',
+    notes: '',
+    order: 'a0',
+    status: 'new',
+    when: 'someday',
+    isDeleted: true,
+    deadline: null,
+    upcomingAt: null,
+    processedAt: null,
+    deletedAt: new Date('2026-09-22T00:00:00.000Z'),
+    createdAt: new Date('2025-12-01T00:00:00.000Z'),
+    tagIds: [],
+    ...overrides
+  };
+}
+
+const tag: Tag = { id: 'tag-1', name: 'Work' };
+
+function makeData(): ThingsData {
+  return { tasks: [makeTask()], projects: [makeProject()], tags: [tag] };
+}
+
+describe('save/load round trip', () => {
+  it('round-trips every date field, including nulls, through the localStorage store', () => {
+    const store = createLocalStorageStore(createMemoryStorage());
+    const data = makeData();
+
+    store.save({ schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: new Date().toISOString(), data });
+    const loaded = loadInitialData(store, { tasks: [], projects: [], tags: [] });
+
+    expect(loaded).toEqual(data);
+
+    const [task] = loaded.tasks;
+    expect(task.deadline).toBeInstanceOf(Date);
+    expect(task.deadline?.getTime()).toBe(data.tasks[0].deadline?.getTime());
+    expect(task.upcomingAt).toBeInstanceOf(Date);
+    expect(task.processedAt).toBeInstanceOf(Date);
+    expect(task.deletedAt).toBeNull();
+    expect(task.createdAt).toBeInstanceOf(Date);
+
+    const [project] = loaded.projects;
+    expect(project.deadline).toBeNull();
+    expect(project.upcomingAt).toBeNull();
+    expect(project.processedAt).toBeNull();
+    expect(project.deletedAt).toBeInstanceOf(Date);
+    expect(project.deletedAt?.getTime()).toBe(data.projects[0].deletedAt?.getTime());
+  });
+
+  it('falls back to the given fallback when nothing is stored yet', () => {
+    const store = createLocalStorageStore(createMemoryStorage());
+    const fallback = makeData();
+    expect(loadInitialData(store, fallback)).toEqual(fallback);
+  });
+});
+
+describe('migrations', () => {
+  it('applies steps in order, oldest to newest, skipping steps at or below the stored version', () => {
+    const order: number[] = [];
+    const steps: MigrationStep[] = [
+      { version: 3, migrate: raw => (order.push(3), raw) },
+      { version: 2, migrate: raw => (order.push(2), raw) },
+      { version: 1, migrate: raw => (order.push(1), raw) }
+    ];
+
+    applyMigrations({ tasks: [], projects: [], tags: [] }, 0, steps);
+    expect(order).toEqual([1, 2, 3]);
+
+    order.length = 0;
+    applyMigrations({ tasks: [], projects: [], tags: [] }, 2, steps);
+    expect(order).toEqual([3]);
+  });
+
+  it("threads each step's output into the next step", () => {
+    const steps: MigrationStep[] = [
+      { version: 1, migrate: raw => ({ ...(raw as object), a: 1 }) },
+      { version: 2, migrate: raw => ({ ...(raw as object), b: (raw as { a: number }).a + 1 }) }
+    ];
+    const result = applyMigrations({}, 0, steps);
+    expect(result).toEqual({ a: 1, b: 2 });
+  });
+});
+
+describe('corrupt and future snapshots', () => {
+  it('backs up and falls back when the stored value is not valid JSON', () => {
+    const storage = createMemoryStorage();
+    storage.setItem('toverse.snapshot', '{not json');
+    const store = createLocalStorageStore(storage);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const fallback = makeData();
+    expect(() => loadInitialData(store, fallback)).not.toThrow();
+    expect(loadInitialData(store, fallback)).toEqual(fallback);
+    expect(storage.getItem('toverse.snapshot.corrupt')).toBe('{not json');
+    expect(warn).toHaveBeenCalled();
+
+    warn.mockRestore();
+  });
+
+  it('backs up and falls back when the stored value has an unrecognized shape', () => {
+    const storage = createMemoryStorage();
+    storage.setItem('toverse.snapshot', JSON.stringify({ totally: 'unrelated' }));
+    const store = createLocalStorageStore(storage);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const fallback = makeData();
+    expect(loadInitialData(store, fallback)).toEqual(fallback);
+    expect(storage.getItem('toverse.snapshot.corrupt')).toBe(
+      JSON.stringify({ totally: 'unrelated' })
+    );
+    expect(warn).toHaveBeenCalled();
+
+    warn.mockRestore();
+  });
+
+  it('backs up and falls back without throwing on a newer schemaVersion than this build', () => {
+    const storage = createMemoryStorage();
+    const future: Snapshot & { schemaVersion: number } = {
+      schemaVersion: CURRENT_SCHEMA_VERSION + 1,
+      savedAt: new Date().toISOString(),
+      data: makeData()
+    };
+    storage.setItem('toverse.snapshot', JSON.stringify(future));
+    const store = createLocalStorageStore(storage);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const fallback: ThingsData = { tasks: [], projects: [], tags: [] };
+    expect(() => loadInitialData(store, fallback)).not.toThrow();
+    expect(loadInitialData(store, fallback)).toEqual(fallback);
+    expect(storage.getItem('toverse.snapshot.corrupt')).toContain(
+      '"schemaVersion":' + future.schemaVersion
+    );
+    expect(warn).toHaveBeenCalled();
+
+    warn.mockRestore();
+  });
+
+  it('backs up and falls back without throwing when a migration step throws', () => {
+    const storage = createMemoryStorage();
+    storage.setItem(
+      'toverse.snapshot',
+      JSON.stringify({ schemaVersion: 0, savedAt: new Date().toISOString(), data: makeData() })
+    );
+    const store = createLocalStorageStore(storage);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const brokenStep: MigrationStep = {
+      version: 1,
+      migrate: () => {
+        throw new Error('boom');
+      }
+    };
+
+    const fallback = makeData();
+    expect(() => loadInitialData(store, fallback, [brokenStep])).not.toThrow();
+    expect(loadInitialData(store, fallback, [brokenStep])).toEqual(fallback);
+    expect(storage.getItem('toverse.snapshot.corrupt')).not.toBeNull();
+    expect(warn).toHaveBeenCalled();
+
+    warn.mockRestore();
+  });
+});
+
+describe('export/import', () => {
+  it('parses what buildSnapshotJson builds back into equivalent ThingsData', () => {
+    const data = makeData();
+    const json = buildSnapshotJson(data);
+    const parsed = parseSnapshotJson(json);
+    expect(parsed).toEqual(data);
+  });
+
+  it('rejects invalid JSON', () => {
+    expect(() => parseSnapshotJson('{not json')).toThrow();
+  });
+
+  it('rejects a JSON file with an unrecognized shape', () => {
+    expect(() => parseSnapshotJson(JSON.stringify({ hello: 'world' }))).toThrow();
+  });
+
+  it('rejects a snapshot with a newer schemaVersion than this build', () => {
+    const json = JSON.stringify({
+      schemaVersion: CURRENT_SCHEMA_VERSION + 1,
+      savedAt: new Date().toISOString(),
+      data: makeData()
+    });
+    expect(() => parseSnapshotJson(json)).toThrow(/newer/);
+  });
+});

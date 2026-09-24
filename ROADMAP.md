@@ -27,8 +27,8 @@ This roadmap builds on the existing documents. Read them before starting any tas
 
 | State                         | Tasks                                                                                  |
 | ----------------------------- | -------------------------------------------------------------------------------------- |
-| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4                                               |
-| ▶️ Next                       | B8 (deployment config)                                                                 |
+| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1                                           |
+| ▶️ Next                       | UI/schema iteration in the browser; B8 when sync resumes                               |
 | ⏸ Deferred                    | **A2** (iOS build), **B4** (sync engine design). See [Deferred tasks](#deferred-tasks) |
 | ⛔ Blocked by a deferred task | B5, B6, A5 (by B4); I1, I2 (by A2 and B4)                                              |
 
@@ -139,6 +139,16 @@ Each task below lists its model, what it depends on, and when it is done.
 | B6  | Login screen (email + password, no signup) and session handling (refresh, logout, auth-expired). Stories included                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Sonnet                                              | B5         | Log in, reload and stay logged in, and log out on both targets                                                                                         |
 | B8  | `deploy/`: Caddyfile, systemd unit, `pb_data` backup job, admin-access IP allowlist, `PB_ENCRYPTION` key, CORS origins for `tauri://localhost` / `http://tauri.localhost`, configure `TrustedProxy` headers (e.g. `X-Forwarded-For` from Caddy) so rate limits apply per client IP, not to Caddy's IP, a deployment README. You provision the VPS, DNS and secrets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Sonnet + you                                        | B1         | Backend is reachable over HTTPS, and a backup can be restored                                                                                          |
 
+## Track W: Web-only iteration
+
+While A2 and B4 are deferred, the browser build is the main way to work on UI and schema. Changes persist in the
+browser, and every data-model change follows the rule in `CLAUDE.md` ("Data-model changes") so the PocketBase
+schema never drifts from the client and sync (B4/B5) can be picked up without a reconciliation step.
+
+| ID  | Task                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Model  | Depends on | Done when                                                                                                                |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| W1  | **Browser persistence.** `src/persistence/`: a storage interface with a localStorage implementation, saving the whole `ThingsData` snapshot after each local change (via `onLocalChange`) and loading it at startup (falling back to the fixtures). The snapshot carries a `schemaVersion`; an ordered list of client migrations upgrades older snapshots. Dates survive the JSON round trip. A dev-only menu resets to the fixtures and exports/imports JSON. Storybook stays in-memory | Sonnet | A4         | Edits survive a reload in `mise run dev`; round-trip, migration and corrupt-snapshot tests pass; `mise run check` passes |
+
 ## Integration
 
 | ID  | Task                                                                                                                                                                                                                                      | Model                        | Depends on | Done when                                  |
@@ -203,9 +213,9 @@ depends on, what it blocks, and what's needed to resume it.
 ## Suggested order
 
 ```
-Done:  P0.1–P0.6 · A1 · B1 · B2 · B3 · A3 (spec) · A4
+Done:  P0.1–P0.6 · A1 · B1 · B2 · B3 · A3 (spec) · A4 · W1
 
-Next:  B8
+Next:  UI/schema iteration in the browser      B8 (when sync resumes)
 
 Deferred:  A2 ──────────────────────┐
            B4 → B5 → B6 ──→ A5 ─────┼──→ I1 → I2
