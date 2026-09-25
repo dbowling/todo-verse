@@ -44,3 +44,19 @@
     transform: translateY(0);
   }
 }
+
+/*
+  Respect reduced motion (UX_IMPROVEMENTS.md, M0, Principle 3). `motion` animations are handled
+  separately by `MotionConfig reducedMotion="user"` (src/motion/MotionProvider.tsx); this covers
+  everything still driven by plain CSS `animation`/`transition` (e.g. checkbox, dropdown, dialog).
+*/
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

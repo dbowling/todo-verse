@@ -218,7 +218,7 @@ or give d a one-line instruction to rebase onto b's changes to those two files.
 - Drag-to-dismiss sheets
 - Landscape-specific layouts
 - iPad split view tuning beyond the regular layout
-- Animation polish
+- Animation polish (now Track M, see [UX_IMPROVEMENTS.md](UX_IMPROVEMENTS.md))
 - A full accessibility pass. Many clickable `div`s should become `button`s; track that separately
 
 These are candidates for a later round.

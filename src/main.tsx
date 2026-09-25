@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PersistedApp } from './persistence';
+import { MotionProvider } from './motion';
 import './styles/index.css';
 import './styles/app-root.css';
 
@@ -11,6 +12,8 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <PersistedApp />
+    <MotionProvider>
+      <PersistedApp />
+    </MotionProvider>
   </StrictMode>
 );
