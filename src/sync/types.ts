@@ -76,6 +76,7 @@ export type SyncErrorKind =
   | 'rateLimited'
   | 'auth'
   | 'tagConflict'
+  | 'alreadyExists'
   | 'permanent'
   | 'config'
   | 'forbidden';

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { classifyError, coalesce, isolate, planBatch, sendBatch } from './batch';
-import type { OutboxUnit, WireChange } from './types';
+import {
+  classifyError,
+  coalesce,
+  isolate,
+  planBatch,
+  rewriteAlreadyExistsAsUpdate,
+  rewriteCreateAsUpdate,
+  sendBatch
+} from './batch';
+import type { SubRequest } from './batch';
+import type { OutboxUnit, SyncError, WireChange } from './types';
 
 const NOW = '2026-02-01T12:00:00.000Z';
 
@@ -323,17 +332,18 @@ describe('classifyError', () => {
     expect(classified.field).toBe('name');
   });
 
-  it('nested 400 validation_not_unique on a field other than name (e.g. id) -> permanent, not tagConflict', () => {
-    // `tags.name` is the only unique field in the schema; a `validation_not_unique` on any other field
-    // (e.g. a duplicate `id` from a stale client-generated id) is a real, permanent problem — not the
-    // duplicate-tag-name race §12's tag-merge flow exists to resolve.
+  it('nested 400 validation_not_unique on `id` -> alreadyExists, the lost-response retry shape (TestSyncBehaviorBatchRecreateExistingIdSameUserIsValidationNotUnique)', () => {
+    // Fixture copied from backend/sync_behavior_test.go's
+    // TestSyncBehaviorBatchRecreateExistingId* — both the same-user and
+    // another-user cases produce this identical shape, so there is nothing
+    // to branch on beyond the field name.
     const err = {
       status: 400,
       message: 'Batch transaction failed.',
       response: {
         data: {
           requests: {
-            '0': {
+            '1': {
               code: 'batch_request_failed',
               response: {
                 status: 400,
@@ -346,8 +356,35 @@ describe('classifyError', () => {
       }
     };
     const classified = classifyError(err);
-    expect(classified.kind).toBe('permanent');
+    expect(classified.kind).toBe('alreadyExists');
     expect(classified.field).toBe('id');
+    expect(classified.subRequestIndex).toBe(1);
+  });
+
+  it('nested 400 validation_not_unique on a field other than name/id -> permanent', () => {
+    // `tags.name` (tagConflict) and `id` (alreadyExists) are the only two fields with special handling;
+    // any other field's `validation_not_unique` is a real, permanent problem.
+    const err = {
+      status: 400,
+      message: 'Batch transaction failed.',
+      response: {
+        data: {
+          requests: {
+            '0': {
+              code: 'batch_request_failed',
+              response: {
+                status: 400,
+                message: 'Failed to create record.',
+                data: { notes: { code: 'validation_not_unique', message: 'Value must be unique.' } }
+              }
+            }
+          }
+        }
+      }
+    };
+    const classified = classifyError(err);
+    expect(classified.kind).toBe('permanent');
+    expect(classified.field).toBe('notes');
     expect(classified.subRequestIndex).toBe(0);
   });
 
@@ -416,5 +453,82 @@ describe('isolate', () => {
     const units = [unit(1, []), unit(2, [])];
     const result = await isolate(units, async () => 'ok');
     expect(result).toBeNull();
+  });
+});
+
+describe('rewriteCreateAsUpdate', () => {
+  it('turns a create into an update with the same fields, minus `user`', () => {
+    const request: SubRequest = {
+      collection: 'tasks',
+      op: 'create',
+      id: 'tska0000000001',
+      fields: { name: 'A task', order: 'a0', status: 'new', when: 'anytime', user: 'usera00000001' }
+    };
+    expect(rewriteCreateAsUpdate(request)).toEqual({
+      collection: 'tasks',
+      op: 'update',
+      id: 'tska0000000001',
+      fields: { name: 'A task', order: 'a0', status: 'new', when: 'anytime' }
+    });
+  });
+
+  it('leaves an update unchanged', () => {
+    const request: SubRequest = {
+      collection: 'tasks',
+      op: 'update',
+      id: 'tska0000000001',
+      fields: { name: 'renamed' }
+    };
+    expect(rewriteCreateAsUpdate(request)).toEqual(request);
+  });
+});
+
+describe('rewriteAlreadyExistsAsUpdate', () => {
+  const requests: SubRequest[] = [
+    {
+      collection: 'tasks',
+      op: 'create',
+      id: 'okid000000001',
+      fields: { name: 'fine', user: 'u1' }
+    },
+    {
+      collection: 'tasks',
+      op: 'create',
+      id: 'dupid00000001',
+      fields: { name: 'retried create', user: 'u1' }
+    }
+  ];
+
+  it('rewrites only the sub-request the error points at (TestSyncBehaviorBatchRecreateExistingId*)', () => {
+    const error: SyncError = {
+      kind: 'alreadyExists',
+      status: 400,
+      message: 'Failed to create record.',
+      subRequestIndex: 1,
+      field: 'id'
+    };
+    const rewritten = rewriteAlreadyExistsAsUpdate(requests, error);
+    expect(rewritten[0]).toEqual(requests[0]);
+    expect(rewritten[1]).toEqual({
+      collection: 'tasks',
+      op: 'update',
+      id: 'dupid00000001',
+      fields: { name: 'retried create' }
+    });
+  });
+
+  it('is a no-op for any other error kind', () => {
+    const error: SyncError = {
+      kind: 'permanent',
+      status: 404,
+      message: 'gone',
+      subRequestIndex: 1
+    };
+    expect(rewriteAlreadyExistsAsUpdate(requests, error)).toEqual(requests);
+  });
+
+  it('is a no-op when the error has no subRequestIndex', () => {
+    const error: SyncError = { kind: 'alreadyExists', status: 400, message: 'x' };
+    expect(rewriteAlreadyExistsAsUpdate(requests, error)).toEqual(requests);
   });
 });

@@ -350,14 +350,30 @@ export function classifyError(err: unknown): SyncError {
       if (nestedStatus === 400) {
         const fieldErrors = (nested as NestedResponse)?.data ?? {};
         // `tags.name` is the only unique field in the schema (DATA_MODEL §5.1's partial unique index on
-        // `tags (user, name)`) — a `validation_not_unique` on any other field (e.g. a duplicate `id`) is
-        // a different, permanent problem, not the duplicate-tag-name race §12 exists to resolve.
+        // `tags (user, name)`) — a `validation_not_unique` on `name` is the duplicate-tag-name race §12
+        // exists to resolve. `id` is every collection's primary key: a `validation_not_unique` on `id`
+        // means a create is resending an id that already exists — since ids are random and
+        // client-generated (DATA_MODEL §1.8), that can only be this device's own earlier write landing
+        // after its response was lost (§11's "lost-response retry"), whoever the existing record's owner
+        // turns out to be (`backend/sync_behavior_test.go`'s
+        // TestSyncBehaviorBatchRecreateExistingId* pins that both cases return the identical shape, so
+        // there's nothing to branch on here). Any other field's `validation_not_unique` is a different,
+        // permanent problem.
         const notUniqueField = Object.entries(fieldErrors).find(
           ([, v]) => v?.code === 'validation_not_unique'
         );
         if (notUniqueField && notUniqueField[0] === 'name') {
           return {
             kind: 'tagConflict',
+            status: nestedStatus,
+            message: nested?.message ?? message,
+            subRequestIndex: Number(indexStr),
+            field: notUniqueField[0]
+          };
+        }
+        if (notUniqueField && notUniqueField[0] === 'id') {
+          return {
+            kind: 'alreadyExists',
             status: nestedStatus,
             message: nested?.message ?? message,
             subRequestIndex: Number(indexStr),
@@ -399,6 +415,37 @@ export function classifyError(err: unknown): SyncError {
 
   // Anything else outer (e.g. 404 for a route that doesn't exist) is treated as permanent.
   return { kind: 'permanent', status, message };
+}
+
+/**
+ * §11's lost-response retry: rewrites a `create` sub-request that failed with `alreadyExists` (its id
+ * collided with an existing record — per `classifyError`'s comment, that can only be this device's own
+ * earlier write landing after its response was lost) into an `update` with the same fields, so the retry
+ * confirms the write instead of failing forever.
+ *
+ * Drops `user` from the rewritten fields. Every user-owned collection's update rule already accepts
+ * resending the same `user` value (`@request.body.user:isset = false || @request.body.user =
+ * @request.auth.id` — checked against `migrations/175870000{1,2,3}_create_*.go`), so this isn't required
+ * for the rule to pass; it's dropped because `user` is set once at create and never legitimately changes
+ * on update, so there is nothing for a rewritten update to say about it.
+ */
+export function rewriteCreateAsUpdate(request: SubRequest): SubRequest {
+  if (request.op !== 'create') return request;
+  const { user: _user, ...fields } = request.fields;
+  return { collection: request.collection, id: request.id, op: 'update', fields };
+}
+
+/**
+ * Applies `rewriteCreateAsUpdate` to every sub-request an `alreadyExists` error points at
+ * (`error.subRequestIndex`). A no-op for any other error kind, or one with no `subRequestIndex`.
+ */
+export function rewriteAlreadyExistsAsUpdate(
+  requests: SubRequest[],
+  error: SyncError
+): SubRequest[] {
+  if (error.kind !== 'alreadyExists' || error.subRequestIndex === undefined) return requests;
+  const index = error.subRequestIndex;
+  return requests.map((request, i) => (i === index ? rewriteCreateAsUpdate(request) : request));
 }
 
 /**
