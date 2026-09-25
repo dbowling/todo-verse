@@ -1,6 +1,6 @@
 # Sync Engine Design (B4): brief
 
-> **Status: deferred** (2026-09-24). This file is the brief for roadmap task **B4**. It collects the goal, the
+> **Status: in progress** (resumed 2026-09-25). This file is the brief for roadmap task **B4**. It collects the goal, the
 > constraints already discovered, and the decisions the design must make. When B4 is picked up, Opus turns it into
 > the full design and test plan in this same file, replacing the "Open design decisions" section with the decisions
 > made. The adapter is then implemented in **B5**.
@@ -82,6 +82,18 @@ app, browser):
 - `localStorage` and IndexedDB can be evicted on iOS. Durable storage comes from A5 (Tauri store or SQLite),
   behind an interface this design defines.
 
+**Deployment (B8, deferred):**
+
+- Nothing sync-relevant is configured in `deploy/`. Batch limits and rate limits come from `backend/migrations/1758700005_app_settings.go`.
+- **The rate-limit budget is shared between devices.** Behind Caddy without `TrustedProxy`, every client shares
+  Caddy's IP. Even with it, devices on one home network share a NAT IP. So design the flush policy for one 30
+  batches/min budget across all of a user's devices.
+- **The realtime connection can drop at any time.** Proxy timeouts can close SSE well before PocketBase's ~30-minute
+  cap. Resync on every reconnect, and never rely on a particular reconnect cadence.
+- **The server can move backwards in time.** Restoring a `pb_data` backup leaves devices holding data (and queued
+  writes) newer than the server. The design must define what happens then.
+- CORS, HTTPS and CSP affect I1, not sync logic.
+
 **Data rules** (DATA_MODEL.md §6):
 
 - **Conflicts:** last write wins per field. Subtasks are a whole JSON array, so the last write wins for the
@@ -122,7 +134,8 @@ app, browser):
 9. **Observability.** A sync status for the UI (idle, syncing, offline, error with count) and a debug log like the
    SyncLog story.
 10. **Time.** The effective Upcoming → Today bucket is derived with the device clock and time zone
-    (`isDue(now)`). Confirm that nothing server-side depends on it.
+    (`isDue(now)`). Confirm that nothing server-side depends on it. **Already settled:** no server-side job reads
+    or writes the bucket (DATA_MODEL.md §5.5).
 
 ## Deliverable (when B4 is picked up)
 
