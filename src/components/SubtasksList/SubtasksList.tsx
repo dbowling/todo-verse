@@ -8,6 +8,7 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import clsx from 'clsx';
+import { AnimatePresence } from 'motion/react';
 import type { Subtask } from '../../models/types';
 import { generateId } from '../../state';
 import { useSortableSensors } from '../../hooks/useSortableSensors';
@@ -19,7 +20,9 @@ import { SubtasksItem } from '../SubtasksItem';
 //
 // `ember-sortable`'s `{{#sortable-group onChange=(action @reorderItems)}}` is replaced by
 // `@dnd-kit/core` + `@dnd-kit/sortable`, sensors from `useSortableSensors()` (`MOBILE_SPEC.md` §5.4).
-// `ember-animated`'s `eachTransition` (move/fade) is dropped per the conversion spec (plain CSS only).
+// `ember-animated`'s `eachTransition` (move/fade) is replaced by `motion`'s `AnimatePresence` around
+// this list (`UX_IMPROVEMENTS.md` M6): `SubtasksItem`'s root animates height/opacity via the shared
+// `collapse` preset on add/remove, same pattern as `ItemsList`'s row enter/exit (M1).
 //
 // The Ember component mutates the *same* `items` array reference it was handed (`items.addObject`,
 // `items.insertAt`, `items.removeObject`, `set(item, 'isCompleted', ...)`), which is automatically
@@ -134,20 +137,22 @@ export function SubtasksList({ items, reorderItems }: SubtasksListProps) {
         onDragCancel={handleDragCancel}
       >
         <SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
-          {items.map(item => (
-            <SubtasksItem
-              key={item.id}
-              item={item}
-              isEditing={item.id === editingItemId}
-              toggleItem={toggleItem}
-              edit={edit}
-              clearEditor={clearEditor}
-              createItemUnder={createItemUnder}
-              deleteItem={deleteItem}
-              editItemAbove={editItemAbove}
-              renameItem={renameItem}
-            />
-          ))}
+          <AnimatePresence initial={false}>
+            {items.map(item => (
+              <SubtasksItem
+                key={item.id}
+                item={item}
+                isEditing={item.id === editingItemId}
+                toggleItem={toggleItem}
+                edit={edit}
+                clearEditor={clearEditor}
+                createItemUnder={createItemUnder}
+                deleteItem={deleteItem}
+                editItemAbove={editItemAbove}
+                renameItem={renameItem}
+              />
+            ))}
+          </AnimatePresence>
         </SortableContext>
       </DndContext>
 
