@@ -59,6 +59,7 @@ Settled with the owner on 2026-09-25, plus the engineering decisions this design
 | D13 | Server-side time           | Nothing server-side reads or writes the Upcoming → Today bucket ([DATA_MODEL §5.5](DATA_MODEL.md#55-server-side-jobs-optional)). All time math stays on the device                                                                                                           |
 | D14 | Undo recent deletes        | **Tombstones are reversible.** The sync panel lists tombstones from the last **24 h** (purged tasks and projects, deleted tags) with **Undo**, which clears the tombstone field. Tombstones are therefore not one-way on the server. See [§6.1](#61-undoing-a-recent-delete) |
 | D15 | References to tombstones   | **The server rejects them.** A create or update that points a task at a purged project, or any item at a deleted tag, fails its API rule. The losing write of that race is quarantined (D3) and the server copy shows through                                                |
+| D16 | Per-record sync issues     | **A yellow caution icon on the record.** A task or project with a quarantined write shows a caution icon in its row; clicking it opens a dialog with the error details and a link to the sync panel. See [§14.1](#141-per-record-sync-issue-indicator)                       |
 
 ## 3. Constraints
 
@@ -638,6 +639,26 @@ interface SyncStatus {
 | Recovery          | each slot: when, why, counts; records in the slot missing from or different on the server | Export JSON · Discard         |
 | Log               | the last 200 engine events (in memory), like the SyncLog story                            | Copy                          |
 
+### 14.1 Per-record sync issue indicator
+
+D16, built in B5b step 7.
+
+- **When it shows:** a task or project has at least one quarantined unit touching it (any `WireChange` with its
+  collection and id). Tags have no row, so a tag's issues show only in the sync panel. Transient errors
+  (offline, backoff, 429) don't show it: they retry by themselves, and the status phase covers them.
+- **Where:** a yellow caution icon in the item's row (`ItemsTask`, `ItemsProject`, and the project header), with an
+  accessible label ("Sync problem"). It never appears in Storybook's default stories or local mode, because
+  there's no `SyncContext` there.
+- **Click:** opens a `ModalDialog` (through `useModal`) showing, for each quarantined unit touching the record:
+  the action type, when it was queued, the error (status, code, message, field), and the fields it tried to
+  send. Actions: **Retry**, **Discard**, and **Open sync panel**, which closes the dialog and opens the panel
+  scrolled to that unit.
+- **Data:** `useRecordSyncIssues(collection, id): QuarantineEntry[]` from `status.ts`, empty when there's no
+  `SyncContext`. Row components read it; nothing in `src/state` changes.
+- **Sync panel before B7:** B5b step 7 builds a minimal panel (Status line, Waiting to upload, Quarantined with
+  Retry and Discard) so the link has somewhere to go. B7 adds Recovery, Recently deleted, Log and the rest of
+  §14.
+
 ## 15. Module layout and interfaces
 
 ```
@@ -699,7 +720,25 @@ export interface KeyValueStore {
 | **B5b** | `engine`, `inbound`, `resync`, `tagMerge`, `auth` (dev auto-login), `SyncedApp`, `VITE_SYNC` switch, `onDataChange`. Integration tests with `test/pbServer.ts`. `src/sync/README.md` and `CLAUDE.md` updated to match the code                                                                                                                         | Sonnet | B5a        |
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
-| V2-GC   | **Deferred (v2, after production).** Tombstone garbage collection; see ROADMAP → Deferred tasks                                                                                                                                                                                                                                                        | Opus   | I2         |
+
+**B5b steps.** Each step ends with `mise run check` passing and its own commit (`... (B5b.N)`), so work can
+resume from the last commit:
+
+1. **Lost-response retry:** a Go test pins the nested response for a create whose id already exists;
+   `classifyError` gets a distinct kind for it and `batch.ts` a helper that turns those creates into updates
+   (§11).
+2. **Store contract:** `ThingsProvider` gets `onDataChange(data, origin)` (§15), with tests.
+3. **Client, auth and test server:** `client.ts`, `auth.ts` (refresh schedule, 401 handling, dev auto-login),
+   `test/pbServer.ts` (§17.2), and one smoke integration test.
+4. **Engine:** `inbound.ts`, `resync.ts`, `tagMerge.ts`, `engine.ts` (§9, §10, §12, §14), plus meta, cache and
+   recovery persistence, with unit tests for the state machine and resync (§17.1).
+5. **App wiring:** `status.ts` (`SyncContext`, `useSyncStatus`, `useRecordSyncIssues`), `SyncedApp.tsx`, the
+   `VITE_SYNC` switch in `main.tsx`, `.env.development`, and `DevMenu`'s `mode` prop (§5, §15).
+6. **Integration tests:** the §17.2 scenarios against `test/pbServer.ts`.
+7. **Sync issue UI (D16):** the caution icon, the details dialog, and the minimal sync panel (§14.1), with stories
+   (including mobile variants, per CONVERSION_SPEC).
+8. **Docs:** `src/sync/README.md` and `CLAUDE.md` rewritten to match the code; ROADMAP status.
+   | V2-GC | **Deferred (v2, after production).** Tombstone garbage collection; see ROADMAP → Deferred tasks | Opus | I2 |
 
 ## 17. Test plan
 
