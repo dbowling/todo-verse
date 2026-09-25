@@ -119,6 +119,7 @@ export type ProjectsRecord = {
   notes?: string;
   order: string;
   processedAt?: IsoDateString;
+  purgedAt?: IsoDateString;
   status: ProjectsStatusOptions;
   tags?: RecordIdString[];
   upcomingAt?: IsoDateString;
@@ -129,6 +130,7 @@ export type ProjectsRecord = {
 
 export type TagsRecord = {
   created: IsoAutoDateString;
+  deletedAt?: IsoDateString;
   id: string;
   name: string;
   updated: IsoAutoDateString;
@@ -161,6 +163,7 @@ export type TasksRecord<Tsubtasks = unknown> = {
   order: string;
   processedAt?: IsoDateString;
   project?: RecordIdString;
+  purgedAt?: IsoDateString;
   status: TasksStatusOptions;
   subtasks?: null | Tsubtasks;
   tags?: RecordIdString[];

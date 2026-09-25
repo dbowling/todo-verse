@@ -3,10 +3,10 @@
 The sync engine for **Toverse**: keeps `ThingsProvider` and PocketBase in agreement across devices. Read the root
 `CLAUDE.md` first.
 
-**Status: planned.** Only `pb-types.ts` exists today. The rest is being built across roadmap tasks **W2**
-(tombstones, backend), **B5a** (pure modules), **B5b** (engine + integration), **B7** (sync panel) — see
-`SYNC_DESIGN.md` §16. If you're implementing one of those tasks, this file and `src/sync/README.md` are yours to
-update to match the code you write; don't leave them describing a design that no longer matches reality.
+**Status: W2 (tombstones, backend) done.** Only `pb-types.ts` exists today. The rest is being built across roadmap
+tasks **B5a** (pure modules), **B5b** (engine + integration), **B7** (sync panel) — see `SYNC_DESIGN.md` §16. If
+you're implementing one of those tasks, this file and `src/sync/README.md` are yours to update to match the code
+you write; don't leave them describing a design that no longer matches reality.
 
 ## Read `SYNC_DESIGN.md` first
 

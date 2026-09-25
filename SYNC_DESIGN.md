@@ -42,21 +42,23 @@ app, browser):
 
 Settled with the owner on 2026-09-25, plus the engineering decisions this design makes.
 
-| #   | Topic                      | Decision                                                                                                                                                                                                                               |
-| --- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Role of local data         | **Offline cache.** PocketBase is the source of truth. The device keeps a cache of the last known data plus an outbox of unconfirmed writes, so it can open and edit offline                                                            |
-| D2  | First sign-in              | **Server wins.** Nothing is uploaded automatically. The W1 local-only snapshot is not migrated                                                                                                                                         |
-| D3  | Permanently rejected write | **Quarantine and surface.** The write moves to a persisted quarantine list shown in the sync panel (retry, discard, export). The affected records are refetched so the UI shows the server's truth                                     |
-| D4  | Deletes                    | **Tombstones for every delete** (Empty Trash, tag delete, tag merge). Clients can't hard-delete; the API `deleteRule` is locked. See [§6](#6-tombstones-every-delete-is-soft)                                                          |
-| D5  | Tombstone lifetime         | **Kept forever** for now. Garbage collection is a deferred v2 task (ROADMAP → Deferred tasks → V2-GC)                                                                                                                                  |
-| D6  | Server rollback            | **Server wins, plus a recovery slot.** When a resync detects the server went backwards, the device saves its previous cache and outbox as a recovery slot (exportable), then accepts the server's data. It never pauses                |
-| D7  | Out-of-sync UI             | **A sync panel** listing pending uploads, quarantined writes and recovery slots, linked from the dev menu for now. See [§14](#14-engine-state-machine-and-status)                                                                      |
-| D8  | Logout                     | **Per-user cache is kept.** Logout drops only the token; signing back in as the same user resumes the outbox. A separate "Log out and erase" warns and offers an export when anything is unsent                                        |
-| D9  | Ordering                   | **Lexicographic fractional keys, unchanged.** `order` is compared with plain `<`/`>` ([DATA_MODEL §3.3](DATA_MODEL.md#33-ordering)). No sync path ever generates or rewrites an `order` key; a drag syncs as exactly one record update |
-| D10 | Queue model                | **Outbox of units.** One unit per `onLocalChange` event, persisted as-is; coalescing happens when a batch is built, not in storage. Pending fields are derived from the outbox for the overlay                                         |
-| D11 | Own echoes                 | **Overlay, not echo detection.** Every inbound record is rebased under the device's pending fields before it reaches the store, so an echo (or any stale event) can't clobber a newer local edit. No request ids                       |
-| D12 | Resync                     | **Probe, then delta** (`updated >= cursor − 30 s`); a full refetch on first load, on suspected rollback, and once a day                                                                                                                |
-| D13 | Server-side time           | Nothing server-side reads or writes the Upcoming → Today bucket ([DATA_MODEL §5.5](DATA_MODEL.md#55-server-side-jobs-optional)). All time math stays on the device                                                                     |
+| #   | Topic                      | Decision                                                                                                                                                                                                                                                                     |
+| --- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Role of local data         | **Offline cache.** PocketBase is the source of truth. The device keeps a cache of the last known data plus an outbox of unconfirmed writes, so it can open and edit offline                                                                                                  |
+| D2  | First sign-in              | **Server wins.** Nothing is uploaded automatically. The W1 local-only snapshot is not migrated                                                                                                                                                                               |
+| D3  | Permanently rejected write | **Quarantine and surface.** The write moves to a persisted quarantine list shown in the sync panel (retry, discard, export). The affected records are refetched so the UI shows the server's truth                                                                           |
+| D4  | Deletes                    | **Tombstones for every delete** (Empty Trash, tag delete, tag merge). Clients can't hard-delete; the API `deleteRule` is locked. See [§6](#6-tombstones-every-delete-is-soft)                                                                                                |
+| D5  | Tombstone lifetime         | **Kept forever** for now. Garbage collection is a deferred v2 task (ROADMAP → Deferred tasks → V2-GC)                                                                                                                                                                        |
+| D6  | Server rollback            | **Server wins, plus a recovery slot.** When a resync detects the server went backwards, the device saves its previous cache and outbox as a recovery slot (exportable), then accepts the server's data. It never pauses                                                      |
+| D7  | Out-of-sync UI             | **A sync panel** listing pending uploads, quarantined writes and recovery slots, linked from the dev menu for now. See [§14](#14-engine-state-machine-and-status)                                                                                                            |
+| D8  | Logout                     | **Per-user cache is kept.** Logout drops only the token; signing back in as the same user resumes the outbox. A separate "Log out and erase" warns and offers an export when anything is unsent                                                                              |
+| D9  | Ordering                   | **Lexicographic fractional keys, unchanged.** `order` is compared with plain `<`/`>` ([DATA_MODEL §3.3](DATA_MODEL.md#33-ordering)). No sync path ever generates or rewrites an `order` key; a drag syncs as exactly one record update                                       |
+| D10 | Queue model                | **Outbox of units.** One unit per `onLocalChange` event, persisted as-is; coalescing happens when a batch is built, not in storage. Pending fields are derived from the outbox for the overlay                                                                               |
+| D11 | Own echoes                 | **Overlay, not echo detection.** Every inbound record is rebased under the device's pending fields before it reaches the store, so an echo (or any stale event) can't clobber a newer local edit. No request ids                                                             |
+| D12 | Resync                     | **Probe, then delta** (`updated >= cursor − 30 s`); a full refetch on first load, on suspected rollback, and once a day                                                                                                                                                      |
+| D13 | Server-side time           | Nothing server-side reads or writes the Upcoming → Today bucket ([DATA_MODEL §5.5](DATA_MODEL.md#55-server-side-jobs-optional)). All time math stays on the device                                                                                                           |
+| D14 | Undo recent deletes        | **Tombstones are reversible.** The sync panel lists tombstones from the last **24 h** (purged tasks and projects, deleted tags) with **Undo**, which clears the tombstone field. Tombstones are therefore not one-way on the server. See [§6.1](#61-undoing-a-recent-delete) |
+| D15 | References to tombstones   | **The server rejects them.** A create or update that points a task at a purged project, or any item at a deleted tag, fails its API rule. The losing write of that race is quarantined (D3) and the server copy shows through                                                |
 
 ## 3. Constraints
 
@@ -281,6 +283,26 @@ hard-delete. After W2 nothing is ever hard-deleted by a client:
   - A queued update to a record purged elsewhere still succeeds (it lands on the tombstone, which stays purged),
     so a 404 now means only "not permitted, or never existed", never "deleted on another device".
 - `tasks.project`'s `cascadeDelete` stays for superuser deletes and the future GC. Clients never trigger it.
+- **References to tombstones are refused (D15).** The `tasks` create/update rules require a `project` in the
+  request body to have `purgedAt = ""`, and the `tasks`/`projects` rules require every `tags` id in the body to
+  have `deletedAt = ""`. This closes the offline race where one device moves or tags an item into something
+  another device just purged. The rejected write is a denied rule (400 on create, 404 on update), so §11
+  quarantines it. A write that doesn't touch `project`/`tags` (including a tombstone update or an undo) is
+  unaffected.
+- **One timestamp per unit.** `wire.ts` stamps every tombstone in one `OutboxUnit` with the same `now`, so an
+  Empty Trash's project and the tasks purged with it share a `purgedAt` (used by undo, §6.1).
+
+### 6.1 Undoing a recent delete
+
+D14, built in B7. The panel's **Recently deleted** section lists records whose tombstone is under 24 h old,
+fetched from the server (`purgedAt >= now − 24 h`, or tag `deletedAt`), since tombstones never enter `ThingsData`.
+**Undo** is an ordinary local write that clears the field (`update { purgedAt: "" }` / `{ deletedAt: "" }`)
+through the outbox; the record then arrives live and is applied like any other upsert.
+
+- Undoing a project purge also clears the tasks purged in the same unit (same `purgedAt`, `project` = it).
+- Undoing a task whose project is still purged restores the project with it.
+- Undoing a tag delete doesn't re-add it to the items it was stripped from (those were separate `tags` updates).
+  If its name was reused meanwhile, the partial unique index refuses it and the panel shows the error.
 
 ## 7. Persisted state
 
@@ -607,6 +629,7 @@ interface SyncStatus {
 | Status            | phase, last synced, next retry, last error, cursors                                       | Resync now                    |
 | Waiting to upload | each outbox unit: action type, age, records and fields, attempts, in flight or queued     | Retry now                     |
 | Quarantined       | each unit with its error (status, code, message, failing record)                          | Retry · Discard · Export JSON |
+| Recently deleted  | tombstones from the last 24 h: purged tasks and projects, deleted tags (D14, §6.1)        | Undo                          |
 | Recovery          | each slot: when, why, counts; records in the slot missing from or different on the server | Export JSON · Discard         |
 | Log               | the last 200 engine events (in memory), like the SyncLog story                            | Copy                          |
 
@@ -669,7 +692,7 @@ export interface KeyValueStore {
 | **W2**  | **Tombstones** (§6). Go migration: `purgedAt` on tasks and projects, `deletedAt` on tags, the partial tag-name index, `deleteRule = null` on all three. Update B3 tests and the spike tests that hard-delete through the API, add rule tests (a client delete is refused; a deleted tag's name can be reused). `mise run typegen`. DATA_MODEL §3.4, §5 | Sonnet | B4         |
 | **B5a** | Pure modules with unit tests: `storage/`, `mappers`, `wire`, `outbox`, `batch`, `budget`, `overlay`                                                                                                                                                                                                                                                    | Sonnet | W2         |
 | **B5b** | `engine`, `inbound`, `resync`, `tagMerge`, `auth` (dev auto-login), `SyncedApp`, `VITE_SYNC` switch, `onDataChange`. Integration tests with `test/pbServer.ts`. `src/sync/README.md` and `CLAUDE.md` updated to match the code                                                                                                                         | Sonnet | B5a        |
-| **B7**  | `useSyncStatus`, the sync panel and its stories, the dev-menu link                                                                                                                                                                                                                                                                                     | Sonnet | B5b        |
+| **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 | V2-GC   | **Deferred (v2, after production).** Tombstone garbage collection; see ROADMAP → Deferred tasks                                                                                                                                                                                                                                                        | Opus   | I2         |
 
@@ -680,7 +703,7 @@ export interface KeyValueStore {
 | Area          | Cases                                                                                                                                                                                                                                                          |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | mappers       | round trip for every field of each collection; day-only dates at UTC noon; `null` ⇄ `""`; `projectId`/`tagIds` ⇄ `project`/`tags`; a record with `purgedAt` or tag `deletedAt` is a tombstone                                                                  |
-| wire          | `delete` → tombstone update for tasks, projects, tags; `createdAt` and `kind` are never sent; Empty Trash on a project also purges its tasks                                                                                                                   |
+| wire          | `delete` → tombstone update for tasks, projects, tags; `createdAt` and `kind` are never sent; Empty Trash on a project also purges its tasks, all with one `purgedAt`                                                                                          |
 | coalescing    | create + updates → one create; updates merge, later wins; create + tombstone in one batch → nothing; tag, project, task create order; tombstones last                                                                                                          |
 | limits        | > 200 sub-requests → whole units split across batches; one oversized unit splits by record; the per-collection create budget holds creates back                                                                                                                |
 | **ordering**  | a single drag produces exactly one `update` with only `order`; reordering never renumbers; the overlay keeps a pending `order` over the server's; equal keys sort by `id` with plain comparison                                                                |

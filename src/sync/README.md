@@ -1,7 +1,7 @@
 # `src/sync` — sync layer
 
-> **Status: planned.** Today this directory holds only the generated `pb-types.ts`. Everything else described
-> here is the design for roadmap tasks **W2**, **B5a**, **B5b** and **B7** — see
+> **Status: W2 (tombstones, backend) done.** Today this directory holds only the generated `pb-types.ts`.
+> Everything else described here is the design for roadmap tasks **B5a**, **B5b** and **B7** — see
 > [SYNC_DESIGN.md §16](../../SYNC_DESIGN.md#16-implementation-tasks). This file and `CLAUDE.md` will be updated
 > to match the code as of B5b; until then, treat every module and command below tagged _(planned)_ as not yet
 > existing. The full design, decisions and test plan live in [`SYNC_DESIGN.md`](../../SYNC_DESIGN.md); this is a

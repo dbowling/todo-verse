@@ -59,6 +59,9 @@ func TestMigrationsCreateTagsCollection(t *testing.T) {
 	if !hasIndexOn(collection, "NOCASE") {
 		t.Error("expected the tags (user, name) index to be case-insensitive (COLLATE NOCASE)")
 	}
+	if !hasIndexOn(collection, "WHERE `deletedAt` = ''") {
+		t.Error("expected the tags (user, name) index to be partial: WHERE `deletedAt` = '' (W2, so a deleted tag's name can be reused)")
+	}
 
 	if f, ok := collection.Fields.GetByName("name").(*core.TextField); !ok {
 		t.Error("tags.name is not a text field")
@@ -66,9 +69,15 @@ func TestMigrationsCreateTagsCollection(t *testing.T) {
 		t.Errorf("tags.name Max = %d, want 200", f.Max)
 	}
 
+	if collection.Fields.GetByName("deletedAt") == nil {
+		t.Error("tags: expected field \"deletedAt\" (W2 tombstones)")
+	}
+
 	assertRule(t, "tags.listRule", collection.ListRule, "user = @request.auth.id")
 	assertRule(t, "tags.createRule", collection.CreateRule, "@request.body.user = @request.auth.id")
-	assertRule(t, "tags.deleteRule", collection.DeleteRule, "user = @request.auth.id")
+	if collection.DeleteRule != nil {
+		t.Errorf("tags.deleteRule should be locked (nil / superuser-only) after W2, got %q", *collection.DeleteRule)
+	}
 }
 
 func TestMigrationsCreateProjectsCollection(t *testing.T) {
@@ -82,7 +91,7 @@ func TestMigrationsCreateProjectsCollection(t *testing.T) {
 
 	for _, name := range []string{
 		"name", "notes", "order", "status", "when", "isDeleted",
-		"deadline", "upcomingAt", "processedAt", "deletedAt", "tags", "user",
+		"deadline", "upcomingAt", "processedAt", "deletedAt", "purgedAt", "tags", "user",
 		"created", "updated",
 	} {
 		if collection.Fields.GetByName(name) == nil {
@@ -129,6 +138,12 @@ func TestMigrationsCreateProjectsCollection(t *testing.T) {
 	if !hasIndexOn(collection, "idx_projects_user_when") {
 		t.Error("expected a (user, when) index on projects")
 	}
+
+	assertRule(t, "projects.createRule", collection.CreateRule, "@request.body.tags.deletedAt = \"\"")
+	assertRule(t, "projects.updateRule", collection.UpdateRule, "@request.body.tags.deletedAt = \"\"")
+	if collection.DeleteRule != nil {
+		t.Errorf("projects.deleteRule should be locked (nil / superuser-only) after W2, got %q", *collection.DeleteRule)
+	}
 }
 
 func TestMigrationsCreateTasksCollection(t *testing.T) {
@@ -142,7 +157,7 @@ func TestMigrationsCreateTasksCollection(t *testing.T) {
 
 	for _, name := range []string{
 		"name", "notes", "order", "status", "when", "isDeleted",
-		"deadline", "upcomingAt", "processedAt", "deletedAt", "tags", "user",
+		"deadline", "upcomingAt", "processedAt", "deletedAt", "purgedAt", "tags", "user",
 		"created", "updated", "project", "isInbox", "subtasks",
 	} {
 		if collection.Fields.GetByName(name) == nil {
@@ -192,7 +207,14 @@ func TestMigrationsCreateTasksCollection(t *testing.T) {
 
 	assertRule(t, "tasks.createRule", collection.CreateRule, "@request.body.project.user = @request.auth.id")
 	assertRule(t, "tasks.createRule", collection.CreateRule, "@request.body.tags.user = @request.auth.id")
+	assertRule(t, "tasks.createRule", collection.CreateRule, "@request.body.project.purgedAt = \"\"")
+	assertRule(t, "tasks.createRule", collection.CreateRule, "@request.body.tags.deletedAt = \"\"")
 	assertRule(t, "tasks.updateRule", collection.UpdateRule, "@request.body.project.user = @request.auth.id")
+	assertRule(t, "tasks.updateRule", collection.UpdateRule, "@request.body.project.purgedAt = \"\"")
+	assertRule(t, "tasks.updateRule", collection.UpdateRule, "@request.body.tags.deletedAt = \"\"")
+	if collection.DeleteRule != nil {
+		t.Errorf("tasks.deleteRule should be locked (nil / superuser-only) after W2, got %q", *collection.DeleteRule)
+	}
 }
 
 func TestMigrationsLockUsersCollection(t *testing.T) {

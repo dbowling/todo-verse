@@ -67,6 +67,26 @@ func newUser(t *testing.T, app core.App, idPrefix, email string) *core.Record {
 	return record
 }
 
+// newSuperuser creates a superuser record and returns it with an auth token,
+// for the handful of tests that must delete through the client API as a
+// superuser now that DeleteRule = nil locks tasks/projects/tags to
+// superuser-only (W2).
+func newSuperuser(t *testing.T, app core.App, idPrefix, email string) (*core.Record, string) {
+	t.Helper()
+	col, err := app.FindCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := core.NewRecord(col)
+	record.Set("id", id15(idPrefix))
+	record.SetEmail(email)
+	record.SetPassword("password12345")
+	if err := app.Save(record); err != nil {
+		t.Fatalf("failed to save superuser %s: %v", email, err)
+	}
+	return record, mustAuthToken(t, record)
+}
+
 func newTag(t *testing.T, app core.App, idPrefix, name string, user *core.Record) *core.Record {
 	t.Helper()
 	col, err := app.FindCollectionByNameOrId("tags")
@@ -236,13 +256,22 @@ func TestAPIRulesIsolationCrossUserAccessDenied(t *testing.T) {
 				defer app.Cleanup()
 
 				id := tc.otherId(fx)
+				// DELETE is locked to superusers only (W2, DeleteRule = nil),
+				// so a plain user is refused with 403 regardless of whose
+				// record it is - the ownership rule never even runs.
+				// GET/PATCH still resolve per-record view/update rules, so a
+				// mismatch there still looks like 404 (never a data leak).
+				expectedStatus := 404
+				if method == http.MethodDelete {
+					expectedStatus = 403
+				}
 				scenario := tests.ApiScenario{
 					Name:                  tc.collection + " " + method + ": A can't touch B's record",
 					Method:                method,
 					URL:                   "/api/collections/" + tc.collection + "/records/" + id,
 					Headers:               authHeader(fx.tokenA),
-					ExpectedStatus:        404, // view/update/delete rule mismatch -> 404, never a data leak
-					ExpectedContent:       []string{`"status":404`},
+					ExpectedStatus:        expectedStatus,
+					ExpectedContent:       []string{fmt.Sprintf(`"status":%d`, expectedStatus)},
 					NotExpectedContent:    []string{fmt.Sprintf(`"id":"%s"`, id)},
 					TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
 					DisableTestAppCleanup: true,
@@ -646,15 +675,20 @@ func TestAPIRulesTagCaseInsensitiveDedupe(t *testing.T) {
 
 // --- 9. Cascade delete ---
 
+// Pins that tasks.project's CascadeDelete (kept for superuser deletes and the
+// future GC, SYNC_DESIGN §6) still fires when a project is deleted. Clients
+// can no longer hard-delete a project themselves (DeleteRule = nil, W2), so
+// this goes through the client API as a superuser instead of as A.
 func TestAPIRulesCascadeDeleteProjectRemovesTasks(t *testing.T) {
 	app, fx := newFixturedTestApp(t)
 	defer app.Cleanup()
+	_, superToken := newSuperuser(t, app, "superadmin0", "admin@example.com")
 
 	(&tests.ApiScenario{
-		Name:                  "A deletes own project",
+		Name:                  "superuser deletes A's project",
 		Method:                http.MethodDelete,
 		URL:                   "/api/collections/projects/records/" + fx.projectA.Id,
-		Headers:               authHeader(fx.tokenA),
+		Headers:               authHeader(superToken),
 		ExpectedStatus:        204,
 		TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
 		DisableTestAppCleanup: true,

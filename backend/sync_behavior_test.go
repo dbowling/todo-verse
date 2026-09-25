@@ -357,9 +357,16 @@ func TestSyncBehaviorBatchUniqueTagViolationFailsWholeBatch(t *testing.T) {
 // batch, including otherwise-valid sub-requests. So a stale queued
 // update/delete cannot be isolated by batching it with fresh writes - the
 // adapter must detect staleness before batching, or split the flush.
+//
+// A hard DELETE is now locked to superusers only (DeleteRule = nil, W2) -
+// clients never send one (a delete is a tombstone update instead, §6), so
+// this uses a superuser token to keep pinning the nonexistent-id/rollback
+// behavior this test is actually about, rather than the (now uninteresting,
+// separately covered) "a plain user can't delete at all" 403.
 func TestSyncBehaviorBatchNonexistentIdDeleteRollsBackWhole(t *testing.T) {
 	app, fx := newFixturedTestApp(t)
 	defer app.Cleanup()
+	_, superToken := newSuperuser(t, app, "superadmin0", "admin@example.com")
 
 	okTaskId := id15("nxidbatchok00")
 	missingId := id15("doesnotexist0")
@@ -382,10 +389,10 @@ func TestSyncBehaviorBatchNonexistentIdDeleteRollsBackWhole(t *testing.T) {
 	}
 
 	(&tests.ApiScenario{
-		Name:           "batch: deleting a nonexistent id 404s its sub-request and rolls back the whole batch",
+		Name:           "batch: deleting a nonexistent id (as superuser) 404s its sub-request and rolls back the whole batch",
 		Method:         http.MethodPost,
 		URL:            "/api/batch",
-		Headers:        authHeader(fx.tokenA),
+		Headers:        authHeader(superToken),
 		Body:           jsonBody(t, body),
 		ExpectedStatus: 400, // outer batch response is 400 even though the failing sub-request is a 404
 		ExpectedContent: []string{

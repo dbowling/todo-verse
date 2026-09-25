@@ -27,8 +27,8 @@ This roadmap builds on the existing documents. Read them before starting any tas
 
 | State                         | Tasks                                                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4                                                         |
-| ▶️ Next                       | **W2** (tombstones), then **B5a** → **B5b** → **B7** / **B6**                                            |
+| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4, W2                                                     |
+| ▶️ Next                       | **B5a** → **B5b** → **B7** / **B6**                                                                      |
 | ⏸ Deferred                    | **A2** (iOS build), **B8** (deployment), **V2-GC** (tombstone GC). See [Deferred tasks](#deferred-tasks) |
 | ⛔ Blocked by a deferred task | I1, I2 (by A2 and B8)                                                                                    |
 
@@ -138,7 +138,7 @@ Each task below lists its model, what it depends on, and when it is done.
 | B5a | Pure modules with unit tests: `storage/`, `mappers`, `wire`, `outbox`, `batch`, `budget`, `overlay`                                                                                                                                                                                                                                                                                                                                                                                            | Sonnet                                              | W2         | Unit tests in SYNC_DESIGN §17.1 pass; `mise run check` passes                                                                                          |
 | B5b | `engine`, `inbound`, `resync`, `tagMerge`, `auth` (dev auto-login), `SyncedApp`, `VITE_SYNC` switch, `onDataChange`. Integration tests with `test/pbServer.ts`. `src/sync/README.md` and `CLAUDE.md` updated to match the code                                                                                                                                                                                                                                                                 | Sonnet                                              | B5a        | Integration tests in SYNC_DESIGN §17.2 pass; two browser tabs against `mise run dev` stay in sync; SyncLog story still works; `mise run check` passes  |
 | B6  | Login screen (email + password, no signup) and session handling (refresh, logout, auth-expired). Replaces the dev auto-login. "Log out" keeps the per-user cache; "Log out and erase" warns and offers export when anything is unsent (SYNC_DESIGN D8). Stories included                                                                                                                                                                                                                       | Sonnet                                              | B5b        | Log in, reload and stay logged in, and log out on both targets                                                                                         |
-| B7  | **Sync panel** (SYNC_DESIGN §14): `useSyncStatus()`, a panel listing pending uploads, quarantined writes and recovery slots, linked from the dev menu for now. Stories included                                                                                                                                                                                                                                                                                                                | Sonnet                                              | B5b        | Stories for each section pass; the panel shows a quarantined write and a recovery slot in `mise run dev`                                               |
+| B7  | **Sync panel** (SYNC_DESIGN §14): `useSyncStatus()`, a panel listing pending uploads, quarantined writes and recovery slots, linked from the dev menu for now. and a Recently deleted section with Undo (SYNC_DESIGN §6.1). Stories included                                                                                                                                                                                                                                                   | Sonnet                                              | B5b        | Stories for each section pass; the panel shows a quarantined write and a recovery slot in `mise run dev`                                               |
 | B8  | **⏸ Deferred — see [Deferred tasks](#deferred-tasks).** `deploy/`: Caddyfile, systemd unit, `pb_data` backup job, admin-access IP allowlist, `PB_ENCRYPTION` key, CORS origins for `tauri://localhost` / `http://tauri.localhost`, configure `TrustedProxy` headers (e.g. `X-Forwarded-For` from Caddy) so rate limits apply per client IP, not to Caddy's IP, a deployment README. You provision the VPS, DNS and secrets                                                                     | Sonnet + you                                        | B1         | Backend is reachable over HTTPS, and a backup can be restored                                                                                          |
 
 ## Track W: Web-only iteration
@@ -233,10 +233,10 @@ depends on, what it blocks, and what's needed to resume it.
 ## Suggested order
 
 ```
-Done:  P0.1–P0.6 · A1 · B1 · B2 · B3 · A3 (spec) · A4 · W1 · B4
+Done:  P0.1–P0.6 · A1 · B1 · B2 · B3 · A3 (spec) · A4 · W1 · B4 · W2
 
-Next:  W2 → B5a → B5b ─┬→ B7
-                       └→ B6 ──→ A5 ───┐
+Next:  B5a → B5b ─┬→ B7
+                  └→ B6 ──→ A5 ───┐
                                        ├──→ I1 → I2 ──→ V2-GC (deferred, v2)
 Deferred:  A2 ─────────────────────────┤
            B8 ─────────────────────────┘

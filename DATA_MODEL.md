@@ -240,8 +240,11 @@ The sidebar project list and the subtasks list are reordered the same way (subta
 | `destroyDeletedItems()` ("Empty Trash") | Hard-deletes every item with `isDeleted=true`, **and every task whose project is being hard-deleted** |
 | `deleteTag(id)`                         | Removes the tag and strips its id from every task's and project's `tagIds`                            |
 
-After roadmap W2, the server never hard-deletes on a client's behalf: Empty Trash and tag deletes are sent as
-tombstones (see SYNC_DESIGN.md §6). The client-side behavior in this table is unchanged.
+After W2 the server never hard-deletes on a client's behalf: Empty Trash sends `purgedAt` (tasks, projects),
+`deleteTag` sends tag `deletedAt`, as tombstone updates ([SYNC_DESIGN.md §6](SYNC_DESIGN.md#6-tombstones-every-delete-is-soft)).
+Tombstones are server-only: the client types (`src/models/types.ts`), reducer and W1 snapshot don't change,
+the `src/sync` mappers translate ([B5a](ROADMAP.md#track-b-pocketbase-backend--sync)). Recent deletes (24 h)
+can be undone from the sync panel ([SYNC_DESIGN §6.1](SYNC_DESIGN.md#61-undoing-a-recent-delete), D14).
 
 ### 3.5 Editing
 
@@ -294,13 +297,15 @@ Every data collection has a `user` relation for multi-user ownership. PocketBase
 
 #### `tags` (base)
 
-| Field  | PB type            | Options                                       |
-| ------ | ------------------ | --------------------------------------------- |
-| `name` | text               | required, max 200                             |
-| `user` | relation → `users` | required, maxSelect 1, cascadeDelete **true** |
+| Field       | PB type            | Options                                       |
+| ----------- | ------------------ | --------------------------------------------- |
+| `name`      | text               | required, max 200                             |
+| `user`      | relation → `users` | required, maxSelect 1, cascadeDelete **true** |
+| `deletedAt` | date               | optional; server-only tombstone (W2)          |
 
-Index: `CREATE UNIQUE INDEX idx_tags_user_name ON tags (user, name COLLATE NOCASE)` — case-insensitive, to match
-the client's `createTag` dedupe (which treats `"Work"` and `"work"` as the same tag for one user).
+Index: `CREATE UNIQUE INDEX idx_tags_user_name ON tags (user, name COLLATE NOCASE) WHERE deletedAt = ''` —
+case-insensitive, to match the client's `createTag` dedupe (which treats `"Work"` and `"work"` as the same tag
+for one user). The partial index lets a deleted tag's name be reused.
 
 #### `projects` (base)
 
@@ -316,26 +321,27 @@ the client's `createTag` dedupe (which treats `"Work"` and `"work"` as the same 
 | `upcomingAt`  | date               | optional                                                                                |
 | `processedAt` | date               | optional                                                                                |
 | `deletedAt`   | date               | optional                                                                                |
+| `purgedAt`    | date               | optional; server-only tombstone set by Empty Trash (W2)                                 |
 | `tags`        | relation → `tags`  | multiple (maxSelect empty), cascadeDelete false                                         |
 | `user`        | relation → `users` | required, maxSelect 1, cascadeDelete true                                               |
 
 #### `tasks` (base)
 
-All the `projects` fields, plus:
+All the `projects` fields (including `purgedAt`), plus:
 
-| Field      | PB type               | Options                                                                                                     |
-| ---------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `project`  | relation → `projects` | optional, maxSelect 1, **cascadeDelete true** (reproduces "Empty Trash" removing a deleted project's tasks) |
-| `isInbox`  | bool                  |                                                                                                             |
-| `subtasks` | json                  | array of `{ id, name, isCompleted }`. Default `[]`                                                          |
+| Field      | PB type               | Options                                                                                                             |
+| ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `project`  | relation → `projects` | optional, maxSelect 1, **cascadeDelete true** (superuser deletes and future GC; clients can't hard-delete since W2) |
+| `isInbox`  | bool                  |                                                                                                                     |
+| `subtasks` | json                  | array of `{ id, name, isCompleted }`. Default `[]`                                                                  |
 
 Suggested indexes: `(user, isDeleted)`, `(user, project)`, `(user, when)`.
 
 Notes:
 
 - **Bool fields:** in PocketBase a _required_ bool rejects `false`, so leave the `isDeleted` and `isInbox` bool fields not required.
-- **Tag deletion:** when a tag record is deleted, PocketBase removes its id from non-cascading multi-relation
-  fields, which matches `deleteTag`.
+- **Tag deletion:** clients don't delete tag records any more; `deleteTag` sets `deletedAt` and sends the items'
+  `tags` updates stripping the id.
 - **Subtasks as JSON vs. a collection:** JSON is recommended because the UI always rewrites the whole array and
   subtasks have no relations. Use a separate `subtasks` collection only if you need to query subtasks or edit
   them concurrently. This also means concurrent subtask edits from two devices are last-write-wins for the whole
@@ -357,25 +363,29 @@ hardening (so a record can't reference another user's tags or projects). The `us
 create and delete are superuser-only (no public signup), list/view/update are scoped to the authenticated user
 (`id = @request.auth.id`), and OAuth2, OTP, and MFA are disabled.
 
-| Collection | Create                                                                                                                                                                                                                                  | Update                                                                                                                                                                                                                                                                                                                                                          | List / View                                         | Delete                    |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------- |
-| `tags`     | `@request.auth.id != "" && @request.body.user = @request.auth.id`                                                                                                                                                                       | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id)`                                                                                                                                                                                                                                                      | `@request.auth.id != "" && user = @request.auth.id` | `user = @request.auth.id` |
-| `projects` | `@request.auth.id != "" && @request.body.user = @request.auth.id && (@request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)`                                                                                    | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.tags:isset = false \|\| @request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)`                                                                                                                             | `@request.auth.id != "" && user = @request.auth.id` | `user = @request.auth.id` |
-| `tasks`    | `@request.auth.id != "" && @request.body.user = @request.auth.id && (@request.body.project = "" \|\| @request.body.project.user = @request.auth.id) && (@request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)` | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.project:isset = false \|\| @request.body.project = "" \|\| @request.body.project.user = @request.auth.id) && (@request.body.tags:isset = false \|\| @request.body.tags:length = 0 \|\| @request.body.tags.user = @request.auth.id)` | `@request.auth.id != "" && user = @request.auth.id` | `user = @request.auth.id` |
-| `users`    | `null` (superuser only)                                                                                                                                                                                                                 | `id = @request.auth.id`                                                                                                                                                                                                                                                                                                                                         | `id = @request.auth.id`                             | `null` (superuser only)   |
+| Collection | Create                                                                                                                                                                                                                                                                                                                  | Update                                                                                                                                                                                                                                                                                                                                                                                                                                          | List / View                                         | Delete                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------- |
+| `tags`     | `@request.auth.id != "" && @request.body.user = @request.auth.id`                                                                                                                                                                                                                                                       | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id)`                                                                                                                                                                                                                                                                                                                                      | `@request.auth.id != "" && user = @request.auth.id` | `null` (superuser only, W2) |
+| `projects` | `@request.auth.id != "" && @request.body.user = @request.auth.id && (@request.body.tags:length = 0 \|\| (@request.body.tags.user = @request.auth.id && @request.body.tags.deletedAt = ""))`                                                                                                                             | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.tags:isset = false \|\| @request.body.tags:length = 0 \|\| (@request.body.tags.user = @request.auth.id && @request.body.tags.deletedAt = ""))`                                                                                                                                                                      | `@request.auth.id != "" && user = @request.auth.id` | `null` (superuser only, W2) |
+| `tasks`    | `@request.auth.id != "" && @request.body.user = @request.auth.id && (@request.body.project = "" \|\| (@request.body.project.user = @request.auth.id && @request.body.project.purgedAt = "")) && (@request.body.tags:length = 0 \|\| (@request.body.tags.user = @request.auth.id && @request.body.tags.deletedAt = ""))` | `user = @request.auth.id && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.project:isset = false \|\| @request.body.project = "" \|\| (@request.body.project.user = @request.auth.id && @request.body.project.purgedAt = "")) && (@request.body.tags:isset = false \|\| @request.body.tags:length = 0 \|\| (@request.body.tags.user = @request.auth.id && @request.body.tags.deletedAt = ""))` | `@request.auth.id != "" && user = @request.auth.id` | `null` (superuser only, W2) |
+| `users`    | `null` (superuser only)                                                                                                                                                                                                                                                                                                 | `id = @request.auth.id`                                                                                                                                                                                                                                                                                                                                                                                                                         | `id = @request.auth.id`                             | `null` (superuser only)     |
+
+Create/update refuse references to a purged project or deleted tag ([SYNC_DESIGN D15](SYNC_DESIGN.md#2-decisions));
+denied creates return 400, denied updates 404, client deletes 403.
 
 ### 5.3 Field mapping (record ⇄ client type)
 
-| Client (`types.ts`)         | PocketBase record | Conversion                                                   |
-| --------------------------- | ----------------- | ------------------------------------------------------------ |
-| `id`                        | `id`              | same                                                         |
-| `kind`                      | —                 | from the collection name                                     |
-| `createdAt: Date`           | `created`         | `new Date(created)`                                          |
-| `projectId: string \| null` | `project: string` | `""` ⇄ `null`                                                |
-| `tagIds: string[]`          | `tags: string[]`  | same                                                         |
-| `Date \| null` fields       | date string       | `""` ⇄ `null`; otherwise `new Date(value)` / `toISOString()` |
-| `subtasks`                  | `subtasks` (json) | `null` ⇄ `[]`                                                |
-| everything else             | same name         | same                                                         |
+| Client (`types.ts`)         | PocketBase record                                | Conversion                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                        | `id`                                             | same                                                                                                                                                               |
+| `kind`                      | —                                                | from the collection name                                                                                                                                           |
+| `createdAt: Date`           | `created`                                        | `new Date(created)`                                                                                                                                                |
+| `projectId: string \| null` | `project: string`                                | `""` ⇄ `null`                                                                                                                                                      |
+| `tagIds: string[]`          | `tags: string[]`                                 | same                                                                                                                                                               |
+| `Date \| null` fields       | date string                                      | `""` ⇄ `null`; otherwise `new Date(value)` / `toISOString()`                                                                                                       |
+| `subtasks`                  | `subtasks` (json)                                | `null` ⇄ `[]`                                                                                                                                                      |
+| —                           | `purgedAt` (tasks, projects), `deletedAt` (tags) | server-only tombstone; a record with it set becomes `applyRemoteDelete`, never a client field ([SYNC_DESIGN §6](SYNC_DESIGN.md#6-tombstones-every-delete-is-soft)) |
+| everything else             | same name                                        | same                                                                                                                                                               |
 
 ```ts
 // Sketch: record → Task
@@ -469,6 +479,7 @@ to `next`. `fields` holds every field for a `create`, only the changed fields fo
 omitted for a `delete`. The ordering of `changes` is dependency-safe to apply in sequence: tag creates, then
 project creates, then task creates (so relations resolve), then every update, then task deletes, project deletes,
 tag deletes (reverse order, safe even though cascade deletes on the backend may already have removed some rows).
+After W2, every delete becomes a tombstone update ([SYNC_DESIGN §6](SYNC_DESIGN.md#6-tombstones-every-delete-is-soft)).
 
 The adapter should send each `onLocalChange` event's `changes` array as **one atomic PocketBase batch request**
 (`pb.createBatch()`) rather than one request per change. This matters because several reducer actions are
@@ -604,6 +615,7 @@ async function sendChanges(changes: Change[]) {
     if (change.op === 'create')
       batch.collection(change.collection).create({ id: change.id, ...body });
     if (change.op === 'update') batch.collection(change.collection).update(change.id, body);
+    // After W2: change.op === 'delete' never occurs; deletes are tombstone updates sent as 'update'
     if (change.op === 'delete') batch.collection(change.collection).delete(change.id);
   }
   await batch.send(); // one transactional request

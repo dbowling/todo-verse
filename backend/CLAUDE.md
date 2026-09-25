@@ -11,6 +11,9 @@ main.go            pocketbase.New() + migratecmd registration + registerSeedComm
 seed.go             `go run . seed` - upserts the dev user and every tag/project/task from a JSON file
 migrations/         Go migrations (schema). One file per logical change; never edit an applied one - add a new file
 migrations_test.go  tests.NewTestApp + assertions that the schema, indexes and users.createRule exist
+api_rules_test.go   API-rule scenario tests (roadmap B3): cross-user isolation, relation-ownership hardening, cascade delete, batch transactions
+sync_behavior_test.go PocketBase behavior pinned by the sync design (roadmap B4): batch API, realtime, rate limits
+tombstones_test.go  W2 tombstone and D15 rule tests: client delete is refused; deleted tag names can be reused
 pb_data/            local SQLite + files (gitignored, per-worktree - never read or commit this)
 ```
 
@@ -73,13 +76,15 @@ without starting the server (used by `mise run typegen` against a scratch direct
 
 ## API rules
 
-Every user-owned collection (`tags`, `projects`, `tasks`) follows DATA_MODEL §5.2: list/view/update/delete
-scoped to `user = @request.auth.id`, create requires `@request.body.user = @request.auth.id`, and `tasks`/
-`projects` additionally require that any `project`/`tags` relation in the request body already belongs to the
-same user (relation-ownership hardening - stops a client from pointing a record at someone else's data). The
-`users` collection itself is locked: `createRule`/`deleteRule` are `null` (superuser-only - no public signup,
-per `ROADMAP.md`'s "Signups" decision), and list/view/update are `id = @request.auth.id`. OAuth2 and OTP are
-explicitly disabled; password auth stays on.
+Every user-owned collection (`tags`, `projects`, `tasks`) follows DATA_MODEL §5.2: list/view/update scoped to
+`user = @request.auth.id`, create requires `@request.body.user = @request.auth.id`, and `tasks`/`projects`
+additionally require that any `project`/`tags` relation in the request body already belongs to the same user
+(relation-ownership hardening - stops a client from pointing a record at someone else's data). Since W2, delete
+is `null` (superuser-only) on all three collections; clients can no longer hard-delete, and deletes become
+tombstone updates instead (SYNC_DESIGN §6). Create/update rules also check that referenced projects are not
+purged and referenced tags are not deleted (D15). The `users` collection itself is locked: `createRule`/
+`deleteRule` are `null` (superuser-only - no public signup, per `ROADMAP.md`'s "Signups" decision), and
+list/view/update are `id = @request.auth.id`. OAuth2 and OTP are explicitly disabled; password auth stays on.
 
 Full API-rule _scenario_ tests (cross-user isolation, relation-ownership hardening, cascade delete,
 batch-as-transaction) live in `api_rules_test.go` (roadmap `B3`) - `migrations_test.go` only asserts the rules
