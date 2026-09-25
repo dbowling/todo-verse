@@ -66,6 +66,10 @@ export interface LocalChangeEvent {
   next: ThingsData;
 }
 
+/** Where a commit that fired `onDataChange` came from: a local action (also produces `onLocalChange`) or
+ * a `sync.*`/`syncRef` remote action (`REMOTE_ACTION_TYPES`) — see `ThingsProviderProps.onDataChange`. */
+export type DataChangeOrigin = 'local' | 'remote';
+
 // ---------------------------------------------------------------------------
 // `useItemSelector` — ports `../app/services/item-selector.js`.
 // ---------------------------------------------------------------------------
@@ -181,6 +185,13 @@ export interface ThingsProviderProps {
    * after the state commits, never during render, and exactly once per action even under React
    * StrictMode. A future PocketBase adapter sends `changes` as one batch. */
   onLocalChange?(event: LocalChangeEvent): void;
+  /** Called once per commit that actually changed `data` — both local actions and `sync.*`/`syncRef`
+   * remote actions (`REMOTE_ACTION_TYPES`), so a cache (SYNC_DESIGN.md §7, §15) can be saved after a
+   * remote change too, not just a local one. Never called for the initial mount (`initialData`), and
+   * never called when an action is a no-op (`reducer` returns the same `data` reference). Fired from the
+   * same post-commit effect as `onLocalChange`, in commit order; `onLocalChange` semantics are unchanged
+   * — it still fires only for local actions. */
+  onDataChange?(data: ThingsData, origin: DataChangeOrigin): void;
   /** Imperative handle so non-React adapter code (a realtime subscription callback, outside any
    * component) can push remote changes into the store without needing to be a React consumer. Mirrors
    * `useThings().sync`. */
@@ -194,6 +205,7 @@ export function ThingsProvider({
   initialData,
   initialView = 'inbox',
   onLocalChange,
+  onDataChange,
   syncRef,
   children
 }: ThingsProviderProps) {
@@ -203,14 +215,19 @@ export function ThingsProvider({
 
   const onLocalChangeRef = useRef(onLocalChange);
   onLocalChangeRef.current = onLocalChange;
+  const onDataChangeRef = useRef(onDataChange);
+  onDataChangeRef.current = onDataChange;
   const pendingChangesRef = useRef<LocalChangeEvent[]>([]);
+  const pendingDataChangesRef = useRef<Array<{ data: ThingsData; origin: DataChangeOrigin }>>([]);
 
   // Wraps the pure `reducer`: computes the next state synchronously (off `dataRef.current`, not a
   // `setData` updater callback, so this never runs twice under StrictMode's updater-purity check),
   // commits it, and — for local-origin actions only — records a diff to flush from an effect after
   // commit. `sync`/`syncRef` (remote-origin actions, see `REMOTE_ACTION_TYPES`) dispatch through this
   // same function but never enqueue a change, which is what prevents an adapter from echoing a change it
-  // just applied right back out to itself.
+  // just applied right back out to itself. Every action that actually changes `data` — local or remote —
+  // also queues an `onDataChange` event, since that one fires for both origins (see
+  // `ThingsProviderProps.onDataChange`).
   const dispatch = useCallback((action: Action) => {
     const prev = dataRef.current;
     const next = reducer(prev, action);
@@ -221,25 +238,34 @@ export function ThingsProvider({
     dataRef.current = next;
     setData(next);
 
-    if (!REMOTE_ACTION_TYPES.has(action.type)) {
+    const isRemote = REMOTE_ACTION_TYPES.has(action.type);
+    if (!isRemote) {
       const changes = diffThingsData(prev, next);
       if (changes.length > 0) {
         pendingChangesRef.current.push({ action, changes, prev, next });
       }
     }
+    pendingDataChangesRef.current.push({ data: next, origin: isRemote ? 'remote' : 'local' });
   }, []);
 
   // Flushes any changes `dispatch` queued during the render that just committed. Runs after every
   // commit (cheap no-op when nothing is pending) rather than being keyed to `data`, so it can't miss a
   // batch of dispatches that netted out to a `data` identity change already seen by a previous effect.
+  // Never runs for the initial mount, since only `dispatch` enqueues anything to flush.
   useEffect(() => {
-    if (pendingChangesRef.current.length === 0) {
-      return;
+    if (pendingChangesRef.current.length > 0) {
+      const batch = pendingChangesRef.current;
+      pendingChangesRef.current = [];
+      for (const event of batch) {
+        onLocalChangeRef.current?.(event);
+      }
     }
-    const batch = pendingChangesRef.current;
-    pendingChangesRef.current = [];
-    for (const event of batch) {
-      onLocalChangeRef.current?.(event);
+    if (pendingDataChangesRef.current.length > 0) {
+      const batch = pendingDataChangesRef.current;
+      pendingDataChangesRef.current = [];
+      for (const event of batch) {
+        onDataChangeRef.current?.(event.data, event.origin);
+      }
     }
   });
 
