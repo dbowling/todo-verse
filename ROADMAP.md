@@ -27,8 +27,8 @@ This roadmap builds on the existing documents. Read them before starting any tas
 
 | State                         | Tasks                                                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4, W2                                                     |
-| ▶️ Next                       | **B5a** → **B5b** → **B7** / **B6**                                                                      |
+| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4, W2, B5a                                                |
+| ▶️ Next                       | **B5b** (steps 1–3 of 8 done, paused; see SYNC_DESIGN §16) → **B7** / **B6**                             |
 | ⏸ Deferred                    | **A2** (iOS build), **B8** (deployment), **V2-GC** (tombstone GC). See [Deferred tasks](#deferred-tasks) |
 | ⛔ Blocked by a deferred task | I1, I2 (by A2 and B8)                                                                                    |
 

@@ -721,6 +721,13 @@ export interface KeyValueStore {
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 
+**B5b checkpoint (2026-09-25, paused by the owner):** steps 1–3 are done (`964067b`, `7df68d1`,
+`7ebaa14`). Next is step 4 (engine); nothing from it is committed. To resume, start step 4 from the list below.
+Open follow-ups from review: an unmigratable outbox is quarantined with a synthetic `seq: -1` entry holding
+the raw value (B7 must display it); `toDayField` is duplicated in `scripts/export-fixtures.ts` and
+`src/sync/mappers.ts` on purpose (the script runs without a build step); `onDataChange` is tested through a
+Storybook play function (`src/state/ThingsProvider.stories.tsx`) because the unit project has no DOM.
+
 **B5b steps.** Each step ends with `mise run check` passing and its own commit (`... (B5b.N)`), so work can
 resume from the last commit:
 
