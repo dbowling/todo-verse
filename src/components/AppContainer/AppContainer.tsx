@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
+import { AnimatePresence, m } from 'motion/react';
 import {
   FloatingPortal,
   offset,
@@ -16,6 +17,7 @@ import type { Status, Task, When } from '../../models/types';
 import { useItemSelector, useModal, useTaskEditor, useThings } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useLayout } from '../../hooks/useLayout';
+import { pop } from '../../motion';
 import { Icon } from '../Icon';
 import { SidebarNav } from '../SidebarNav';
 import { ActionsBar } from '../ActionsBar';
@@ -33,8 +35,13 @@ import { Drawer } from '../Drawer';
 // `itemSelector`/`taskEditor` services -> `useItemSelector()`/`useTaskEditor()`. `router.currentRouteName`
 // -> `useThings().view`. `ember-elsewhere`'s "modal" outlet -> `useModal()` + `ModalDialog` rendered
 // directly here. `attach-tooltip` on the floating "new task" button -> a small local floating-ui tooltip,
-// matching the approach `ActionsBar`'s internal `useTooltip()` uses. `ember-animated`'s slide-up
-// transitions on the actions bar / floating button are dropped per the conversion spec.
+// matching the approach `ActionsBar`'s internal `useTooltip()` uses.
+//
+// Track M (M2): `ActionsBar`'s ported `ember-animated` slide-up transition is restored via
+// `AnimatePresence` + `slideUp` (see `ActionsBar.tsx`, which owns the animated element since its root is
+// positioned with a CSS `transform`). The floating "new task" button's compact `is-hidden` (`display:
+// none`) becomes a `pop` opacity/scale crossfade driven by `animate` (no `AnimatePresence`/unmount, so
+// the tooltip's floating-ui reference stays mounted and positioned throughout).
 //
 // MOBILE_SPEC.md §4 ("Layout (compact)"): on compact, the sidebar (`SidebarNav` + "New Project") moves
 // into a `Drawer`, opened by an `AppHeader` menu button. The drawer closes on scrim tap, Escape (both
@@ -132,6 +139,9 @@ export function AppContainer({
   const canCreateTask =
     !isEditing && !(typeof view === 'string' && EXCLUDED_CREATE_TASK_VIEWS.has(view));
   const isActionsBarShown = hasSelected && !isEditing;
+  // MOBILE_SPEC.md §4: on compact, the actions bar becomes a full-width bottom toolbar that would
+  // overlap the floating button, so the button crossfades out while it's shown.
+  const isFloatingButtonHidden = compact && isActionsBarShown;
 
   // MOBILE_SPEC.md §4: the drawer closes on navigation.
   useEffect(() => {
@@ -372,20 +382,22 @@ export function AppContainer({
       <div className={clsx('l-container__main', isEditing && 'is-editing')} data-test-main-section>
         {children}
 
-        {isActionsBarShown && (
-          <ActionsBar
-            isInTrashList={isInTrashList}
-            selectedCount={itemSelector.items.length}
-            openMoveDialog={hasSelectedProjects ? null : openMoveDialog}
-            openWhenDialog={openWhenDialog}
-            openDeadlineDialog={openDeadlineDialog}
-            markAsCompleted={() => markSelectedItemsAs('completed')}
-            markAsNew={() => markSelectedItemsAs('new')}
-            markAsCanceled={() => markSelectedItemsAs('canceled')}
-            delete={deleteSelectedItems}
-            undelete={undeleteSelectedItems}
-          />
-        )}
+        <AnimatePresence>
+          {isActionsBarShown && (
+            <ActionsBar
+              isInTrashList={isInTrashList}
+              selectedCount={itemSelector.items.length}
+              openMoveDialog={hasSelectedProjects ? null : openMoveDialog}
+              openWhenDialog={openWhenDialog}
+              openDeadlineDialog={openDeadlineDialog}
+              markAsCompleted={() => markSelectedItemsAs('completed')}
+              markAsNew={() => markSelectedItemsAs('new')}
+              markAsCanceled={() => markSelectedItemsAs('canceled')}
+              delete={deleteSelectedItems}
+              undelete={undeleteSelectedItems}
+            />
+          )}
+        </AnimatePresence>
       </div>
 
       {isShortcutsDialogOpen && <ShortcutsDialog close={() => setIsShortcutsDialogOpen(false)} />}
@@ -397,27 +409,43 @@ export function AppContainer({
       )}
 
       {canCreateTask && (
-        <div className={clsx('c-floating-button', compact && isActionsBarShown && 'is-hidden')}>
-          <div
-            ref={tooltip.refs.setReference}
-            className="c-floating-button__inner"
-            {...tooltip.getReferenceProps({ onClick: createNewTask })}
+        <div
+          className="c-floating-button"
+          // While hidden, the whole fixed-position box (not just the faded button) must let taps through
+          // to the compact actions bar underneath it.
+          style={isFloatingButtonHidden ? { pointerEvents: 'none' } : undefined}
+        >
+          {/* The crossfade lives on this wrapper, not `.c-floating-button__inner`: that element keeps
+              its own CSS `transition` on `transform`/`opacity` for hover/active feedback, and motion's
+              inline styles would otherwise fight (and win over) that CSS transition on the same
+              properties. */}
+          <m.div
+            variants={pop}
+            initial={false}
+            animate={isFloatingButtonHidden ? 'exit' : 'animate'}
+            aria-hidden={isFloatingButtonHidden || undefined}
           >
-            <Icon name="plus" className="c-floating-button__iner__icon" />
+            <div
+              ref={tooltip.refs.setReference}
+              className="c-floating-button__inner"
+              {...tooltip.getReferenceProps({ onClick: createNewTask })}
+            >
+              <Icon name="plus" className="c-floating-button__iner__icon" />
 
-            {tooltip.isMounted && (
-              <FloatingPortal>
-                <div
-                  ref={tooltip.refs.setFloating}
-                  style={{ ...tooltip.floatingStyles, ...tooltip.transitionStyles }}
-                  className="c-tooltip"
-                  {...tooltip.getFloatingProps()}
-                >
-                  Create New To-Do
-                </div>
-              </FloatingPortal>
-            )}
-          </div>
+              {tooltip.isMounted && (
+                <FloatingPortal>
+                  <div
+                    ref={tooltip.refs.setFloating}
+                    style={{ ...tooltip.floatingStyles, ...tooltip.transitionStyles }}
+                    className="c-tooltip"
+                    {...tooltip.getFloatingProps()}
+                  >
+                    Create New To-Do
+                  </div>
+                </FloatingPortal>
+              )}
+            </div>
+          </m.div>
         </div>
       )}
     </div>

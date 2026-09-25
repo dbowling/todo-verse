@@ -1,8 +1,14 @@
+/* Track M (M2): this positions the bar; `.c-actions-bar__inner` (an `m.div` in `ActionsBar.tsx`) carries
+   the visual styling and is what actually animates, so motion's own `transform` (the `slideUp` `y`) never
+   fights this element's CSS `transform: translateX(-50%)`. */
 .c-actions-bar {
   position: absolute;
   bottom: rem(16px);
   left: 50%;
   transform: translateX(-50%);
+}
+
+.c-actions-bar__inner {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -73,6 +79,9 @@
     right: 0;
     bottom: 0;
     transform: none;
+  }
+
+  .c-actions-bar__inner {
     justify-content: space-between;
     border-radius: 0;
     padding-bottom: env(safe-area-inset-bottom);

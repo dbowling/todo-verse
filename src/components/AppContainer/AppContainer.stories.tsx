@@ -107,7 +107,8 @@ export const CompactSelectionMode: Story = {
     const doneButton = canvasElement.querySelector('[data-test-selection-done]') as HTMLElement;
     tap(doneButton);
 
-    await expect(canvas.queryByText('2 selected')).not.toBeInTheDocument();
+    // Track M (M2): the actions bar exits via `AnimatePresence`, so it unmounts a frame after "Done".
+    await waitFor(() => expect(canvas.queryByText('2 selected')).not.toBeInTheDocument());
     expect(canvas.queryByText('Select All')).not.toBeInTheDocument();
     expect(await canvas.findByText('Select')).toBeInTheDocument();
   }

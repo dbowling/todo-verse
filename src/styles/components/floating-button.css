@@ -6,16 +6,15 @@
   z-index: var(--z-index-floating-button);
 }
 
-/* MOBILE_SPEC.md §4: offset by the safe areas, and hidden while the actions bar is visible (the actions
-   bar becomes a full-width bottom toolbar on compact — see `actions-bar.css`, batch b). */
+/* MOBILE_SPEC.md §4: offset by the safe areas. While the actions bar is visible (the actions bar
+   becomes a full-width bottom toolbar on compact — see `actions-bar.css`, batch b), `AppContainer.tsx`
+   crossfades an `m.div` wrapping `.c-floating-button__inner` out with the `pop` preset (Track M, M2)
+   instead of the `.is-hidden` (`display: none`) this used to toggle — kept off `.c-floating-button__inner`
+   itself so motion's inline styles don't fight this element's own `transition` below. */
 @media (max-width: 767px) {
   .c-floating-button {
     padding-bottom: max(rem(20px), env(safe-area-inset-bottom));
     padding-right: max(rem(20px), env(safe-area-inset-right));
-
-    &.is-hidden {
-      display: none;
-    }
   }
 }
 
