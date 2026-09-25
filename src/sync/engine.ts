@@ -167,6 +167,10 @@ export class SyncEngine {
   private cacheTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingCacheData: ThingsData | null = null;
   private stopped = false;
+  /** Bumped by `stop()`; a `start()` in flight when that happens checks this after each await and bails
+   * out without side effects — makes `start()`/`stop()` safe to call back-to-back the way React
+   * StrictMode's mount → cleanup → mount does. */
+  private generation = 0;
 
   private readonly listeners = new Set<() => void>();
   private snapshot: SyncSnapshot;
@@ -210,10 +214,13 @@ export class SyncEngine {
   // -- Public API --------------------------------------------------------
 
   async start(): Promise<void> {
+    const generation = ++this.generation;
+    this.stopped = false;
     this.setPhase('starting');
     this.addLog('starting');
 
     const { outbox, unmigratable } = await Outbox.open(this.store, this.userId);
+    if (generation !== this.generation) return; // superseded by a stop() while this was loading
     this.outbox = outbox;
     if (unmigratable !== null) {
       await this.quarantineStore.addRaw(
@@ -275,10 +282,17 @@ export class SyncEngine {
 
     this.setPhase('connecting');
     await this.inbound.start();
+    if (generation !== this.generation) {
+      // A stop() landed while the realtime subscriptions were still being set up — tear them back down
+      // rather than leaving a superseded engine instance's sockets open.
+      await this.inbound.stop();
+      return;
+    }
     this.emit();
   }
 
   async stop(): Promise<void> {
+    this.generation++;
     this.stopped = true;
     this.resync?.stop();
     await this.inbound?.stop();

@@ -43,7 +43,7 @@ export function PersistedApp() {
       onLocalChange={({ next }) => saver.save(next)}
     >
       <ThingsApp />
-      {import.meta.env.DEV && <DevMenu onReplaceAll={data => saver.saveNow(data)} />}
+      {import.meta.env.DEV && <DevMenu mode="local" onReplaceAll={data => saver.saveNow(data)} />}
     </ThingsProvider>
   );
 }

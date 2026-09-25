@@ -721,17 +721,22 @@ export interface KeyValueStore {
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 
-**B5b checkpoint (2026-09-25):** steps 1–4 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
-and this commit). Step 4 (engine) is complete: `inbound.ts`, `resync.ts`, `tagMerge.ts`, the persisted
-meta/cache/recovery state (`persist.ts`), and `engine.ts`'s `SyncEngine` state machine + flush loop, each
-with unit tests (state machine, resync, tag merge, persistence ordering, and the §11 error paths —
-quarantine + isolation, `alreadyExists` rewrite, 429 backoff, 401). Next is step 5 (app wiring:
-`status.ts`, `SyncedApp.tsx`, the `VITE_SYNC` switch, `DevMenu`'s `mode` prop).
+**B5b checkpoint (2026-09-25):** steps 1–5 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
+`aa59946`, and this commit). Step 5 (app wiring) is complete: `status.ts` (`SyncContext`, `useSyncStatus`,
+`useSyncSnapshot`, `useRecordSyncIssues`, `useSyncActions`), `SyncedApp.tsx` (opens the last user's cache
+from `IndexedDbStore` immediately, dev auto-login, constructs and starts a `SyncEngine`, StrictMode-safe),
+the `VITE_SYNC` switch in `main.tsx`/`.env.development`/`vite-env.d.ts`, and `DevMenu`'s `mode` prop (local
+keeps Reset/Import, PocketBase mode keeps only Export JSON — no "Sync panel" item yet, since there's
+nothing to open until step 7; omitted rather than rendered disabled). Next is step 6 (integration tests).
 
 Open follow-ups from review: an unmigratable outbox is quarantined with a synthetic `seq: -1` entry holding
 the raw value (B7 must display it); `toDayField` is duplicated in `scripts/export-fixtures.ts` and
 `src/sync/mappers.ts` on purpose (the script runs without a build step); `onDataChange` is tested through a
-Storybook play function (`src/state/ThingsProvider.stories.tsx`) because the unit project has no DOM.
+Storybook play function (`src/state/ThingsProvider.stories.tsx`) because the unit project has no DOM —
+`status.ts`'s hooks and `SyncedApp.tsx` are untested for the same reason (no DOM in the unit project, no
+React Testing Library in this repo); `engine.ts` gained a `generation` counter in `start()`/`stop()` so a
+React StrictMode mount → cleanup → mount can't leave a superseded engine instance's realtime subscriptions
+running.
 `outbox.ts` gained `rewriteCreateAsUpdate` (B5b.4) alongside the existing `rewriteTag`, for the §11
 lost-response retry — the engine rewrites the _durable_ outbox unit, not just the one in-flight request,
 so a later retry doesn't resend it as a `create` again.

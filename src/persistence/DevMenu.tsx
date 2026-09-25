@@ -6,16 +6,26 @@ import type { ThingsData } from '../models/types';
 import { buildSnapshotJson, parseSnapshotJson } from './transfer';
 
 export interface DevMenuProps {
-  /** `sync.replaceAll` is a remote-origin action (DATA_MODEL.md §6 "Echo prevention"), so it never fires
-   * `onLocalChange` — this is how reset/import get saved to storage anyway. */
-  onReplaceAll(data: ThingsData): void;
+  /** §5: which root rendered this — `PersistedApp` (local mode, W1) or `SyncedApp` (PocketBase mode, B5b).
+   * Picks which items show: local mode keeps Reset/Import (there's no server to reconcile with);
+   * PocketBase mode drops both (a local `replaceAll` would just get overwritten by the next resync) and
+   * keeps Export JSON. Defaults to `'local'` so every existing call site (only `PersistedApp`, today)
+   * keeps working unchanged. */
+  mode?: 'local' | 'pocketbase';
+  /** Local mode only: `sync.replaceAll` is a remote-origin action (DATA_MODEL.md §6 "Echo prevention"), so
+   * it never fires `onLocalChange` — this is how reset/import get saved to storage anyway. Omitted (and
+   * unused) in PocketBase mode, which has no Reset/Import items to call it from. */
+  onReplaceAll?(data: ThingsData): void;
 }
 
-/** Dev-only corner tool (roadmap W1) for iterating on UI/schema in the browser: reset to the fixtures,
- * or export/import a full snapshot as JSON. Rendered only from `PersistedApp` (`import.meta.env.DEV`
- * guarded there), so it never appears in a production build, and never in Storybook, which renders
- * stories directly against `ThingsProvider` and never imports `PersistedApp`. */
-export function DevMenu({ onReplaceAll }: DevMenuProps) {
+/** Dev-only corner tool (roadmap W1/B5b) for iterating on UI/schema in the browser: in local mode, reset to
+ * the fixtures or export/import a full snapshot as JSON; in PocketBase mode, export the current data as
+ * JSON (a "Sync panel" link belongs here too, per SYNC_DESIGN.md §16 step 7 — not built yet, so this step
+ * omits it rather than rendering a disabled placeholder for something that doesn't exist). Rendered only
+ * from `PersistedApp`/`SyncedApp` (`import.meta.env.DEV` guarded there), so it never appears in a
+ * production build, and never in Storybook, which renders stories directly against `ThingsProvider` and
+ * never imports either root. */
+export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
   const { data, sync } = useThings();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +34,7 @@ export function DevMenu({ onReplaceAll }: DevMenuProps) {
   const handleReset = () => {
     if (!window.confirm('Reset to sample data? This replaces everything currently stored.')) return;
     sync.replaceAll(sampleData);
-    onReplaceAll(sampleData);
+    onReplaceAll?.(sampleData);
     setError(null);
     setOpen(false);
   };
@@ -53,7 +63,7 @@ export function DevMenu({ onReplaceAll }: DevMenuProps) {
     try {
       const imported = parseSnapshotJson(await file.text());
       sync.replaceAll(imported);
-      onReplaceAll(imported);
+      onReplaceAll?.(imported);
       setError(null);
       setOpen(false);
     } catch (err) {
@@ -77,23 +87,29 @@ export function DevMenu({ onReplaceAll }: DevMenuProps) {
       </button>
       {open && (
         <div className="c-dev-menu__panel">
-          <button type="button" className="c-dev-menu__action" onClick={handleReset}>
-            Reset to sample data
-          </button>
+          {mode === 'local' && (
+            <button type="button" className="c-dev-menu__action" onClick={handleReset}>
+              Reset to sample data
+            </button>
+          )}
           <button type="button" className="c-dev-menu__action" onClick={handleExport}>
             Export JSON
           </button>
-          <button type="button" className="c-dev-menu__action" onClick={handleImportClick}>
-            Import JSON
-          </button>
+          {mode === 'local' && (
+            <button type="button" className="c-dev-menu__action" onClick={handleImportClick}>
+              Import JSON
+            </button>
+          )}
           {error && <p className="c-dev-menu__error">{error}</p>}
-          <input
-            ref={fileInputRef}
-            className="c-dev-menu__file-input"
-            type="file"
-            accept="application/json"
-            onChange={event => void handleFileChange(event)}
-          />
+          {mode === 'local' && (
+            <input
+              ref={fileInputRef}
+              className="c-dev-menu__file-input"
+              type="file"
+              accept="application/json"
+              onChange={event => void handleFileChange(event)}
+            />
+          )}
         </div>
       )}
     </div>
