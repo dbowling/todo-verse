@@ -13,14 +13,6 @@
   background: rgba(0, 0, 0, 0.2);
   -moz-osx-font-smoothing: grayscale;
   -webkit-font-smoothing: antialiased;
-
-  &.is-transitioning-in {
-    animation: fade-in 150ms;
-  }
-
-  &.is-transitioning-out {
-    animation: fade-in 150ms reverse;
-  }
 }
 
 .c-dialog__inner {
@@ -33,14 +25,6 @@
   box-shadow:
     0 0 1px 1px rgba(0, 0, 0, 0.12),
     0 rem(2px) rem(12px) rgba(0, 0, 0, 0.12);
-
-  .is-transitioning-in > & {
-    animation: drop-fade-below 150ms;
-  }
-
-  .is-transitioning-out > & {
-    animation: drop-fade-below 150ms reverse;
-  }
 }
 
 .c-dialog__header {

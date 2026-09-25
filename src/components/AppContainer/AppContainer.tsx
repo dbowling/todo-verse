@@ -400,13 +400,17 @@ export function AppContainer({
         </AnimatePresence>
       </div>
 
-      {isShortcutsDialogOpen && <ShortcutsDialog close={() => setIsShortcutsDialogOpen(false)} />}
+      <AnimatePresence>
+        {isShortcutsDialogOpen && <ShortcutsDialog close={() => setIsShortcutsDialogOpen(false)} />}
+      </AnimatePresence>
 
-      {modal && (
-        <ModalDialog title={modal.title} close={closeModal}>
-          {modal.body}
-        </ModalDialog>
-      )}
+      <AnimatePresence>
+        {modal && (
+          <ModalDialog title={modal.title} close={closeModal}>
+            {modal.body}
+          </ModalDialog>
+        )}
+      </AnimatePresence>
 
       {canCreateTask && (
         <div
