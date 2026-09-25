@@ -81,7 +81,11 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
   const tags = project ? tagsForProject(project, data, now) : tagsForView(view, data, now);
 
   function getAllItemElements(): HTMLElement[] {
-    return Array.from(document.querySelectorAll<HTMLElement>('.js-item'));
+    // Excludes rows `ItemsList`'s `SortableItem` is animating out (`data-exiting`, UX_IMPROVEMENTS.md
+    // M1): they're still in the DOM mid-exit-animation but must not be reachable by arrow-key selection.
+    return Array.from(document.querySelectorAll<HTMLElement>('.js-item')).filter(
+      element => !element.closest('[data-exiting]')
+    );
   }
 
   function selectOnlyElement(element?: HTMLElement) {
