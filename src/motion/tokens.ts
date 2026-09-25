@@ -19,3 +19,10 @@ export const easings = {
   /** Use on exit: starts gently, accelerates away. */
   easeIn: [0.4, 0, 1, 1] as const
 } as const;
+
+/**
+ * Milliseconds a completed to-do stays visible and checked before it's actually marked complete and
+ * the M1 list-row exit takes over (UX_IMPROVEMENTS.md M9). Timer-based, not an animation, so it isn't
+ * affected by `MotionGlobalConfig.skipAnimations`.
+ */
+export const completionLingerMs = 500;
