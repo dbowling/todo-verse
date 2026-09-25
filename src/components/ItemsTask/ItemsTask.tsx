@@ -2,9 +2,11 @@ import {
   useEffect,
   useRef,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode
 } from 'react';
 import clsx from 'clsx';
+import { AnimatePresence, m, useIsPresent, type Variants } from 'motion/react';
 import type { Task } from '../../models/types';
 import {
   isCanceled,
@@ -13,6 +15,7 @@ import {
   isTaskShownInProjectSomeday
 } from '../../models/selectors';
 import { useItemSelector, useTaskEditor, useThings } from '../../state';
+import { collapse, durations, easings } from '../../motion';
 import { TaskForm } from '../TaskForm';
 import { TaskInfo } from '../TaskInfo';
 
@@ -23,6 +26,35 @@ import { TaskInfo } from '../TaskInfo';
 // `class=(if (is-selected item) 'is-selected')`) lives one level up, in `ItemsList`'s `SortableItem` —
 // this component only renders what `items-task.hbs`'s own root renders, unchanged (`c-item js-item`
 // plus its `classNameBindings`, and `data-item-id`).
+//
+// The Ember source animated the `TaskInfo`/`TaskForm` swap's height with `ember-animated`; that's
+// replaced by `motion`'s `AnimatePresence` (no `layout` prop — this row already sits inside dnd-kit's
+// `SortableItem`) wrapping each side in an `m.div` with the shared `collapse` preset (UX_IMPROVEMENTS.md
+// M5). Both sides stay in flow during the swap (not `mode="popLayout"`, which pops the exiting side out
+// of flow and makes the row snap to the new height), and the exit uses the enter's easing, so the
+// outgoing side's shrink and the incoming side's growth sum to one smooth height change. `.c-item`'s own `transition: all` still handles the padding/margin/
+// box-shadow change from `is-editing`, tuned to the same `base` duration so both finish together.
+
+const editorSwap: Variants = {
+  ...collapse,
+  exit: {
+    height: 0,
+    opacity: 0,
+    overflow: 'hidden',
+    transition: { duration: durations.base, ease: easings.easeOut }
+  }
+};
+
+// One side of the `TaskInfo`/`TaskForm` swap. `inert` while it animates out, so the outgoing form can't
+// take focus or clicks.
+function EditorSwapSide({ children }: { children: ReactNode }) {
+  const isPresent = useIsPresent();
+  return (
+    <m.div variants={editorSwap} initial="initial" animate="animate" exit="exit" inert={!isPresent}>
+      {children}
+    </m.div>
+  );
+}
 
 export interface ItemsTaskProps {
   task: Task;
@@ -161,16 +193,22 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
       onDoubleClick={startEditing}
       onClick={handleClick}
     >
-      {editing ? (
-        <TaskForm placeholder={placeholder} stopEditing={stopEditing} />
-      ) : (
-        <TaskInfo
-          task={task}
-          placeholder={placeholder}
-          isProjectShown={isProjectShown}
-          toggleCheckbox={toggleCheckbox}
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {editing ? (
+          <EditorSwapSide key="form">
+            <TaskForm placeholder={placeholder} stopEditing={stopEditing} />
+          </EditorSwapSide>
+        ) : (
+          <EditorSwapSide key="info">
+            <TaskInfo
+              task={task}
+              placeholder={placeholder}
+              isProjectShown={isProjectShown}
+              toggleCheckbox={toggleCheckbox}
+            />
+          </EditorSwapSide>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
