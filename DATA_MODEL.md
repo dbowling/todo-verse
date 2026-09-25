@@ -240,6 +240,9 @@ The sidebar project list and the subtasks list are reordered the same way (subta
 | `destroyDeletedItems()` ("Empty Trash") | Hard-deletes every item with `isDeleted=true`, **and every task whose project is being hard-deleted** |
 | `deleteTag(id)`                         | Removes the tag and strips its id from every task's and project's `tagIds`                            |
 
+After roadmap W2, the server never hard-deletes on a client's behalf: Empty Trash and tag deletes are sent as
+tombstones (see SYNC_DESIGN.md §6). The client-side behavior in this table is unchanged.
+
 ### 3.5 Editing
 
 | Action                                       | Effect                                                                                                                                                                                                      |
@@ -426,6 +429,11 @@ users east or west of UTC. Pick one convention and apply it in the mapper:
 
 ## 6. Sync strategy
 
+> **The adapter design is [`SYNC_DESIGN.md`](SYNC_DESIGN.md).** This section defines the store's sync contract
+> (`onLocalChange`, `syncRef`, echo prevention), which stays authoritative. Where the adapter guidance below
+> differs from SYNC_DESIGN.md (the write queue, permanent failures, which are quarantined rather than dropped,
+> deletes, which become tombstones after W2, and the tag-merge flow), SYNC_DESIGN.md wins.
+
 The store is already shaped for a multi-device realtime backend: ordering is conflict-free (§3.3), ids are
 client-generated in PocketBase's own format (§1.8), edits are sent as field-level patches (§3.6), and
 `ThingsProvider` exposes an explicit outbound/inbound adapter contract. Nothing in `things-clone` talks to a
@@ -485,7 +493,8 @@ there's nothing to "wait for" before showing the change. The adapter should pers
 are failing, so a change survives a page reload before it reaches the server. On a **permanent** failure (not a
 transient network error — e.g. a validation or permission rejection that will never succeed as-is), the safest
 recovery is to refetch the user's data and call `replaceAll`, discarding the queued write, rather than retrying
-something that can't succeed.
+something that can't succeed. (Superseded: SYNC_DESIGN.md D3 quarantines the write and surfaces it in the sync
+panel instead.)
 
 #### Inbound
 

@@ -22,7 +22,7 @@ src/components/ThingsApp/     The full working app
 src/state/                    ThingsProvider + reducer + sync hooks (onLocalChange, syncRef)
 src/models/                   Types and pure selectors
 src/persistence/              Browser persistence: snapshot storage + client schema migrations (W1)
-src/sync/                     PocketBase adapter (planned, roadmap B5); src/sync/pb-types.ts is generated (B1)
+src/sync/                     PocketBase sync engine (designed in SYNC_DESIGN.md, built in W2/B5/B7); pb-types.ts is generated (B1)
 src/fixtures/                 Sample data used by stories
 src/styles/                   Original CSS (BEM/ITCSS), processed by PostCSS
 backend/                      Go module: PocketBase + migrations + tests (B1) — see backend/CLAUDE.md
@@ -32,7 +32,8 @@ deploy/                       Caddyfile, systemd unit, backup script (deferred, 
 
 Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan and task status), `CONVERSION_SPEC.md` (component
 conventions), `DATA_MODEL.md` (entities, business rules, PocketBase schema, sync strategy), `MOBILE_SPEC.md` (compact
-layout and touch behavior, drives A4), `SYNC_DESIGN.md` (sync engine brief; B4 is deferred).
+layout and touch behavior, drives A4), `SYNC_DESIGN.md` (sync engine design, B4), `src/sync/README.md` (how sync
+works, start here).
 
 ## Commands
 
@@ -111,4 +112,5 @@ One commit per roadmap task. Reference the task id in the message (e.g. `Add app
 
 ## Area guides
 
-`backend/CLAUDE.md` covers the Go backend (B1) and `src-tauri/CLAUDE.md` covers the Tauri shell (A1).
+`backend/CLAUDE.md` covers the Go backend (B1), `src-tauri/CLAUDE.md` covers the Tauri shell (A1), and
+`src/sync/CLAUDE.md` covers the sync engine.

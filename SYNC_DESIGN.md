@@ -1,151 +1,733 @@
-# Sync Engine Design (B4): brief
+# Sync Engine Design (B4)
 
-> **Status: in progress** (resumed 2026-09-25). This file is the brief for roadmap task **B4**. It collects the goal, the
-> constraints already discovered, and the decisions the design must make. When B4 is picked up, Opus turns it into
-> the full design and test plan in this same file, replacing the "Open design decisions" section with the decisions
-> made. The adapter is then implemented in **B5**.
+> **Status: designed** (2026-09-25). This is the design and test plan for roadmap task **B4**. It is implemented
+> in **W2** (tombstones), **B5** (the adapter) and **B7** (the sync panel); see [§16](#16-implementation-tasks).
+> The store contract it builds on is [DATA_MODEL.md §6](DATA_MODEL.md#6-sync-strategy); where the two disagree
+> about adapter behavior (write queue, permanent failures, deletes, the tag-merge flow), **this file wins**.
+> For a shorter, task-oriented tour, see [`src/sync/README.md`](src/sync/README.md).
 
-## Goal
+## Contents
 
-Keep the in-memory store (`ThingsProvider`) and PocketBase in agreement across several devices (Mac app, iPhone
+1. [Goal](#1-goal)
+2. [Decisions](#2-decisions)
+3. [Constraints](#3-constraints)
+4. [Architecture](#4-architecture)
+5. [Modes and sample data](#5-modes-and-sample-data)
+6. [Tombstones: every delete is soft](#6-tombstones-every-delete-is-soft)
+7. [Persisted state](#7-persisted-state)
+8. [Outbound: outbox, coalescing, flush](#8-outbound-outbox-coalescing-flush)
+9. [Inbound and the rebase overlay](#9-inbound-and-the-rebase-overlay)
+10. [Resync and rollback detection](#10-resync-and-rollback-detection)
+11. [Errors and retry](#11-errors-and-retry)
+12. [Duplicate tag names](#12-duplicate-tag-names)
+13. [Auth lifecycle](#13-auth-lifecycle)
+14. [Engine state machine and status](#14-engine-state-machine-and-status)
+15. [Module layout and interfaces](#15-module-layout-and-interfaces)
+16. [Implementation tasks](#16-implementation-tasks)
+17. [Test plan](#17-test-plan)
+
+---
+
+## 1. Goal
+
+Keep the in-memory store (`ThingsProvider`) and PocketBase in agreement across a user's devices (Mac app, iPhone
 app, browser):
 
-- without losing an edit
-- while offline for hours
-- with changes appearing on other devices within a second or two when online
+- **without losing an edit** (nothing is dropped silently: a write is either confirmed, still queued, or
+  quarantined where you can see it)
+- **while offline for hours** (the app opens from its local cache and keeps queueing)
+- **with changes appearing on other devices within a second or two** when online
 
-## Value
+## 2. Decisions
 
-- **Makes Toverse a multi-device app.** Today every change is lost on reload; after B4/B5 the same data is on the
-  Mac and the iPhone.
-- **Prevents silent data loss,** the most damaging failure an app like this can have. A badly designed queue or
-  reconnect path drops edits, or resurrects deleted items, without anyone noticing.
-- **Unblocks the rest of the roadmap:**
-  - B5 (the adapter)
-  - B6 (login and session)
-  - A5 (durable storage for the queue and token)
-  - I1 and I2 (integration and two-device verification)
+Settled with the owner on 2026-09-25, plus the engineering decisions this design makes.
 
-## Dependencies
+| #   | Topic                      | Decision                                                                                                                                                                                                                               |
+| --- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Role of local data         | **Offline cache.** PocketBase is the source of truth. The device keeps a cache of the last known data plus an outbox of unconfirmed writes, so it can open and edit offline                                                            |
+| D2  | First sign-in              | **Server wins.** Nothing is uploaded automatically. The W1 local-only snapshot is not migrated                                                                                                                                         |
+| D3  | Permanently rejected write | **Quarantine and surface.** The write moves to a persisted quarantine list shown in the sync panel (retry, discard, export). The affected records are refetched so the UI shows the server's truth                                     |
+| D4  | Deletes                    | **Tombstones for every delete** (Empty Trash, tag delete, tag merge). Clients can't hard-delete; the API `deleteRule` is locked. See [§6](#6-tombstones-every-delete-is-soft)                                                          |
+| D5  | Tombstone lifetime         | **Kept forever** for now. Garbage collection is a deferred v2 task (ROADMAP → Deferred tasks → V2-GC)                                                                                                                                  |
+| D6  | Server rollback            | **Server wins, plus a recovery slot.** When a resync detects the server went backwards, the device saves its previous cache and outbox as a recovery slot (exportable), then accepts the server's data. It never pauses                |
+| D7  | Out-of-sync UI             | **A sync panel** listing pending uploads, quarantined writes and recovery slots, linked from the dev menu for now. See [§14](#14-engine-state-machine-and-status)                                                                      |
+| D8  | Logout                     | **Per-user cache is kept.** Logout drops only the token; signing back in as the same user resumes the outbox. A separate "Log out and erase" warns and offers an export when anything is unsent                                        |
+| D9  | Ordering                   | **Lexicographic fractional keys, unchanged.** `order` is compared with plain `<`/`>` ([DATA_MODEL §3.3](DATA_MODEL.md#33-ordering)). No sync path ever generates or rewrites an `order` key; a drag syncs as exactly one record update |
+| D10 | Queue model                | **Outbox of units.** One unit per `onLocalChange` event, persisted as-is; coalescing happens when a batch is built, not in storage. Pending fields are derived from the outbox for the overlay                                         |
+| D11 | Own echoes                 | **Overlay, not echo detection.** Every inbound record is rebased under the device's pending fields before it reaches the store, so an echo (or any stale event) can't clobber a newer local edit. No request ids                       |
+| D12 | Resync                     | **Probe, then delta** (`updated >= cursor − 30 s`); a full refetch on first load, on suspected rollback, and once a day                                                                                                                |
+| D13 | Server-side time           | Nothing server-side reads or writes the Upcoming → Today bucket ([DATA_MODEL §5.5](DATA_MODEL.md#55-server-side-jobs-optional)). All time math stays on the device                                                                     |
 
-| Needs                                                                                        | Status                 |
-| -------------------------------------------------------------------------------------------- | ---------------------- |
-| P0.2: Vitest, for the design's test plan                                                     | Done                   |
-| B1: schema, rules, generated `pb-types.ts`                                                   | Done                   |
-| B3: observed PocketBase behavior (status codes, batch semantics)                             | Done, summarized below |
-| DATA_MODEL.md §6: the store's sync contract (`onLocalChange`, `syncRef`, `useThings().sync`) | Done                   |
+## 3. Constraints
 
-**Blocks:** B5, B6, A5, I1, I2.
+Facts the design rests on. Server facts are pinned by Go tests in `backend/api_rules_test.go` (B3) and
+`backend/sync_behavior_test.go` (B4 spike), so a PocketBase upgrade that changes them fails `mise run check`.
 
-## What already exists (the contract the design must use)
+**Batch API** (`backend/migrations/1758700005_app_settings.go`)
 
-- **Outbound:** `ThingsProvider`'s `onLocalChange({ action, changes, prev, next })` fires once per local action.
-  `changes` is a field-level `Change[]` from `diffThingsData`, ordered so it's safe to apply in sequence (tag,
-  project, task creates; updates; then task, project, tag deletes).
-- **Inbound:** `syncRef` / `useThings().sync` exposes `applyRemoteUpsert`, `applyRemoteDelete`, `replaceAll` and
-  `mergeTag`. These are remote-origin actions, so they **never** trigger `onLocalChange`, which prevents echoes.
-- **Task editor:** it commits only changed fields (`changes()`), so a stale draft doesn't overwrite another
-  device's edits.
-- **Ids** are client-generated in PocketBase format, so creates keep their id.
-- **Ordering** uses fractional-index keys, so a reorder writes only the moved item.
-- **Mapping and dates:** record ⇄ client mapping and the date convention (day-only fields at UTC noon) are in
-  DATA_MODEL.md §5.3–§5.4. The generated record types are in `src/sync/pb-types.ts`.
+- Enabled and transactional: any failing sub-request rolls back the whole batch; later sub-requests see earlier
+  ones. Limits: 200 sub-requests, 8 MB body, 10 s timeout.
+- **The outer status hides the real failure.** A failed batch always answers **400**; the failing sub-request's
+  real status (404, 429, 400…) and error are nested at `data.requests.<index>.response`
+  (`TestSyncBehaviorBatchNonexistentId*`, `TestSyncBehaviorBatchUniqueTagViolationFailsWholeBatch`).
+- A duplicate tag name inside a batch fails with `validation_not_unique` on `name` and rolls back everything.
 
-## Constraints discovered so far
+**Rate limits** (per minute, **per client IP only**, auth is ignored: `TestSyncBehaviorRateLimitIsPerIPNotPerAuthRecord`)
 
-**PocketBase server (v0.40.4, see `backend/migrations`):**
+| Rule         | Limit | Applies to                                                                                                                                 |
+| ------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/api/batch` | 30    | each batch request                                                                                                                         |
+| `*:create`   | 60    | **each create, including sub-requests inside a batch**, bucketed per collection (`TestSyncBehaviorBatchCreatesCountTowardCreateRateLimit`) |
+| `/api/`      | 300   | every other request, and each non-create sub-request, bucketed per collection and action                                                   |
+| `*:auth`     | 10    | password auth and refresh                                                                                                                  |
 
-- **Batch API:** enabled and transactional. A failing sub-request rolls back the whole batch, and later
-  sub-requests see earlier ones in the same batch (verified in B3).
-- **Batch limits:** 200 requests per batch, 8 MB body, 10 s timeout.
-- **Rate limits, per client IP per minute:** `*:auth` 10, `*:create` 60, `/api/batch` **30**, `/api/` 300.
-  Sending one batch per local action can exceed 30 batches a minute during fast editing, so **outbound events
-  must be coalesced**.
+- A limited request gets **429** `{"status":429,"message":"Too Many Requests.","data":{}}` with **no
+  `Retry-After`** (`TestSyncBehaviorRateLimitResponseShapeHasNoRetryAfter`).
+- The budget is shared by every device behind one IP (a home NAT, or Caddy without `TrustedProxy`), so the
+  client uses only about two thirds of each limit ([§8.4](#84-flush-policy-and-rate-budget)).
 
-**PocketBase client and realtime:**
+**Realtime** (SSE, `apis/realtime.go`)
 
-- **Rule denials (from B3):**
-  - A view, update or delete denied by a rule returns **404**, which looks exactly like "not found".
-  - A create denied by a rule returns **400** with empty `data`, whereas a validation 400 has fields in `data`.
-- **Realtime:**
-  - It's SSE and respects the list/view rules.
-  - PocketBase closes connections after about **30 minutes** by design (v0.38+), so reconnecting is normal, not
-    an error.
-  - Realtime auth is dropped when the password changes.
-  - PocketBase does **not** replay events missed while disconnected.
-- **JS SDK auto-cancellation:** the SDK cancels duplicate in-flight requests by default. Use
-  `autoCancellation(false)`.
+- On connect the server sends `PB_CONNECT` with a `clientId`. Subscriptions aren't kept across reconnects; the JS
+  SDK resubmits them itself after `PB_CONNECT` and reconnects with backoff forever. **Recheck this against the SDK
+  version B5 pins**: the spike read v0.26.5 from another project.
+- The server closes a connection after **5 minutes idle** or **30 minutes** total. Proxies can close it sooner.
+  Missed events are **not replayed**.
+- Events are broadcast **after the transaction commits**, in sub-request order, and can reach a subscriber
+  **before** the sender's batch response arrives (measured: events at 11–12 ms, response at 16 ms). A
+  rolled-back batch broadcasts nothing.
+- Create, update and delete events all carry the full record. A cascade delete emits one delete event per
+  cascaded record.
+- Realtime respects the list/view rules, and auth for realtime is dropped when the password changes.
 
-**Platform:**
+**Records**
 
-- iOS suspends the web view in the background. SSE dies silently, and timers stop.
-- `localStorage` and IndexedDB can be evicted on iOS. Durable storage comes from A5 (Tauri store or SQLite),
-  behind an interface this design defines.
+- `updated` has millisecond precision and is set by the server. **It bumps on every save, even a no-op one**
+  (`TestSyncBehaviorUpdatedBumpsOnNoOpSave`), so it says "saved", not "changed".
+- A view, update or delete denied by a rule returns **404** (the same as "not found"); a create denied by a rule
+  returns **400** with empty `data` (B3).
+- Auth tokens last **5 days** (PocketBase's default for auth collections).
 
-**Deployment (B8, deferred):**
+**Platform**
 
-- Nothing sync-relevant is configured in `deploy/`. Batch limits and rate limits come from `backend/migrations/1758700005_app_settings.go`.
-- **The rate-limit budget is shared between devices.** Behind Caddy without `TrustedProxy`, every client shares
-  Caddy's IP. Even with it, devices on one home network share a NAT IP. So design the flush policy for one 30
-  batches/min budget across all of a user's devices.
-- **The realtime connection can drop at any time.** Proxy timeouts can close SSE well before PocketBase's ~30-minute
-  cap. Resync on every reconnect, and never rely on a particular reconnect cadence.
-- **The server can move backwards in time.** Restoring a `pb_data` backup leaves devices holding data (and queued
-  writes) newer than the server. The design must define what happens then.
-- CORS, HTTPS and CSP affect I1, not sync logic.
+- iOS suspends the web view in the background: SSE dies silently and timers stop.
+- `localStorage` (5 MB) and IndexedDB can be evicted on iOS. Durable storage for the Tauri apps is A5, behind the
+  `KeyValueStore` interface in [§15](#15-module-layout-and-interfaces).
+- The JS SDK cancels duplicate in-flight requests by default: create the client with `autoCancellation(false)`.
 
-**Data rules** (DATA_MODEL.md §6):
+**Deployment** (B8, deferred; see ROADMAP → Deferred tasks)
 
-- **Conflicts:** last write wins per field. Subtasks are a whole JSON array, so the last write wins for the
-  whole array.
-- **Duplicate tag names:** a concurrent create of the same name hits the case-insensitive unique index. The
-  adapter resolves it with `mergeTag`, then sends the affected items' `tags` updates itself, because `mergeTag`
-  doesn't emit `onLocalChange`.
+- Nothing sync-relevant is configured in `deploy/`. The batch API and rate limits come from the backend's own
+  migration.
+- Caddy must not buffer `text/event-stream` and must not time out a proxied request sooner than PocketBase does.
+- Restoring a `pb_data` backup moves the server backwards in time: [§10.3](#103-rollback-detection-and-recovery).
 
-## Open design decisions (B4 must settle these)
+## 4. Architecture
 
-1. **Queue model.** Persist raw `Change[]` events or a per-record pending state (last-known server version plus
-   pending field patches)? How to **coalesce**: merge consecutive updates to the same record; a create followed
-   by updates becomes one create; a create followed by a delete cancels out.
-2. **Batching and rate limits.** A flush policy (debounce window, max batch size ≤ 200, back-pressure under the
-   30/min batch limit) that keeps each action's multi-record cascade atomic.
-3. **Rebase on reconnect.** After `replaceAll(serverData)`, re-apply the still-queued local writes on top. The
-   rules are needed for:
-   - records deleted remotely while a local update is queued
-   - a local delete of a remotely updated record
-   - fractional key collisions
-4. **Error taxonomy and retry.**
-   - Network or 5xx: retry with backoff and jitter.
-   - 400 with field errors: drop and surface, or quarantine?
-   - 400 with empty `data`: a rule denial.
-   - **404 on update/delete:** refetch to tell "deleted remotely" from "rule denied".
-   - 401: re-authenticate, then resume.
-   - 429: back off.
-5. **Resync triggers.** `PB_CONNECT` after any disconnect, `visibilitychange` to visible (iOS resume), `online`,
-   and the ~30-minute realtime reconnect. The resync is a full refetch (the dataset is small) and must be
-   idempotent and debounced.
-6. **Own-echo handling.** Realtime events caused by this device's own writes: ignore them by request id or
-   `updated` timestamp, or rely on idempotent upserts? Decide, and account for events that arrive before the
-   batch response.
-7. **Auth lifecycle.** Token refresh before expiry, behavior when refresh fails (pause the queue, show login),
-   logout (clear the queue? warn if it isn't empty), and switching users.
-8. **Storage interface for A5.** A small async KV/queue interface with an IndexedDB implementation for the
-   browser now and a Tauri implementation later, plus schema versioning for the persisted queue.
-9. **Observability.** A sync status for the UI (idle, syncing, offline, error with count) and a debug log like the
-   SyncLog story.
-10. **Time.** The effective Upcoming → Today bucket is derived with the device clock and time zone
-    (`isDue(now)`). Confirm that nothing server-side depends on it. **Already settled:** no server-side job reads
-    or writes the bucket (DATA_MODEL.md §5.5).
+How an edit travels, and where each piece lives. Solid arrows are calls or data; dotted arrows are events.
 
-## Deliverable (when B4 is picked up)
+```mermaid
+flowchart LR
+  subgraph UI["React UI (src/components)"]
+    direction TB
+    U1["Task rows, editor, lists<br/>(click, type, drag)"]
+    U2["Sidebar, action bar,<br/>popovers, sheets"]
+    U3["DevMenu → SyncPanel"]
+  end
 
-This file, rewritten as:
+  subgraph Hooks["Hooks (src/state/hooks.ts, src/sync)"]
+    direction TB
+    H1["useThings()<br/>actions + data"]
+    H2["useTaskEditor()<br/>draft → changes()"]
+    H3["useItemSelector()"]
+    H4["useSyncStatus()<br/>(new, B7)"]
+  end
 
-- the design: a state machine for the adapter, the queue schema, the flush and retry policy, the rebase algorithm
-  and the error table
-- the module layout for `src/sync/`
-- the storage interface
-- a **test plan** listing unit cases (Vitest), integration cases against a real PocketBase on a random port (see
-  CLAUDE.md), and the two-device scenarios for I2
+  subgraph Store["ThingsProvider (src/state)"]
+    direction TB
+    R["reducer"]
+    D["diffThingsData(prev, next)"]
+    S["sync / syncRef<br/>applyRemoteUpsert · applyRemoteDelete<br/>replaceAll · mergeTag"]
+  end
 
-Opus writes it. Sonnet implements it in B5.
+  subgraph Engine["SyncEngine (src/sync)"]
+    direction TB
+    OB["Outbox<br/>(units, coalesce)"]
+    FL["Flusher<br/>(batch, budget, retry)"]
+    OV["Overlay<br/>(rebase pending fields)"]
+    IN["Inbound<br/>(realtime, stale guard)"]
+    RS["Resync<br/>(probe, delta, full,<br/>rollback check)"]
+    AU["Auth"]
+  end
+
+  subgraph Device["Browser / device storage"]
+    KV[("KeyValueStore<br/>IndexedDB now, Tauri store in A5<br/>cache · outbox · meta ·<br/>quarantine · recovery")]
+    AS[("SDK auth store<br/>(token)")]
+  end
+
+  subgraph PB["PocketBase (backend/)"]
+    direction TB
+    BA["POST /api/batch"]
+    RL["GET records<br/>(list, probe, delta)"]
+    RT["/api/realtime (SSE)"]
+    DB[("SQLite<br/>tags · projects · tasks")]
+  end
+
+  U1 & U2 --> H1 & H2 & H3
+  U3 --> H4
+  H1 & H2 & H3 -->|dispatch local action| R
+  R --> D
+  D -.->|onLocalChange event| OB
+  OB --> FL
+  FL -->|one transactional batch| BA
+  BA --> DB
+  DB -.->|after commit| RT
+  RT -.->|create / update / delete| IN
+  IN --> OV
+  RS -->|fetch| RL
+  RS --> OV
+  OV -->|remote actions, never echo| S
+  S --> R
+  R -.->|onDataChange| KV
+  OB <--> KV
+  RS <--> KV
+  AU <--> AS
+  FL -.->|status| H4
+```
+
+**Three rules hold everything together:**
+
+1. **Local actions go out, remote actions come in, and they never cross.** Only local actions produce an
+   `onLocalChange` event; `sync.*` actions (`REMOTE_ACTION_TYPES`) never do, so nothing echoes.
+2. **Everything inbound passes through the overlay.** A remote record is merged under this device's pending
+   fields before the store sees it ([§9](#9-inbound-and-the-rebase-overlay)).
+3. **The outbox is written before anything is sent.** A local change is durable once its unit is in the
+   `KeyValueStore`; the cache snapshot is written after it, never before.
+
+### 4.1 An edit, end to end
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor User
+  participant UI as ItemsTask
+  participant P as ThingsProvider
+  participant E as SyncEngine
+  participant KV as KeyValueStore
+  participant PB as PocketBase
+  participant B as Other device
+
+  User->>UI: rename task, press Enter
+  UI->>P: updateTask(id, changes())
+  P->>P: reducer commits, UI re-renders (optimistic)
+  P-->>E: onLocalChange({ action, changes })
+  E->>KV: append unit to outbox
+  E->>E: debounce 500 ms, build coalesced batch
+  E->>PB: POST /api/batch
+  PB->>PB: transaction commits
+  PB-->>B: realtime update (may arrive first)
+  PB-->>E: realtime echo (may arrive before the response)
+  E->>E: overlay: pending fields win, nothing clobbered
+  PB->>E: 200 + records
+  E->>KV: drop unit, record server `updated`
+  B->>B: overlay, then applyRemoteUpsert
+```
+
+## 5. Modes and sample data
+
+| Mode           | Where                                | Data comes from                                                                  | Persists to                                                           |
+| -------------- | ------------------------------------ | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **Storybook**  | `npm run storybook`, `npm test`      | `src/fixtures/sampleData.ts`, in memory (`.storybook/preview.tsx`)               | nothing                                                               |
+| **Local**      | `npm run dev` with `VITE_SYNC=local` | the W1 snapshot in `localStorage`, falling back to the fixtures (`PersistedApp`) | `localStorage` key `toverse.snapshot`                                 |
+| **PocketBase** | `mise run dev`, `npm run tauri dev`  | PocketBase, through the engine (`SyncedApp`), after sign-in                      | PocketBase, plus the per-user cache and outbox in the `KeyValueStore` |
+
+- `VITE_SYNC` (`local` or `pocketbase`) picks the root component in `main.tsx`. `.env.development` sets
+  `pocketbase`; `mise run dev` always runs a PocketBase, so that is the normal dev loop.
+- **Sample data in PocketBase mode:** `mise run seed` runs `scripts/export-fixtures.ts`, which converts
+  `sampleData.ts` into PocketBase record shape (PocketBase-format ids, UTC-noon dates), then `go run . seed`
+  creates the dev user `dev@toverse.test` and loads the records as that user. The client never reads the
+  fixtures in this mode; the data arrives from the server like any other.
+- `mise run reset` wipes and reseeds PocketBase. Open devices see the server move backwards, save a recovery slot
+  and take the fresh seed ([§10.3](#103-rollback-detection-and-recovery)). That's expected in dev.
+- Until B6 adds a login screen, dev builds sign in automatically with `VITE_DEV_EMAIL` / `VITE_DEV_PASSWORD` from
+  `.env.development` (the same local-only credential `mise run seed` creates). The auto-login is compiled only
+  behind `import.meta.env.DEV`.
+- The dev menu's **Reset to sample data** and JSON **Import** stay local-mode only. In PocketBase mode, the dev
+  menu shows **Sync panel** and **Export JSON**.
+
+## 6. Tombstones: every delete is soft
+
+Today tasks and projects are soft-deleted into the Trash, but **Empty Trash**, `deleteTag` and `mergeTag`
+hard-delete. After W2 nothing is ever hard-deleted by a client:
+
+| Local action                            | Reducer (unchanged)                   | What the engine sends                                                                                                                          |
+| --------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deleteItems` / `undeleteItems`         | updates `isDeleted`, `deletedAt`      | the same updates (already soft)                                                                                                                |
+| `destroyDeletedItems` (Empty Trash)     | removes the items from `ThingsData`   | `update { purgedAt: now }` for each removed task and project                                                                                   |
+| `deleteTag(id)`                         | removes the tag, strips it from items | `update tags/id { deletedAt: now }` plus the items' `tags` updates                                                                             |
+| `mergeTag(from, to)` (engine-initiated) | folds `from` into `to`                | nothing extra: the conflicting create never landed, so the engine drops it and rewrites pending `tags` fields ([§12](#12-duplicate-tag-names)) |
+
+- **Schema (W2):** `tasks.purgedAt` and `projects.purgedAt` (date, optional), `tags.deletedAt` (date,
+  optional). The tag name index becomes partial, `... ON tags (user, name COLLATE NOCASE) WHERE deletedAt = ''`,
+  so a deleted tag's name can be reused. `deleteRule` becomes `null` (superuser only) on all three collections.
+- **The client model doesn't change.** The translation lives in the mappers: a `delete` `Change` for a task,
+  project or tag becomes the tombstone update above, and an inbound record with `purgedAt` (or a tag with
+  `deletedAt`) becomes `applyRemoteDelete`. Tombstones never enter `ThingsData`, so the reducer, selectors and
+  the W1 snapshot are untouched. The engine remembers tombstones in its meta ([§7](#7-persisted-state)).
+- **Why it's worth it:**
+  - The server's record count per collection never goes down, and `updated` never goes backwards. Both make
+    rollback detection exact ([§10.3](#103-rollback-detection-and-recovery)).
+  - Deletes arrive as ordinary updates, so a delta resync sees them ([§10.2](#102-probe-delta-full)).
+  - A queued update to a record purged elsewhere still succeeds (it lands on the tombstone, which stays purged),
+    so a 404 now means only "not permitted, or never existed", never "deleted on another device".
+- `tasks.project`'s `cascadeDelete` stays for superuser deletes and the future GC. Clients never trigger it.
+
+## 7. Persisted state
+
+Everything lives in the `KeyValueStore`, namespaced per user so switching users never mixes data (D8):
+`toverse.sync.v1.<userId>.<key>`. `toverse.sync.lastUser` holds the last signed-in user id, so the app can open
+offline.
+
+| Key          | Shape                                                                                                                                           | Written                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `cache`      | the W1 `Snapshot` (`{ schemaVersion, savedAt, data }`), the last known merged `ThingsData`                                                      | debounced 250 ms after `onDataChange`, and on `pagehide` |
+| `outbox`     | `OutboxUnit[]`                                                                                                                                  | **awaited on every enqueue**, and after each batch       |
+| `meta`       | `{ records: Record<"<collection>/<id>", { updated: string; tombstone: boolean }>, cursor: Record<Collection, string>, lastFullSyncAt: string }` | after every applied server record (debounced)            |
+| `quarantine` | `QuarantineEntry[]`                                                                                                                             | when a unit is quarantined, retried or discarded         |
+| `recovery`   | `RecoverySlot[]`, newest first, **at most 5**                                                                                                   | when a rollback is detected, or a slot is discarded      |
+
+```ts
+interface OutboxUnit {
+  seq: number; // monotonic per user; the send order
+  createdAt: string; // device clock, for display only
+  actionType: string; // the reducer action, for the sync panel and logs
+  changes: WireChange[]; // already mapped to record fields, tombstones translated
+  attempts: number;
+  lastError?: SyncError;
+}
+
+type WireChange =
+  | { collection: Collection; op: 'create'; id: string; fields: Record<string, unknown> }
+  | { collection: Collection; op: 'update'; id: string; fields: Record<string, unknown> };
+// There is no 'delete': every delete is a tombstone update (§6).
+
+interface QuarantineEntry {
+  unit: OutboxUnit;
+  error: SyncError;
+  quarantinedAt: string;
+}
+
+interface RecoverySlot {
+  id: string;
+  createdAt: string;
+  reason: 'count-regressed' | 'cursor-regressed' | 'manual';
+  data: ThingsData; // the cache just before the server's data replaced it
+  outbox: OutboxUnit[]; // the outbox at that moment (it is also replayed, see §10.3)
+  serverCounts: Record<Collection, number>;
+  knownCounts: Record<Collection, number>;
+}
+```
+
+- Every stored value carries `schemaVersion`, with ordered migrations like `src/persistence/migrations.ts`. An
+  outbox that can't be migrated is moved to quarantine whole, never dropped.
+- The cache is written **after** the outbox, so after a crash the cache never contains a change the outbox has
+  lost. At worst the outbox holds a change the cache doesn't, and the overlay re-applies it on the next start.
+
+## 8. Outbound: outbox, coalescing, flush
+
+### 8.1 Enqueue
+
+`onLocalChange({ action, changes })` → `toWireChanges(changes)` (field mapping per
+[DATA_MODEL §5.3–5.4](DATA_MODEL.md#53-field-mapping-record--client-type), tombstone translation per
+[§6](#6-tombstones-every-delete-is-soft)) → one `OutboxUnit` → **await** the outbox write → schedule a flush.
+Changes the unit would send are also added to the in-memory pending map the overlay reads (§9).
+
+### 8.2 Building a batch
+
+The flusher takes units from the head of the outbox, in `seq` order, while the batch fits:
+
+1. **Coalesce per record**, in unit order:
+   - `create` then `update`s → one `create` with the fields merged (later wins)
+   - `update`s → one `update` with the fields merged
+   - `create` then a tombstone, in the same batch → both dropped (the server never saw it)
+2. **Order the sub-requests:** creates for tags, then projects, then tasks (so relations resolve); then updates;
+   tombstones last.
+3. **Limits:** at most **200** sub-requests and at most the remaining create budget per collection (§8.4). Whole
+   units only. If the head unit alone exceeds a limit (Empty Trash on a huge trash, deleting a tag used by
+   hundreds of items), it is split into chunks of whole records, tasks before projects before tags. This is the
+   one case where a local action isn't atomic on the server; every chunk is independently valid because tombstones
+   and `tags` updates don't depend on each other.
+
+Merging units into one batch keeps each unit atomic (a batch is one transaction), and reordering within a batch
+is safe because the store's `Change` ordering only matters for creates, which step 2 preserves.
+
+### 8.3 Sending
+
+- **One batch in flight at a time**, which keeps writes in `seq` order across batches.
+- Included units are marked in-flight but stay in the pending map until the response confirms them.
+- On **200**: remove the units from the outbox (awaited), record each returned record's `updated` in `meta`, and
+  pass each returned record through the overlay (a record that came back with `purgedAt` set becomes a local
+  delete). Then flush again if anything is queued.
+- Anything else: [§11](#11-errors-and-retry).
+
+### 8.4 Flush policy and rate budget
+
+| Setting            | Value                                                                       | Why                                              |
+| ------------------ | --------------------------------------------------------------------------- | ------------------------------------------------ |
+| debounce           | 500 ms after the last enqueue, at most 2 s wait                             | typing bursts become one batch                   |
+| batches            | ≤ 20/min (token bucket), ≥ 2 s apart                                        | two thirds of 30, leaving room for other devices |
+| creates            | ≤ 40/min per collection                                                     | two thirds of the 60 `*:create` limit            |
+| other sub-requests | ≤ 200/min per collection                                                    | two thirds of the 300 `/api/` limit              |
+| on 429             | back off 10 s → 20 s → 40 s → 60 s cap, full jitter                         | no `Retry-After` to follow                       |
+| flush triggers     | enqueue, successful resync, `online`, sync-panel "Retry"                    | —                                                |
+| immediate flush    | on `pagehide` / `visibilitychange` → hidden (best effort, ignores debounce) | iOS may suspend before the timer fires           |
+
+The budget only paces; the server's 429 is the backstop. A bulk action simply drains over a few minutes, with the
+sync panel showing its progress.
+
+### 8.5 Ordering keys (D9)
+
+- `order` is a lexicographic fractional-index string, compared with plain `<`/`>`, never `localeCompare`. A drag
+  produces exactly one changed key (`reorderKeys` is LIS-based), so it syncs as **one** `update`.
+- The engine **never generates, rewrites or renumbers** `order`. Coalescing merges `order` like any other field
+  (last one wins); the overlay keeps a pending `order` over a server one.
+- Concurrent collisions (two offline devices pick the same key) are expected and resolved by `compareOrder`'s `id`
+  tie-break; the next drag makes them distinct ([DATA_MODEL §3.3](DATA_MODEL.md#33-ordering)).
+- Tested explicitly: [§17.1](#171-unit-tests-vitest).
+
+## 9. Inbound and the rebase overlay
+
+Every server record, whether from realtime, a resync or a batch response, goes through one function:
+
+```
+applyServerRecord(collection, record):
+  key = collection/id
+  if meta[key] exists and record.updated < meta[key].updated: ignore      // stale event
+  meta[key] = { updated: record.updated, tombstone: isTombstone(record) }
+  if isTombstone(record):
+    if key has a pending create or update: keep the local copy until the unit resolves; else
+    sync.applyRemoteDelete(collection, id)
+  else:
+    client = toClient(collection, record)
+    pending = pendingFields(key)            // merged fields of all queued + in-flight units, in seq order
+    sync.applyRemoteUpsert({ collection, record: { ...client, ...pending } })
+```
+
+- **This is the rebase.** A pending edit is never overwritten by a server copy that predates it, whether the copy
+  is our own echo arriving before the batch response, another device's older write, or a full refetch after
+  reconnect. Once our write is confirmed its pending fields disappear, and the server copy (which by then
+  contains our write, or a later one) shows through.
+- A pending **tombstone** hides the record even if the server still has it live.
+- A pending **create** for a record the server doesn't have yet keeps it in the store (it's added on `replaceAll`,
+  see §10.2).
+- Last write wins per field ([DATA_MODEL §6](DATA_MODEL.md#conflict-model)) falls out of this naturally: the
+  device whose batch commits last wins each field it touched.
+- **The open task editor** is unaffected. Remote fields land in `data.tasks`; the editor commits only the fields
+  the user changed ([DATA_MODEL §3.6](DATA_MODEL.md#36-field-level-patches)).
+
+**Realtime:** one `subscribe('*')` per collection. Events that arrive while a resync is running are buffered and
+applied, in arrival order, after it (the stale guard makes the order safe). Events for records outside the
+signed-in user's scope can't arrive (realtime respects the list/view rules).
+
+## 10. Resync and rollback detection
+
+### 10.1 Triggers
+
+All triggers funnel into one **single-flight, debounced (1 s)** `resync()`. A trigger during a run schedules one
+more run.
+
+| Trigger                                              | Why                                                                                |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `PB_CONNECT` (every connect, including the first)    | events aren't replayed; the 5-minute idle and 30-minute caps make this routine     |
+| `visibilitychange` → visible after ≥ 30 s hidden     | iOS kills SSE silently; also force a realtime reconnect (unsubscribe, resubscribe) |
+| `online`                                             | the network came back                                                              |
+| 24 h since `lastFullSyncAt` (checked on each resync) | belt and braces: forces a full refetch                                             |
+| after a quarantine                                   | targeted: refetch only the unit's record ids                                       |
+| sync panel "Resync now"                              | manual; forces a full refetch                                                      |
+
+### 10.2 Probe, delta, full
+
+```mermaid
+flowchart TD
+  T([trigger]) --> A{signed in?}
+  A -- no --> Z([authRequired])
+  A -- yes --> P["Probe each collection:<br/>getList(1, 1, sort -updated)<br/>→ totalItems, maxUpdated"]
+  P --> C{"totalItems < known count<br/>or maxUpdated < cursor?"}
+  C -- yes --> R["Save recovery slot<br/>(cache + outbox + counts)"] --> F
+  C -- no --> N{"no cursor yet, or<br/>24 h since full sync?"}
+  N -- yes --> F["Full: getFullList all 3 collections"]
+  N -- no --> D["Delta: getFullList<br/>filter updated >= cursor − 30 s"]
+  F --> RA["replaceAll(server live records<br/>overlaid with pending)"]
+  D --> AP["applyServerRecord for each"]
+  RA & AP --> M["Update meta and cursors,<br/>apply buffered realtime events"]
+  M --> FL["Flush the outbox"]
+  FL --> I([idle])
+```
+
+- **Delta** asks for `updated >= cursor − 30 s` per collection. The 30 s overlap covers transactions (up to the
+  10 s batch timeout) whose `updated` was stamped before a later one committed. Re-applying a record is harmless.
+  `cursor` is the largest server `updated` seen per collection; no device clock is involved.
+- **Full** builds the live `ThingsData` (tombstones excluded, remembered in `meta`), adds pending creates, applies
+  pending fields and pending tombstones, and calls `replaceAll`. `meta` is rebuilt from the response.
+- The dataset is small (one person's tasks), so a full refetch is cheap; the delta just keeps the routine resyncs
+  (every reconnect, every resume) to a few records.
+
+### 10.3 Rollback detection and recovery
+
+Because clients never hard-delete (§6), on a healthy server **a collection's record count never decreases and
+its newest `updated` never goes backwards**. The probe checks both against what this device has already
+confirmed (`meta`):
+
+- `totalItems < known count` → records the device saw are gone: `count-regressed`
+- `maxUpdated < cursor` → the newest change the device saw is gone: `cursor-regressed`
+
+Either one means the server moved backwards (a backup restore, or `mise run reset` in dev). Per D6:
+
+1. Save a **recovery slot**: the current cache, the outbox, and both counts. Keep the newest 5.
+2. Do a full refetch and `replaceAll` (server wins), rebuilding `meta` and the cursors.
+3. **Replay the outbox.** Queued writes are unsent user edits, not stale state, so they still go out. An update to
+   a record the server no longer has fails with 404 and is quarantined (§11), visible in the panel.
+4. Show a one-time notice with a link to the sync panel's Recovery section.
+
+The recovery slot is how you get anything back: the panel lists the records that exist in the slot but not on the
+server, or differ from it, and exports the slot as JSON. Re-uploading from a slot is not automated (D6).
+
+## 11. Errors and retry
+
+Classify from the **nested** sub-request response when the outer status is 400 with `data.requests`.
+
+| Response                                                           | Meaning                                             | Action                                                                                                                                                                                         |
+| ------------------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| network error, timeout, 5xx                                        | transient                                           | retry the same batch: 1 s → 2 s → 4 s … 60 s cap, full jitter, forever. `offline` while `navigator.onLine` is false or realtime is down                                                        |
+| 429 (outer or nested)                                              | rate limited                                        | back off per §8.4, retry the same batch                                                                                                                                                        |
+| 401 (outer)                                                        | token expired or revoked                            | one `authRefresh()`; on success retry, on failure `authRequired` (§13). The outbox is kept                                                                                                     |
+| nested 400 `validation_not_unique` on `tags.name`                  | same tag name created on two devices                | the tag-merge flow (§12), then resend                                                                                                                                                          |
+| nested 400 (other validation), nested 403 or 404                   | permanent: invalid, not permitted, or never existed | **isolate:** if the batch held more than one unit, resend them one unit per batch to find the failing one. **Quarantine** that unit (D3), refetch its record ids through the overlay, continue |
+| outer 400 without `data.requests` (batch disabled, body too large) | configuration problem                               | if the body was too large, split and retry; otherwise `paused` with the error shown                                                                                                            |
+| outer 403                                                          | not permitted at all                                | `paused`, error shown                                                                                                                                                                          |
+
+- A retried batch is rebuilt from the outbox, so units enqueued meanwhile may join it.
+- Isolation costs a few extra batches; it runs only after a permanent error, which should be rare.
+- A quarantined unit is out of the pending map, so the refetched server copy shows through: the UI shows what
+  the server actually has. In the panel, **Retry** moves the unit back to the end of the outbox; **Discard**
+  deletes it; **Export** saves it as JSON.
+
+## 12. Duplicate tag names
+
+Two offline devices each create a tag named "Work". The second batch to arrive fails on the tag create with
+`validation_not_unique`, and the whole batch rolls back.
+
+1. Fetch the user's live tags and find the one whose trimmed, case-insensitive name matches (`existingId`).
+2. `sync.mergeTag(localId, existingId)`. It is a remote action, so it doesn't produce an `onLocalChange`.
+3. **Rewrite the outbox**, awaited: drop the `create` for `localId`, and replace `localId` with `existingId` in
+   every pending `tags` field (removing duplicates).
+4. Resend. The failed batch never landed, so nothing on the server references `localId`; no tombstone is needed.
+
+A conflict can only come from `localId`'s own create, so `localId` never exists on the server and never needs a
+tombstone.
+
+## 13. Auth lifecycle
+
+- **Sign-in:** `authWithPassword` (B6's login screen; the dev auto-login until then, §5). The SDK's auth store
+  keeps the token (`LocalAuthStore` in the browser; A5 swaps in a Tauri-backed `AsyncAuthStore`).
+- **Start:** if the auth store has a record, open that user's cache immediately, even offline or with an expired
+  token, then connect.
+- **Refresh:** `authRefresh()` on start, on resume, and every 12 h while open, whenever the token expires within
+  2 days (tokens last 5). The `*:auth` limit is 10/min, which this never approaches.
+- **Refresh fails, or a 401 persists:** state `authRequired`. The outbox and cache are kept, writes keep queueing
+  locally, and B6 shows the login screen. Signing in as the **same** user resumes; a **different** user gets its
+  own namespace.
+- **Password changed on another device:** realtime auth is dropped server-side; the next request gets a 401 →
+  `authRequired`.
+- **Logout (D8):** clear the token only. **Log out and erase** also deletes the user's namespace; if the outbox
+  or quarantine isn't empty, it warns first and offers **Export**.
+
+## 14. Engine state machine and status
+
+```mermaid
+stateDiagram-v2
+  [*] --> signedOut
+  signedOut --> starting: token in auth store
+  signedOut --> starting: sign-in succeeds
+  starting --> connecting: cache and outbox loaded
+  connecting --> syncing: PB_CONNECT
+  connecting --> offline: connect fails / navigator offline
+  syncing --> flushing: resync done, outbox not empty
+  syncing --> idle: resync done, outbox empty
+  idle --> flushing: enqueue (after debounce)
+  flushing --> idle: outbox empty
+  flushing --> flushing: batch ok, more queued
+  flushing --> backoff: network, 5xx or 429
+  backoff --> flushing: timer
+  idle --> syncing: resync trigger
+  flushing --> syncing: resync trigger (after the in-flight batch)
+  idle --> offline: disconnect
+  flushing --> offline: disconnect
+  offline --> connecting: online / resume / SDK reconnect
+  connecting --> authRequired: 401 after refresh
+  syncing --> authRequired: 401 after refresh
+  flushing --> authRequired: 401 after refresh
+  authRequired --> starting: sign-in (same user)
+  flushing --> paused: configuration error
+  paused --> syncing: "Resync now"
+  idle --> signedOut: logout
+  authRequired --> signedOut: logout
+```
+
+Local edits are accepted in **every** state; only sending waits.
+
+**`useSyncStatus()`** (B7) exposes, from a `SyncContext` provided by `SyncedApp`:
+
+```ts
+interface SyncStatus {
+  phase:
+    | 'signedOut'
+    | 'starting'
+    | 'connecting'
+    | 'syncing'
+    | 'idle'
+    | 'flushing'
+    | 'backoff'
+    | 'offline'
+    | 'authRequired'
+    | 'paused';
+  pending: number; // outbox units, queued + in flight
+  quarantined: number;
+  recoveries: number;
+  lastSyncedAt: string | null;
+  nextRetryAt: string | null;
+  lastError: SyncError | null;
+}
+```
+
+**Sync panel** (B7; opened from the dev menu for now, the owner will place it in the real UI later):
+
+| Section           | Shows                                                                                     | Actions                       |
+| ----------------- | ----------------------------------------------------------------------------------------- | ----------------------------- |
+| Status            | phase, last synced, next retry, last error, cursors                                       | Resync now                    |
+| Waiting to upload | each outbox unit: action type, age, records and fields, attempts, in flight or queued     | Retry now                     |
+| Quarantined       | each unit with its error (status, code, message, failing record)                          | Retry · Discard · Export JSON |
+| Recovery          | each slot: when, why, counts; records in the slot missing from or different on the server | Export JSON · Discard         |
+| Log               | the last 200 engine events (in memory), like the SyncLog story                            | Copy                          |
+
+## 15. Module layout and interfaces
+
+```
+src/sync/
+  README.md            how sync works, for people and agents (start here)
+  CLAUDE.md            area guide: invariants, commands, what not to do
+  pb-types.ts          generated by `mise run typegen`, never hand-edited
+  client.ts            PocketBase instance: VITE_PB_URL, autoCancellation(false), auth store
+  mappers.ts           record ⇄ client (DATA_MODEL §5.3–5.4), tombstone detection
+  wire.ts              Change[] → WireChange[] (field mapping + tombstone translation)
+  outbox.ts            OutboxUnit persistence, pending map, tag-merge rewrite
+  batch.ts             coalesce, order, split; build the SDK batch; parse and classify responses
+  budget.ts            token buckets (§8.4) and backoff with jitter
+  overlay.ts           pendingFields, applyServerRecord, replaceAll overlay
+  inbound.ts           realtime subscriptions, event buffer
+  resync.ts            triggers, probe, delta, full, rollback detection, recovery slots
+  tagMerge.ts          §12
+  auth.ts              refresh schedule, 401 handling, dev auto-login
+  engine.ts            SyncEngine: the state machine, wires everything together
+  status.ts            SyncContext, useSyncStatus()
+  SyncedApp.tsx        the PocketBase-mode root (the counterpart of PersistedApp)
+  storage/
+    types.ts           KeyValueStore
+    indexedDb.ts       browser implementation
+    memory.ts          tests
+  panel/
+    SyncPanel.tsx      B7, with stories (Default, Pending, Quarantined, Recovery, Offline)
+  test/
+    pbServer.ts        starts a real PocketBase on a random free port in a temp dir
+    *.int.test.ts      integration tests
+```
+
+**Storage interface** (A5 implements it with a Tauri store):
+
+```ts
+export interface KeyValueStore {
+  get<T>(key: string): Promise<T | undefined>;
+  set<T>(key: string, value: T): Promise<void>; // resolves once durable
+  delete(key: string): Promise<void>;
+  keys(prefix: string): Promise<string[]>; // for "Log out and erase"
+}
+```
+
+**Store contract additions** (small, done in B5):
+
+- `ThingsProvider` gets `onDataChange?(data: ThingsData, origin: 'local' | 'remote')`, fired after every commit,
+  so the cache is saved after remote changes too (`onLocalChange` only fires for local ones).
+- `src/persistence/DevMenu.tsx` is shared by both roots: it gets a `mode: 'local' | 'pocketbase'` prop that picks
+  its items (§5), and B7 adds the Sync panel link. `.env.development` gains `VITE_SYNC=pocketbase` (B5b).
+- Nothing else in `src/state` changes. `SyncedApp` passes `syncRef`, `onLocalChange` and `onDataChange`, exactly
+  as `PersistedApp` does for W1.
+
+## 16. Implementation tasks
+
+| ID      | Task                                                                                                                                                                                                                                                                                                                                                   | Model  | Depends on |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ---------- |
+| **W2**  | **Tombstones** (§6). Go migration: `purgedAt` on tasks and projects, `deletedAt` on tags, the partial tag-name index, `deleteRule = null` on all three. Update B3 tests and the spike tests that hard-delete through the API, add rule tests (a client delete is refused; a deleted tag's name can be reused). `mise run typegen`. DATA_MODEL §3.4, §5 | Sonnet | B4         |
+| **B5a** | Pure modules with unit tests: `storage/`, `mappers`, `wire`, `outbox`, `batch`, `budget`, `overlay`                                                                                                                                                                                                                                                    | Sonnet | W2         |
+| **B5b** | `engine`, `inbound`, `resync`, `tagMerge`, `auth` (dev auto-login), `SyncedApp`, `VITE_SYNC` switch, `onDataChange`. Integration tests with `test/pbServer.ts`. `src/sync/README.md` and `CLAUDE.md` updated to match the code                                                                                                                         | Sonnet | B5a        |
+| **B7**  | `useSyncStatus`, the sync panel and its stories, the dev-menu link                                                                                                                                                                                                                                                                                     | Sonnet | B5b        |
+| B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
+| V2-GC   | **Deferred (v2, after production).** Tombstone garbage collection; see ROADMAP → Deferred tasks                                                                                                                                                                                                                                                        | Opus   | I2         |
+
+## 17. Test plan
+
+### 17.1 Unit tests (Vitest)
+
+| Area          | Cases                                                                                                                                                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| mappers       | round trip for every field of each collection; day-only dates at UTC noon; `null` ⇄ `""`; `projectId`/`tagIds` ⇄ `project`/`tags`; a record with `purgedAt` or tag `deletedAt` is a tombstone                                                                  |
+| wire          | `delete` → tombstone update for tasks, projects, tags; `createdAt` and `kind` are never sent; Empty Trash on a project also purges its tasks                                                                                                                   |
+| coalescing    | create + updates → one create; updates merge, later wins; create + tombstone in one batch → nothing; tag, project, task create order; tombstones last                                                                                                          |
+| limits        | > 200 sub-requests → whole units split across batches; one oversized unit splits by record; the per-collection create budget holds creates back                                                                                                                |
+| **ordering**  | a single drag produces exactly one `update` with only `order`; reordering never renumbers; the overlay keeps a pending `order` over the server's; equal keys sort by `id` with plain comparison                                                                |
+| overlay       | an echo arriving before the batch response doesn't revert a newer pending edit; a stale event (`updated` older than meta) is ignored; a pending tombstone hides a live server record; a pending create survives `replaceAll`; confirmed writes stop overlaying |
+| errors        | classification of each row in §11 from real response bodies (copied from `backend/sync_behavior_test.go`); isolation finds the one failing unit among several; a quarantined unit leaves the pending map                                                       |
+| tag merge     | the outbox is rewritten (`localId` → `existingId`, duplicates removed, the create dropped) and persisted before resending                                                                                                                                      |
+| resync        | the probe detects `count-regressed` and `cursor-regressed` and saves a slot (at most 5); a delta uses the 30 s overlap; 24 h forces a full refetch; triggers during a run cause exactly one more run                                                           |
+| persistence   | the outbox is awaited before a flush starts; the cache is written after the outbox; migrating an old outbox; an unmigratable outbox goes to quarantine; namespaces are per user                                                                                |
+| state machine | every transition in §14; local edits are accepted in every state                                                                                                                                                                                               |
+| backoff       | jitter stays within bounds; the 429 schedule; retries never exceed the budget                                                                                                                                                                                  |
+
+### 17.2 Integration tests (Vitest against a real PocketBase)
+
+`test/pbServer.ts` builds the backend binary once per run (`go build`, cached by source hash), starts it on a
+random free port with a temp `PB_DATA_DIR`, creates users through the superuser API, and tears everything down.
+Each test uses fresh engines with in-memory `KeyValueStore`s, so two engines act as two devices. Where a test needs
+different limits (429s, a short token lifetime), it changes the settings through the superuser API. They run
+under `npm test` and therefore `mise run check`.
+
+1. First sign-in: a full load equals the seeded data; the cache and meta are written.
+2. A local edit reaches the server, and a second engine sees it through realtime within 2 s.
+3. **Own echo before the response:** a rapid A → B → C rename never shows B again after C.
+4. **Offline on both:** edits on two engines while disconnected, including a reorder on each and a same-field
+   edit; reconnect; both converge to the same `ThingsData`, with the last committed write winning each field.
+5. **Empty Trash** on one engine; the other drops the items; the server keeps tombstones; the counts never drop.
+6. **Duplicate tag names** created offline on both engines converge to one tag, with every item's `tags` pointing
+   at it.
+7. **Quarantine:** a write to another user's record id is quarantined with a 404, the rest of the outbox still
+   flushes, and Retry and Discard behave.
+8. **Rate limits:** with lowered limits, a burst of 150 creates drains without data loss, backing off on 429.
+9. **Rollback:** copy `pb_data`, make changes, restore the copy; the next resync saves a recovery slot containing
+   the lost changes, and the server's data wins.
+10. **Reset:** reseeding while an engine is open behaves like a rollback, with no errors.
+11. **Auth:** with a short token lifetime, refresh keeps the session alive; a revoked token leads to `authRequired`,
+    the outbox is kept, and it flushes after signing in again.
+12. **Crash safety:** abandon an engine right after an enqueue resolves; a new engine on the same store sends the
+    write.
+13. **Resume:** simulate a dead SSE connection (drop it server-side) plus a `visibilitychange`; the engine resyncs
+    and picks up changes made meanwhile.
+
+### 17.3 Two-device scenarios (I2, by hand)
+
+Mac app and iPhone against production, per ROADMAP I2:
+
+- realtime edits in both directions, including a drag on each
+- airplane mode on both, edits on both (including the same task and a duplicate tag name), then reconnect
+- Empty Trash on one device while the other is offline with an edit to a trashed task
+- background the iPhone for more than 30 minutes, edit on the Mac, resume the iPhone
+- let a token expire (or change the password) and sign back in with edits queued
+- restore a server backup; both devices keep working, and the sync panel shows the recovery slot
