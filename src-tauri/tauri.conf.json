@@ -41,7 +41,9 @@
     },
     "licenseFile": "../LICENSE",
     "resources": {
-      "../LICENSE": "LICENSE"
-    }
+      "../LICENSE": "LICENSE",
+      "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
+    },
+    "copyright": "Copyright (c) 2026 Dan Bowling. All rights reserved."
   }
 }
