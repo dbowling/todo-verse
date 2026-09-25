@@ -1,0 +1,61 @@
+// `Change[]` (src/state/diff.ts) → `WireChange[]`: field mapping (`mappers.ts`) plus tombstone
+// translation (SYNC_DESIGN.md §6). A `delete` `Change` never reaches PocketBase as a delete — clients
+// can't hard-delete since W2 — it becomes an `update` that sets `purgedAt` (tasks/projects) or
+// `deletedAt` (tags).
+
+import { toInstantField, toRecordFields } from './mappers';
+import type { WireChange } from './types';
+import type { Change } from '../state/diff';
+
+export interface WireContext {
+  userId: string;
+  /** One instant for the whole call: an Empty Trash's project and the tasks purged with it must share
+   * exactly one `purgedAt` (SYNC_DESIGN §6, "one timestamp per unit" — D14 undo relies on it). */
+  now: Date;
+}
+
+function tombstoneFields(
+  collection: Change['collection'],
+  nowIso: string
+): Record<string, unknown> {
+  return collection === 'tags' ? { deletedAt: nowIso } : { purgedAt: nowIso };
+}
+
+export function toWireChanges(changes: Change[], ctx: WireContext): WireChange[] {
+  const nowIso = toInstantField(ctx.now);
+  const wire: WireChange[] = [];
+
+  for (const change of changes) {
+    if (change.op === 'create') {
+      wire.push({
+        collection: change.collection,
+        op: 'create',
+        id: change.id,
+        fields: { ...toRecordFields(change.collection, change.fields ?? {}), user: ctx.userId }
+      });
+      continue;
+    }
+
+    if (change.op === 'update') {
+      const fields = toRecordFields(change.collection, change.fields ?? {});
+      if (Object.keys(fields).length === 0) {
+        // Nothing survived the mapping (e.g. an update that only touched a field this layer drops) —
+        // sending an empty update would just bump `updated` for no reason (backend/CLAUDE.md: "updated
+        // bumps on a no-op save").
+        continue;
+      }
+      wire.push({ collection: change.collection, op: 'update', id: change.id, fields });
+      continue;
+    }
+
+    // change.op === 'delete': every delete is a tombstone update (SYNC_DESIGN §6), sharing `ctx.now`.
+    wire.push({
+      collection: change.collection,
+      op: 'update',
+      id: change.id,
+      fields: tombstoneFields(change.collection, nowIso)
+    });
+  }
+
+  return wire;
+}

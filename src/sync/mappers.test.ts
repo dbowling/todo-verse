@@ -1,0 +1,336 @@
+import { describe, expect, it } from 'vitest';
+import type { Task } from '../models/types';
+import { PROJECT_FIELD_KEYS, TAG_FIELD_KEYS, TASK_FIELD_KEYS } from '../state/fieldDiff';
+import type { ProjectsResponse, TagsResponse, TasksResponse } from './pb-types';
+import {
+  fromDayField,
+  isTombstone,
+  recordKey,
+  toDayField,
+  toProject,
+  toRecordFields,
+  toTag,
+  toTask
+} from './mappers';
+
+const BASE_SYSTEM = {
+  collectionId: 'c1',
+  collectionName: 'tasks' as const,
+  created: '2026-01-01 00:00:00.000Z',
+  updated: '2026-01-02 00:00:00.000Z'
+};
+
+function fullTaskRecord(overrides: Partial<TasksResponse> = {}): TasksResponse {
+  return {
+    ...BASE_SYSTEM,
+    id: 'tsk000000000001',
+    user: 'usr000000000001',
+    name: 'Write report',
+    notes: 'Some notes',
+    order: 'a0',
+    status: 'new',
+    when: 'anytime',
+    isDeleted: false,
+    isInbox: true,
+    deadline: '2026-03-15 12:00:00.000Z',
+    upcomingAt: '2026-02-01 12:00:00.000Z',
+    processedAt: '2026-01-05T00:00:00.000Z',
+    deletedAt: '',
+    purgedAt: '',
+    project: 'prj000000000001',
+    tags: ['tag000000000001'],
+    subtasks: [{ id: 's1', name: 'sub', isCompleted: false }],
+    ...overrides
+  } as TasksResponse;
+}
+
+function fullProjectRecord(overrides: Partial<ProjectsResponse> = {}): ProjectsResponse {
+  return {
+    ...BASE_SYSTEM,
+    collectionName: 'projects',
+    id: 'prj000000000001',
+    user: 'usr000000000001',
+    name: 'Website',
+    notes: 'Project notes',
+    order: 'a1',
+    status: 'new',
+    when: 'someday',
+    isDeleted: false,
+    deadline: '2026-04-01 12:00:00.000Z',
+    upcomingAt: '',
+    processedAt: '',
+    deletedAt: '',
+    purgedAt: '',
+    tags: ['tag000000000001'],
+    ...overrides
+  } as ProjectsResponse;
+}
+
+function fullTagRecord(overrides: Partial<TagsResponse> = {}): TagsResponse {
+  return {
+    ...BASE_SYSTEM,
+    collectionName: 'tags',
+    id: 'tag000000000001',
+    user: 'usr000000000001',
+    name: 'Work',
+    deletedAt: '',
+    ...overrides
+  } as TagsResponse;
+}
+
+describe('recordKey', () => {
+  it('joins collection and id', () => {
+    expect(recordKey('tasks', 'abc')).toBe('tasks/abc');
+  });
+});
+
+describe('toTask / round trip', () => {
+  it('maps every field of a full task record', () => {
+    const record = fullTaskRecord();
+    const task = toTask(record);
+
+    expect(task.kind).toBe('task');
+    expect(task.id).toBe(record.id);
+    expect(task.name).toBe('Write report');
+    expect(task.notes).toBe('Some notes');
+    expect(task.order).toBe('a0');
+    expect(task.status).toBe('new');
+    expect(task.when).toBe('anytime');
+    expect(task.isDeleted).toBe(false);
+    expect(task.isInbox).toBe(true);
+    expect(task.projectId).toBe('prj000000000001');
+    expect(task.tagIds).toEqual(['tag000000000001']);
+    expect(task.subtasks).toEqual([{ id: 's1', name: 'sub', isCompleted: false }]);
+    expect(task.createdAt).toEqual(new Date(record.created));
+    expect(task.processedAt).toEqual(new Date(record.processedAt!));
+    expect(task.deletedAt).toBeNull();
+    // day fields round-trip to their UTC calendar date at local midnight
+    expect(task.deadline).toEqual(new Date(2026, 2, 15));
+    expect(task.upcomingAt).toEqual(new Date(2026, 1, 1));
+  });
+
+  it('maps null/empty variants: no project, no tags, no subtasks, null dates', () => {
+    const record = fullTaskRecord({
+      project: '',
+      tags: [],
+      subtasks: null,
+      deadline: '',
+      upcomingAt: '',
+      processedAt: '',
+      deletedAt: ''
+    });
+    const task = toTask(record);
+    expect(task.projectId).toBeNull();
+    expect(task.tagIds).toEqual([]);
+    expect(task.subtasks).toEqual([]);
+    expect(task.deadline).toBeNull();
+    expect(task.upcomingAt).toBeNull();
+    expect(task.processedAt).toBeNull();
+    expect(task.deletedAt).toBeNull();
+  });
+
+  it('never puts tombstone or server-only fields on the client object', () => {
+    const task = toTask(fullTaskRecord({ purgedAt: '2026-01-10 00:00:00.000Z' }));
+    expect(task).not.toHaveProperty('purgedAt');
+    expect(task).not.toHaveProperty('user');
+    expect(task).not.toHaveProperty('updated');
+    expect(task).not.toHaveProperty('collectionId');
+    expect(task).not.toHaveProperty('collectionName');
+  });
+
+  it('client fields round trip through toRecordFields back to the same values', () => {
+    const task = toTask(fullTaskRecord());
+    const patch: Partial<Task> = {
+      name: task.name,
+      notes: task.notes,
+      order: task.order,
+      status: task.status,
+      when: task.when,
+      isDeleted: task.isDeleted,
+      isInbox: task.isInbox,
+      deadline: task.deadline,
+      upcomingAt: task.upcomingAt,
+      processedAt: task.processedAt,
+      tagIds: task.tagIds,
+      projectId: task.projectId,
+      subtasks: task.subtasks
+    };
+    const fields = toRecordFields('tasks', patch);
+    expect(fields.project).toBe('prj000000000001');
+    expect(fields.tags).toEqual(['tag000000000001']);
+    expect(fields.deadline).toBe('2026-03-15 12:00:00.000Z');
+    expect(fields.upcomingAt).toBe('2026-02-01 12:00:00.000Z');
+    expect(fields.processedAt).toBe(task.processedAt!.toISOString());
+  });
+});
+
+describe('toProject', () => {
+  it('maps every field of a full project record', () => {
+    const record = fullProjectRecord();
+    const project = toProject(record);
+    expect(project.kind).toBe('project');
+    expect(project.name).toBe('Website');
+    expect(project.tagIds).toEqual(['tag000000000001']);
+    expect(project.deadline).toEqual(new Date(2026, 3, 1));
+    expect(project.upcomingAt).toBeNull();
+  });
+
+  it('maps null variants', () => {
+    const project = toProject(fullProjectRecord({ tags: [], deadline: '' }));
+    expect(project.tagIds).toEqual([]);
+    expect(project.deadline).toBeNull();
+  });
+});
+
+describe('toTag', () => {
+  it('maps id and name only', () => {
+    expect(toTag(fullTagRecord())).toEqual({ id: 'tag000000000001', name: 'Work' });
+  });
+});
+
+describe('toRecordFields', () => {
+  it('drops createdAt, kind and id', () => {
+    const fields = toRecordFields('tasks', {
+      createdAt: new Date(),
+      kind: 'task',
+      id: 'x',
+      name: 'kept'
+    });
+    expect(fields).toEqual({ name: 'kept' });
+  });
+
+  it('maps projectId null to empty string', () => {
+    expect(toRecordFields('tasks', { projectId: null })).toEqual({ project: '' });
+  });
+
+  it('maps tagIds to tags verbatim', () => {
+    expect(toRecordFields('tasks', { tagIds: ['a', 'b'] })).toEqual({ tags: ['a', 'b'] });
+  });
+
+  it('maps day fields to UTC-noon strings, and null to empty string', () => {
+    expect(toRecordFields('tasks', { deadline: new Date(2026, 5, 20) })).toEqual({
+      deadline: '2026-06-20 12:00:00.000Z'
+    });
+    expect(toRecordFields('tasks', { deadline: null })).toEqual({ deadline: '' });
+  });
+
+  it('maps instant fields to ISO strings, and null to empty string', () => {
+    const d = new Date('2026-01-05T10:00:00.000Z');
+    expect(toRecordFields('tasks', { processedAt: d })).toEqual({ processedAt: d.toISOString() });
+    expect(toRecordFields('tasks', { deletedAt: null })).toEqual({ deletedAt: '' });
+  });
+
+  it('passes subtasks through as-is', () => {
+    const subtasks = [{ id: 's1', name: 'a', isCompleted: true }];
+    expect(toRecordFields('tasks', { subtasks })).toEqual({ subtasks });
+  });
+
+  it('throws on an unknown client field', () => {
+    expect(() => toRecordFields('tasks', { bogus: 1 })).toThrow(/unmapped client field/);
+  });
+
+  it('throws when projectId is used for a non-task collection', () => {
+    expect(() => toRecordFields('projects', { projectId: 'x' })).toThrow();
+  });
+
+  it('every TASK_FIELD_KEYS entry except createdAt/kind/id maps without throwing', () => {
+    for (const key of TASK_FIELD_KEYS) {
+      if (key === 'createdAt') continue;
+      const value =
+        key === 'tagIds'
+          ? []
+          : key === 'subtasks'
+            ? []
+            : key === 'deadline' ||
+                key === 'upcomingAt' ||
+                key === 'processedAt' ||
+                key === 'deletedAt'
+              ? null
+              : key === 'projectId'
+                ? null
+                : key === 'isDeleted' || key === 'isInbox'
+                  ? false
+                  : 'x';
+      expect(() => toRecordFields('tasks', { [key]: value })).not.toThrow();
+    }
+  });
+
+  it('every PROJECT_FIELD_KEYS entry except createdAt maps without throwing', () => {
+    for (const key of PROJECT_FIELD_KEYS) {
+      if (key === 'createdAt') continue;
+      const value =
+        key === 'tagIds'
+          ? []
+          : key === 'deadline' ||
+              key === 'upcomingAt' ||
+              key === 'processedAt' ||
+              key === 'deletedAt'
+            ? null
+            : key === 'isDeleted'
+              ? false
+              : 'x';
+      expect(() => toRecordFields('projects', { [key]: value })).not.toThrow();
+    }
+  });
+
+  it('TAG_FIELD_KEYS (name) maps without throwing', () => {
+    for (const key of TAG_FIELD_KEYS) {
+      expect(() => toRecordFields('tags', { [key]: 'x' })).not.toThrow();
+    }
+  });
+});
+
+describe('isTombstone', () => {
+  it('tasks/projects: purgedAt set means tombstone', () => {
+    expect(isTombstone('tasks', fullTaskRecord({ purgedAt: '' }))).toBe(false);
+    expect(isTombstone('tasks', fullTaskRecord({ purgedAt: '2026-01-01 00:00:00.000Z' }))).toBe(
+      true
+    );
+    expect(
+      isTombstone('projects', fullProjectRecord({ purgedAt: '2026-01-01 00:00:00.000Z' }))
+    ).toBe(true);
+  });
+
+  it('tags: deletedAt set means tombstone', () => {
+    expect(isTombstone('tags', fullTagRecord({ deletedAt: '' }))).toBe(false);
+    expect(isTombstone('tags', fullTagRecord({ deletedAt: '2026-01-01 00:00:00.000Z' }))).toBe(
+      true
+    );
+  });
+});
+
+describe('day fields across time zones', () => {
+  const cases: Array<[string, Date]> = [
+    ['a January morning', new Date(2026, 0, 15, 6, 0, 0)],
+    ['a December evening', new Date(2026, 11, 31, 23, 0, 0)]
+  ];
+
+  for (const tz of ['Pacific/Kiritimati', 'America/Los_Angeles']) {
+    describe(`TZ=${tz}`, () => {
+      const prevTz = process.env.TZ;
+
+      it('writes UTC noon and reads back the same local calendar day', () => {
+        process.env.TZ = tz;
+        try {
+          for (const [label, date] of cases) {
+            const wire = toDayField(date);
+            expect(wire, label).toMatch(/^\d{4}-\d{2}-\d{2} 12:00:00\.000Z$/);
+            const back = fromDayField(wire);
+            expect(back?.getFullYear(), label).toBe(date.getFullYear());
+            expect(back?.getMonth(), label).toBe(date.getMonth());
+            expect(back?.getDate(), label).toBe(date.getDate());
+          }
+        } finally {
+          process.env.TZ = prevTz;
+        }
+      });
+    });
+  }
+
+  it('toDayField/fromDayField treat empty/null as null', () => {
+    expect(toDayField(null)).toBe('');
+    expect(fromDayField('')).toBeNull();
+    expect(fromDayField(undefined)).toBeNull();
+    expect(fromDayField(null)).toBeNull();
+  });
+});

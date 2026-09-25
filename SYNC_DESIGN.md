@@ -529,6 +529,11 @@ Classify from the **nested** sub-request response when the outer status is 400 w
 | outer 403                                                          | not permitted at all                                | `paused`, error shown                                                                                                                                                                          |
 
 - A retried batch is rebuilt from the outbox, so units enqueued meanwhile may join it.
+- **A lost response after a commit** (timeout or dropped connection once the transaction committed) makes the
+  retry fail on its first `create`: the id already exists. Ids are random and client-generated, so an existing
+  id is this device's own earlier write. **B5b must pin the real nested response with a Go test**, classify it
+  apart from other permanent errors, and resend that record as an `update` with the same fields instead of
+  quarantining it. Updates and tombstones are idempotent and need no special case.
 - Isolation costs a few extra batches; it runs only after a permanent error, which should be rare.
 - A quarantined unit is out of the pending map, so the refetched server copy shows through: the UI shows what
   the server actually has. In the panel, **Retry** moves the unit back to the end of the outbox; **Discard**

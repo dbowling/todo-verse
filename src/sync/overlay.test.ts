@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest';
+import { applyServerRecord, buildReplaceAll } from './overlay';
+import type { PendingRecord, PendingView } from './outbox';
+import type { MetaState } from './types';
+import type { TasksResponse } from './pb-types';
+import type { ThingsData } from '../models/types';
+
+function emptyMeta(): MetaState {
+  return { records: {}, cursor: {}, lastFullSyncAt: null };
+}
+
+function fakePending(map: Record<string, PendingRecord>): PendingView {
+  return {
+    pending: (collection, id) => map[`${collection}/${id}`],
+    pendingKeys: () => Object.keys(map)
+  };
+}
+
+function taskRecord(overrides: Record<string, unknown> = {}): TasksResponse {
+  return {
+    id: 'tsk000000000001',
+    collectionId: 'c1',
+    collectionName: 'tasks',
+    created: '2026-01-01 00:00:00.000Z',
+    updated: '2026-01-02 00:00:00.000Z',
+    user: 'usr000000000001',
+    name: 'A task',
+    notes: '',
+    order: 'a0',
+    status: 'new',
+    when: 'anytime',
+    isDeleted: false,
+    isInbox: false,
+    deadline: '',
+    upcomingAt: '',
+    processedAt: '',
+    deletedAt: '',
+    purgedAt: '',
+    project: '',
+    tags: [],
+    subtasks: [] as unknown[],
+    ...overrides
+  } as unknown as TasksResponse;
+}
+
+describe('applyServerRecord: basic upsert', () => {
+  it('upserts a live record with no pending edits', () => {
+    const { meta, action } = applyServerRecord(emptyMeta(), fakePending({}), 'tasks', taskRecord());
+    expect(action).toEqual({
+      type: 'upsert',
+      upsert: {
+        collection: 'tasks',
+        record: expect.objectContaining({ id: 'tsk000000000001', name: 'A task' })
+      }
+    });
+    expect(meta.records['tasks/tsk000000000001']).toEqual({
+      updated: '2026-01-02 00:00:00.000Z',
+      tombstone: false
+    });
+    expect(meta.cursor.tasks).toBe('2026-01-02 00:00:00.000Z');
+  });
+});
+
+describe('applyServerRecord: stale guard', () => {
+  it('ignores a record whose updated is older than what meta already has, without changing meta', () => {
+    const meta: MetaState = {
+      records: {
+        'tasks/tsk000000000001': { updated: '2026-01-05 00:00:00.000Z', tombstone: false }
+      },
+      cursor: { tasks: '2026-01-05 00:00:00.000Z' },
+      lastFullSyncAt: null
+    };
+    const stale = taskRecord({ updated: '2026-01-02 00:00:00.000Z' });
+    const { meta: nextMeta, action } = applyServerRecord(meta, fakePending({}), 'tasks', stale);
+    expect(action).toBeNull();
+    expect(nextMeta).toBe(meta);
+  });
+});
+
+describe('applyServerRecord: echo before response (rebase)', () => {
+  it('a server echo of our own write does not revert a newer pending edit', () => {
+    // The server's own echo carries the OLD name (from before an even newer local edit was queued);
+    // the pending map holds the newest local edit. The overlay must keep the pending field, not the
+    // echoed record's.
+    const pending = fakePending({
+      'tasks/tsk000000000001': {
+        create: false,
+        tombstone: false,
+        fields: { name: 'Newer local name' }
+      }
+    });
+    const echo = taskRecord({ name: 'Older confirmed name', updated: '2026-01-03 00:00:00.000Z' });
+    const { action } = applyServerRecord(emptyMeta(), pending, 'tasks', echo);
+    expect(action).toMatchObject({
+      type: 'upsert',
+      upsert: { record: { name: 'Newer local name' } }
+    });
+  });
+});
+
+describe('applyServerRecord: tombstones', () => {
+  it('a tombstone with no pending edit becomes a delete', () => {
+    const record = taskRecord({ purgedAt: '2026-01-05 00:00:00.000Z' });
+    const { meta, action } = applyServerRecord(emptyMeta(), fakePending({}), 'tasks', record);
+    expect(action).toEqual({ type: 'delete', collection: 'tasks', id: 'tsk000000000001' });
+    expect(meta.records['tasks/tsk000000000001'].tombstone).toBe(true);
+  });
+
+  it('a tombstone with a pending create/update keeps the local copy (no action) until it resolves', () => {
+    const pending = fakePending({
+      'tasks/tsk000000000001': {
+        create: false,
+        tombstone: false,
+        fields: { name: 'still editing' }
+      }
+    });
+    const record = taskRecord({ purgedAt: '2026-01-05 00:00:00.000Z' });
+    const { action } = applyServerRecord(emptyMeta(), pending, 'tasks', record);
+    expect(action).toBeNull();
+  });
+
+  it('a pending tombstone hides a still-live server record', () => {
+    const pending = fakePending({
+      'tasks/tsk000000000001': {
+        create: false,
+        tombstone: true,
+        fields: { purgedAt: '2026-01-05 00:00:00.000Z' }
+      }
+    });
+    const record = taskRecord(); // live on the server
+    const { action } = applyServerRecord(emptyMeta(), pending, 'tasks', record);
+    expect(action).toEqual({ type: 'delete', collection: 'tasks', id: 'tsk000000000001' });
+  });
+
+  it('after confirm (no more pending), the server tombstone shows through as a delete', () => {
+    const record = taskRecord({ purgedAt: '2026-01-05 00:00:00.000Z' });
+    const { action } = applyServerRecord(emptyMeta(), fakePending({}), 'tasks', record);
+    expect(action).toEqual({ type: 'delete', collection: 'tasks', id: 'tsk000000000001' });
+  });
+});
+
+describe('buildReplaceAll', () => {
+  const local: ThingsData = { tasks: [], projects: [], tags: [] };
+
+  it('excludes tombstones from data but records them in meta', () => {
+    const server = {
+      tasks: [taskRecord({ purgedAt: '2026-01-05 00:00:00.000Z' })],
+      projects: [],
+      tags: []
+    };
+    const { data, meta } = buildReplaceAll(server, fakePending({}), local);
+    expect(data.tasks).toHaveLength(0);
+    expect(meta.records['tasks/tsk000000000001'].tombstone).toBe(true);
+  });
+
+  it('excludes a record with a pending tombstone even though the server has it live', () => {
+    const pending = fakePending({
+      'tasks/tsk000000000001': {
+        create: false,
+        tombstone: true,
+        fields: { purgedAt: '2026-01-05 00:00:00.000Z' }
+      }
+    });
+    const server = { tasks: [taskRecord()], projects: [], tags: [] };
+    const { data } = buildReplaceAll(server, pending, local);
+    expect(data.tasks).toHaveLength(0);
+  });
+
+  it('a pending create missing from the server is taken from local, with pending fields applied', () => {
+    const localWithDraft: ThingsData = {
+      tasks: [
+        {
+          kind: 'task',
+          id: 'tsknewdraft000',
+          name: 'draft',
+          notes: '',
+          order: 'a0',
+          status: 'new',
+          when: 'anytime',
+          isDeleted: false,
+          isInbox: true,
+          projectId: null,
+          deadline: null,
+          upcomingAt: null,
+          processedAt: null,
+          deletedAt: null,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          tagIds: [],
+          subtasks: []
+        }
+      ],
+      projects: [],
+      tags: []
+    };
+    const pending = fakePending({
+      'tasks/tsknewdraft000': { create: true, tombstone: false, fields: { name: 'draft renamed' } }
+    });
+    const { data } = buildReplaceAll(
+      { tasks: [], projects: [], tags: [] },
+      pending,
+      localWithDraft
+    );
+    expect(data.tasks).toHaveLength(1);
+    expect(data.tasks[0].name).toBe('draft renamed');
+    expect(data.tasks[0].createdAt).toEqual(new Date('2026-01-01T00:00:00.000Z'));
+  });
+
+  it('a pending create with a day-only field (deadline) reads back the correct local calendar day, far from UTC', () => {
+    // UTC+14 (no daylight saving) — the most extreme zone ahead of UTC. A pending `deadline` field is
+    // record-shaped, i.e. the UTC-noon wire string (DATA_MODEL §5.4); reading it back with plain
+    // `new Date(value)` (a UTC instant) is still the same calendar day in UTC, but in this zone local
+    // midnight has already rolled over to the *next* day by the time it's UTC noon the day before, so a
+    // naive read would report one day off.
+    const prevTz = process.env.TZ;
+    process.env.TZ = 'Pacific/Kiritimati';
+    try {
+      const localWithDraft: ThingsData = {
+        tasks: [
+          {
+            kind: 'task',
+            id: 'tskdeadline000',
+            name: 'draft',
+            notes: '',
+            order: 'a0',
+            status: 'new',
+            when: 'anytime',
+            isDeleted: false,
+            isInbox: true,
+            projectId: null,
+            deadline: null,
+            upcomingAt: null,
+            processedAt: null,
+            deletedAt: null,
+            createdAt: new Date(2026, 2, 15),
+            tagIds: [],
+            subtasks: []
+          }
+        ],
+        projects: [],
+        tags: []
+      };
+      const pending = fakePending({
+        'tasks/tskdeadline000': {
+          create: true,
+          tombstone: false,
+          fields: { deadline: '2026-03-15 12:00:00.000Z' } // UTC-noon wire form of March 15
+        }
+      });
+      const { data } = buildReplaceAll(
+        { tasks: [], projects: [], tags: [] },
+        pending,
+        localWithDraft
+      );
+      expect(data.tasks[0].deadline).toEqual(new Date(2026, 2, 15));
+    } finally {
+      process.env.TZ = prevTz;
+    }
+  });
+
+  it('meta cursors are the max updated per collection', () => {
+    const server = {
+      tasks: [
+        taskRecord({ id: 't1', updated: '2026-01-01 00:00:00.000Z' }),
+        taskRecord({ id: 't2', updated: '2026-01-09 00:00:00.000Z' })
+      ],
+      projects: [],
+      tags: []
+    };
+    const { meta } = buildReplaceAll(server, fakePending({}), local);
+    expect(meta.cursor.tasks).toBe('2026-01-09 00:00:00.000Z');
+  });
+});
+
+describe('overlay: ordering — keeps a pending order over the server', () => {
+  it('applyServerRecord keeps the pending order field, not the server one', () => {
+    const pending = fakePending({
+      'tasks/tsk000000000001': { create: false, tombstone: false, fields: { order: 'zzz' } }
+    });
+    const record = taskRecord({ order: 'a0' });
+    const { action } = applyServerRecord(emptyMeta(), pending, 'tasks', record);
+    expect(action).toMatchObject({ upsert: { record: { order: 'zzz' } } });
+  });
+});
