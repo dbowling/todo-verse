@@ -324,6 +324,56 @@ describe('Outbox.pending / pendingKeys', () => {
   });
 });
 
+describe('Outbox.rewriteCreateAsUpdate', () => {
+  it('rewrites a queued create into an update with the same fields, minus user (§11 lost-response retry)', async () => {
+    const { outbox } = await Outbox.open(new MemoryStore(), USER);
+    await outbox.enqueue(
+      'CREATE_TASK',
+      [
+        change({
+          collection: 'tasks',
+          op: 'create',
+          id: 't1',
+          fields: { name: 'Buy milk', order: 'a0', user: USER }
+        })
+      ],
+      NOW
+    );
+
+    const changed = await outbox.rewriteCreateAsUpdate('tasks', 't1');
+    expect(changed).toBe(true);
+
+    const [unit] = outbox.units();
+    expect(unit.changes).toEqual([
+      { collection: 'tasks', op: 'update', id: 't1', fields: { name: 'Buy milk', order: 'a0' } }
+    ]);
+  });
+
+  it('is durable: reopening the outbox sees the rewritten change', async () => {
+    const store = new MemoryStore();
+    const { outbox: first } = await Outbox.open(store, USER);
+    await first.enqueue(
+      'CREATE_TASK',
+      [change({ collection: 'tasks', op: 'create', id: 't1', fields: { name: 'x', user: USER } })],
+      NOW
+    );
+    await first.rewriteCreateAsUpdate('tasks', 't1');
+
+    const { outbox: reopened } = await Outbox.open(store, USER);
+    expect(reopened.units()[0].changes[0].op).toBe('update');
+  });
+
+  it('is a no-op when nothing matches', async () => {
+    const { outbox } = await Outbox.open(new MemoryStore(), USER);
+    await outbox.enqueue(
+      'CREATE_TAG',
+      [change({ collection: 'tags', op: 'create', id: 't1' })],
+      NOW
+    );
+    expect(await outbox.rewriteCreateAsUpdate('tasks', 'nope')).toBe(false);
+  });
+});
+
 describe('QuarantineStore', () => {
   it('add/list/remove round trip', async () => {
     const store = new MemoryStore();

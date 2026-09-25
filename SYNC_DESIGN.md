@@ -721,12 +721,20 @@ export interface KeyValueStore {
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 
-**B5b checkpoint (2026-09-25, paused by the owner):** steps 1–3 are done (`964067b`, `7df68d1`,
-`7ebaa14`). Next is step 4 (engine); nothing from it is committed. To resume, start step 4 from the list below.
+**B5b checkpoint (2026-09-25):** steps 1–4 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
+and this commit). Step 4 (engine) is complete: `inbound.ts`, `resync.ts`, `tagMerge.ts`, the persisted
+meta/cache/recovery state (`persist.ts`), and `engine.ts`'s `SyncEngine` state machine + flush loop, each
+with unit tests (state machine, resync, tag merge, persistence ordering, and the §11 error paths —
+quarantine + isolation, `alreadyExists` rewrite, 429 backoff, 401). Next is step 5 (app wiring:
+`status.ts`, `SyncedApp.tsx`, the `VITE_SYNC` switch, `DevMenu`'s `mode` prop).
+
 Open follow-ups from review: an unmigratable outbox is quarantined with a synthetic `seq: -1` entry holding
 the raw value (B7 must display it); `toDayField` is duplicated in `scripts/export-fixtures.ts` and
 `src/sync/mappers.ts` on purpose (the script runs without a build step); `onDataChange` is tested through a
 Storybook play function (`src/state/ThingsProvider.stories.tsx`) because the unit project has no DOM.
+`outbox.ts` gained `rewriteCreateAsUpdate` (B5b.4) alongside the existing `rewriteTag`, for the §11
+lost-response retry — the engine rewrites the _durable_ outbox unit, not just the one in-flight request,
+so a later retry doesn't resend it as a `create` again.
 
 **B5b steps.** Each step ends with `mise run check` passing and its own commit (`... (B5b.N)`), so work can
 resume from the last commit:

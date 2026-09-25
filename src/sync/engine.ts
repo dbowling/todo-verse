@@ -1,0 +1,738 @@
+// The sync engine (SYNC_DESIGN.md §14): wires every pure module (`outbox`, `batch`, `budget`, `overlay`)
+// and every stateful one (`inbound`, `resync`, `tagMerge`, `auth`) into the state machine described there,
+// plus the §8 flush loop. Every side effect — the PocketBase client, storage, the store's `sync` handle,
+// the clock/timers, randomness, and the `online`/`visibilitychange`/`pagehide` event sources — is injected
+// through `SyncEngineOptions`, so the whole thing is unit-testable with fakes and fake timers.
+//
+// `src/sync/CLAUDE.md`'s hard rules apply throughout: the outbox is written before anything is sent
+// (`Outbox.enqueue` is awaited in `onLocalChange`), every inbound record passes through
+// `overlay.applyServerRecord` before it reaches the store, and a `sync.*` (remote) action is never allowed
+// to produce another `onLocalChange` — that invariant lives in `ThingsProvider`/`reducer.ts` already, this
+// module just never calls `onLocalChange` itself.
+
+import type PocketBase from 'pocketbase';
+import {
+  handleUnauthorized,
+  startAuthRefreshSchedule,
+  type AuthSchedule,
+  type Clock as AuthClock
+} from './auth';
+import { classifyError, isolate, planBatch, sendBatch, type BatchPlan } from './batch';
+import { backoffDelay, RateBudget } from './budget';
+import { createInbound, type InboundController } from './inbound';
+import { applyServerRecord, toSyncCalls } from './overlay';
+import { Outbox, QuarantineStore } from './outbox';
+import { CacheStore, EMPTY_META, MetaStore, RecoveryStore } from './persist';
+import {
+  createResyncScheduler,
+  refetchIds,
+  type ResyncOutcome,
+  type ResyncScheduler
+} from './resync';
+import { resolveTagConflict } from './tagMerge';
+import type { KeyValueStore } from './storage/types';
+import { toWireChanges } from './wire';
+import { generateId } from '../state/id';
+import type { ThingsSync, LocalChangeEvent, DataChangeOrigin } from '../state/ThingsProvider';
+import type { ThingsData } from '../models/types';
+import type {
+  Collection,
+  MetaState,
+  OutboxUnit,
+  QuarantineEntry,
+  RecoverySlot,
+  ServerRecord,
+  SyncError
+} from './types';
+
+export type SyncPhase =
+  | 'signedOut'
+  | 'starting'
+  | 'connecting'
+  | 'syncing'
+  | 'idle'
+  | 'flushing'
+  | 'backoff'
+  | 'offline'
+  | 'authRequired'
+  | 'paused';
+
+export interface SyncStatus {
+  phase: SyncPhase;
+  pending: number;
+  quarantined: number;
+  recoveries: number;
+  lastSyncedAt: string | null;
+  nextRetryAt: string | null;
+  lastError: SyncError | null;
+}
+
+export interface SyncLogEntry {
+  at: string;
+  message: string;
+}
+
+export interface SyncSnapshot {
+  status: SyncStatus;
+  outbox: OutboxUnit[];
+  quarantine: QuarantineEntry[];
+  recovery: RecoverySlot[];
+  log: SyncLogEntry[];
+}
+
+const MAX_LOG_ENTRIES = 200;
+const FLUSH_DEBOUNCE_MS = 500;
+const FLUSH_MAX_WAIT_MS = 2000;
+const CACHE_DEBOUNCE_MS = 250;
+const MAX_REQUESTS_PER_BATCH = 200;
+
+export interface SyncEngineOptions {
+  pb: PocketBase;
+  store: KeyValueStore;
+  userId: string;
+  sync: ThingsSync;
+  getLocalData(): ThingsData;
+  clock?: AuthClock;
+  setTimeoutFn?: typeof setTimeout;
+  clearTimeoutFn?: typeof clearTimeout;
+  random?: () => number;
+  isOnline?(): boolean;
+  addOnlineListener?(fn: () => void): () => void;
+  addOfflineListener?(fn: () => void): () => void;
+  /** Fires whenever the page becomes visible again after being hidden — the caller (this engine) decides
+   * whether it's been hidden long enough to matter (§10.1: "visible after ≥ 30 s hidden"). */
+  addVisibilityListener?(fn: () => void): () => void;
+  addPagehideListener?(fn: () => void): () => void;
+  flushDebounceMs?: number;
+  flushMaxWaitMs?: number;
+  cacheDebounceMs?: number;
+  generateSlotId?(): string;
+}
+
+function defaultIsOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine;
+}
+
+function noopListener(): () => void {
+  return () => {};
+}
+
+/**
+ * `SyncEngine`: the state machine and flush loop of SYNC_DESIGN.md §4/§8/§14. Construct it once per signed-
+ * in session (one per `SyncedApp` mount); `start()` loads persisted state and connects, `stop()` tears
+ * everything down (logout, unmount).
+ */
+export class SyncEngine {
+  private readonly pb: PocketBase;
+  private readonly store: KeyValueStore;
+  private readonly userId: string;
+  private readonly syncTarget: ThingsSync;
+  private readonly getLocalData: () => ThingsData;
+  private readonly clock: AuthClock;
+  private readonly setTimeoutFn: typeof setTimeout;
+  private readonly clearTimeoutFn: typeof clearTimeout;
+  private readonly random: () => number;
+  private readonly isOnlineFn: () => boolean;
+  private readonly generateSlotId: () => string;
+  private readonly flushDebounceMs: number;
+  private readonly flushMaxWaitMs: number;
+  private readonly cacheDebounceMs: number;
+
+  private outbox!: Outbox;
+  private readonly quarantineStore: QuarantineStore;
+  private readonly metaStore: MetaStore;
+  private readonly cacheStore: CacheStore;
+  private readonly recoveryStore: RecoveryStore;
+  private readonly rateBudget: RateBudget;
+
+  private meta: MetaState = EMPTY_META;
+  private quarantine: QuarantineEntry[] = [];
+  private recovery: RecoverySlot[] = [];
+  private log: SyncLogEntry[] = [];
+
+  private phase: SyncPhase = 'signedOut';
+  private lastSyncedAt: string | null = null;
+  private lastError: SyncError | null = null;
+  private nextRetryAt: string | null = null;
+
+  private inbound: InboundController | null = null;
+  private resync: ResyncScheduler | null = null;
+  private authSchedule: AuthSchedule | null = null;
+
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private firstQueuedAt: number | null = null;
+  private sending = false;
+  private sendAttempts = 0;
+  private backoffTimer: ReturnType<typeof setTimeout> | null = null;
+  private cacheTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingCacheData: ThingsData | null = null;
+  private stopped = false;
+
+  private readonly listeners = new Set<() => void>();
+  private snapshot: SyncSnapshot;
+  private removeListeners: Array<() => void> = [];
+
+  constructor(options: SyncEngineOptions) {
+    this.pb = options.pb;
+    this.store = options.store;
+    this.userId = options.userId;
+    this.syncTarget = options.sync;
+    this.getLocalData = options.getLocalData;
+    this.clock = options.clock ?? { now: () => Date.now() };
+    this.setTimeoutFn = options.setTimeoutFn ?? setTimeout;
+    this.clearTimeoutFn = options.clearTimeoutFn ?? clearTimeout;
+    this.random = options.random ?? Math.random;
+    this.isOnlineFn = options.isOnline ?? defaultIsOnline;
+    this.generateSlotId = options.generateSlotId ?? generateId;
+    this.flushDebounceMs = options.flushDebounceMs ?? FLUSH_DEBOUNCE_MS;
+    this.flushMaxWaitMs = options.flushMaxWaitMs ?? FLUSH_MAX_WAIT_MS;
+    this.cacheDebounceMs = options.cacheDebounceMs ?? CACHE_DEBOUNCE_MS;
+
+    this.quarantineStore = new QuarantineStore(this.store, this.userId);
+    this.metaStore = new MetaStore(this.store, this.userId);
+    this.cacheStore = new CacheStore(this.store, this.userId);
+    this.recoveryStore = new RecoveryStore(this.store, this.userId);
+    this.rateBudget = new RateBudget(() => this.clock.now());
+
+    const removeOnline = (options.addOnlineListener ?? noopListener)(() => this.handleOnline());
+    const removeOffline = (options.addOfflineListener ?? noopListener)(() => this.handleOffline());
+    const removeVisibility = (options.addVisibilityListener ?? noopListener)(() =>
+      this.resync?.trigger('resume')
+    );
+    const removePagehide = (options.addPagehideListener ?? noopListener)(() =>
+      this.flushCacheNow()
+    );
+    this.removeListeners = [removeOnline, removeOffline, removeVisibility, removePagehide];
+
+    this.snapshot = this.buildSnapshot();
+  }
+
+  // -- Public API --------------------------------------------------------
+
+  async start(): Promise<void> {
+    this.setPhase('starting');
+    this.addLog('starting');
+
+    const { outbox, unmigratable } = await Outbox.open(this.store, this.userId);
+    this.outbox = outbox;
+    if (unmigratable !== null) {
+      await this.quarantineStore.addRaw(
+        unmigratable,
+        { kind: 'permanent', status: 0, message: 'outbox failed to load/migrate' },
+        this.now()
+      );
+    }
+    this.meta = await this.metaStore.load();
+    this.quarantine = await this.quarantineStore.list();
+    this.recovery = await this.recoveryStore.list();
+
+    this.authSchedule = startAuthRefreshSchedule(this.pb, {
+      clock: this.clock,
+      onEvent: event => {
+        if (event.type === 'authRequired') this.enterAuthRequired(undefined);
+      }
+    });
+
+    this.resync = createResyncScheduler({
+      pb: this.pb,
+      sync: this.syncTarget,
+      outbox: this.outbox,
+      getMeta: () => this.meta,
+      setMeta: async meta => {
+        this.meta = meta;
+        await this.metaStore.save(meta);
+      },
+      getLocalData: this.getLocalData,
+      saveRecoverySlot: async input => {
+        const slot = await this.recoveryStore.add(
+          { ...input, data: this.getLocalData(), outbox: this.outbox.units() },
+          this.generateSlotId(),
+          this.now()
+        );
+        this.recovery = [slot, ...this.recovery].slice(0, 5);
+        this.addLog(`recovery slot saved (${input.reason})`);
+      },
+      flushOutbox: () => this.scheduleFlush(true),
+      onStart: () => {
+        this.setPhase('syncing');
+      },
+      onResult: (outcome: ResyncOutcome) => this.handleResyncResult(outcome),
+      pauseInbound: () => this.inbound?.pauseForResync(),
+      resumeInbound: () => this.inbound?.resumeAfterResync(),
+      clock: this.clock,
+      setTimeoutFn: this.setTimeoutFn,
+      clearTimeoutFn: this.clearTimeoutFn
+    });
+
+    this.inbound = createInbound({
+      pb: this.pb,
+      applyRecord: (collection, record) => this.applyInboundRecord(collection, record),
+      onConnect: () => {
+        this.addLog('PB_CONNECT');
+        this.resync?.trigger('connect');
+      }
+    });
+
+    this.setPhase('connecting');
+    await this.inbound.start();
+    this.emit();
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true;
+    this.resync?.stop();
+    await this.inbound?.stop();
+    this.authSchedule?.stop();
+    if (this.flushTimer) this.clearTimeoutFn(this.flushTimer);
+    if (this.backoffTimer) this.clearTimeoutFn(this.backoffTimer);
+    if (this.cacheTimer) this.clearTimeoutFn(this.cacheTimer);
+    for (const remove of this.removeListeners) remove();
+    this.setPhase('signedOut');
+  }
+
+  /** `ThingsProvider.onLocalChange`: maps to `WireChange`s and awaits the durable outbox write before
+   * returning (§4 rule 3) — the caller must `await` this before it's safe to assume the edit is durable. */
+  async onLocalChange(event: LocalChangeEvent): Promise<void> {
+    const changes = toWireChanges(event.changes, { userId: this.userId, now: this.now() });
+    await this.outbox.enqueue(event.action.type, changes, this.now());
+    this.emit();
+    this.scheduleFlush(false);
+  }
+
+  /** `ThingsProvider.onDataChange`: debounces the cache write 250 ms; always saves for both local and
+   * remote origin (§7). */
+  onDataChange(data: ThingsData, _origin: DataChangeOrigin): void {
+    this.pendingCacheData = data;
+    if (this.cacheTimer) this.clearTimeoutFn(this.cacheTimer);
+    this.cacheTimer = this.setTimeoutFn(() => {
+      this.cacheTimer = null;
+      void this.flushCacheNow();
+    }, this.cacheDebounceMs);
+  }
+
+  /** Best-effort synchronous-ish flush for `pagehide` (§7/§8.4). */
+  flushCacheNow(): void {
+    if (this.pendingCacheData === null) return;
+    const data = this.pendingCacheData;
+    this.pendingCacheData = null;
+    void this.cacheStore.save(data, this.now());
+  }
+
+  resyncNow(): void {
+    this.resync?.runNow('manual');
+  }
+
+  retryNow(): void {
+    if (this.backoffTimer) {
+      this.clearTimeoutFn(this.backoffTimer);
+      this.backoffTimer = null;
+    }
+    this.setPhase(this.outbox?.size > 0 ? 'flushing' : 'idle');
+    void this.attemptSend();
+  }
+
+  async retryQuarantined(seq: number): Promise<void> {
+    const index = this.quarantine.findIndex(e => e.unit.seq === seq);
+    if (index === -1) return;
+    const [entry] = this.quarantine.splice(index, 1);
+    await this.quarantineStore.remove(seq);
+    await this.outbox.requeue(entry.unit);
+    this.emit();
+    this.scheduleFlush(true);
+  }
+
+  async discardQuarantined(seq: number): Promise<void> {
+    this.quarantine = this.quarantine.filter(e => e.unit.seq !== seq);
+    await this.quarantineStore.remove(seq);
+    this.emit();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  getSnapshot(): SyncSnapshot {
+    return this.snapshot;
+  }
+
+  // -- Internal: time / logging -------------------------------------------
+
+  private now(): Date {
+    return new Date(this.clock.now());
+  }
+
+  private addLog(message: string): void {
+    this.log = [...this.log, { at: this.now().toISOString(), message }].slice(-MAX_LOG_ENTRIES);
+  }
+
+  private setPhase(phase: SyncPhase): void {
+    if (this.phase === phase) {
+      this.emit();
+      return;
+    }
+    this.phase = phase;
+    this.addLog(`phase -> ${phase}`);
+    this.emit();
+  }
+
+  private buildSnapshot(): SyncSnapshot {
+    return {
+      status: {
+        phase: this.phase,
+        pending: this.outbox?.size ?? 0,
+        quarantined: this.quarantine.length,
+        recoveries: this.recovery.length,
+        lastSyncedAt: this.lastSyncedAt,
+        nextRetryAt: this.nextRetryAt,
+        lastError: this.lastError
+      },
+      outbox: this.outbox?.units() ?? [],
+      quarantine: [...this.quarantine],
+      recovery: [...this.recovery],
+      log: [...this.log]
+    };
+  }
+
+  private emit(): void {
+    this.snapshot = this.buildSnapshot();
+    for (const listener of this.listeners) listener();
+  }
+
+  // -- Internal: online/offline --------------------------------------------
+
+  private handleOnline(): void {
+    if (this.phase === 'offline') this.setPhase('connecting');
+    this.resync?.trigger('online');
+    if (this.outbox?.size > 0) this.scheduleFlush(true);
+  }
+
+  private handleOffline(): void {
+    if (this.phase !== 'signedOut' && this.phase !== 'authRequired') {
+      this.setPhase('offline');
+    }
+  }
+
+  // -- Internal: inbound / resync -----------------------------------------
+
+  private applyInboundRecord(collection: Collection, record: ServerRecord<Collection>): void {
+    const { meta, action } = applyServerRecord(this.meta, this.outbox, collection, record);
+    this.meta = meta;
+    void this.metaStore.save(meta);
+    toSyncCalls([action], this.syncTarget);
+  }
+
+  private handleResyncResult(outcome: ResyncOutcome): void {
+    this.recovery = this.recovery; // recovery slots already updated by saveRecoverySlot
+    if (outcome.outcome === 'authRequired') {
+      this.enterAuthRequired(undefined);
+      return;
+    }
+    if (outcome.outcome === 'error') {
+      this.lastError = outcome.error;
+      this.addLog(`resync failed: ${outcome.error.kind}`);
+      if (outcome.error.kind === 'network' || outcome.error.kind === 'server') {
+        this.setPhase(this.isOnlineFn() ? 'backoff' : 'offline');
+        if (this.isOnlineFn()) this.scheduleBackoffRetry('transient');
+      } else if (outcome.error.kind === 'rateLimited') {
+        this.setPhase('backoff');
+        this.scheduleBackoffRetry('rateLimited');
+      } else {
+        this.setPhase('paused');
+      }
+      return;
+    }
+    this.lastSyncedAt = this.now().toISOString();
+    this.lastError = null;
+    if (this.outbox.size > 0) {
+      this.setPhase('flushing');
+      void this.attemptSend();
+    } else {
+      this.setPhase('idle');
+    }
+  }
+
+  private enterAuthRequired(error: SyncError | undefined): void {
+    this.lastError = error ?? this.lastError;
+    this.setPhase('authRequired');
+  }
+
+  // -- Internal: flush loop (§8) --------------------------------------------
+
+  private scheduleFlush(immediate: boolean): void {
+    if (!this.outbox || this.outbox.size === 0) return;
+    if (this.phase === 'authRequired' || this.phase === 'paused' || this.phase === 'signedOut')
+      return;
+
+    const now = this.clock.now();
+    if (this.firstQueuedAt === null) this.firstQueuedAt = now;
+    if (this.flushTimer) this.clearTimeoutFn(this.flushTimer);
+
+    const delay = immediate
+      ? 0
+      : Math.max(0, Math.min(this.flushDebounceMs, this.firstQueuedAt + this.flushMaxWaitMs - now));
+
+    this.flushTimer = this.setTimeoutFn(() => {
+      this.flushTimer = null;
+      if (this.phase === 'idle') this.setPhase('flushing');
+      void this.attemptSend();
+    }, delay);
+  }
+
+  private scheduleBackoffRetry(kind: 'transient' | 'rateLimited'): void {
+    const delay = backoffDelay(kind, this.sendAttempts, this.random);
+    this.nextRetryAt = new Date(this.clock.now() + delay).toISOString();
+    if (this.backoffTimer) this.clearTimeoutFn(this.backoffTimer);
+    this.backoffTimer = this.setTimeoutFn(() => {
+      this.backoffTimer = null;
+      this.nextRetryAt = null;
+      this.setPhase('flushing');
+      void this.attemptSend();
+    }, delay);
+    this.emit();
+  }
+
+  private async attemptSend(): Promise<void> {
+    if (this.sending || this.stopped) return;
+    if (!this.outbox || this.outbox.size === 0) {
+      this.firstQueuedAt = null;
+      if (this.phase === 'flushing') this.setPhase('idle');
+      return;
+    }
+    if (this.phase === 'authRequired' || this.phase === 'paused' || this.phase === 'offline')
+      return;
+
+    const plan = planBatch(this.outbox.units(), {
+      maxRequests: MAX_REQUESTS_PER_BATCH,
+      createsRemaining: this.rateBudget.createsRemaining()
+    });
+    if (!plan) {
+      this.scheduleBackoffRetry('rateLimited');
+      return;
+    }
+    if (plan.requests.length === 0) {
+      // Everything canceled out (create+tombstone) — nothing to send, just drop it and continue.
+      await this.outbox.confirm(plan.covers);
+      void this.attemptSend();
+      return;
+    }
+    if (!this.rateBudget.canSend(plan)) {
+      const wait = this.rateBudget.msUntilSendable(plan);
+      this.nextRetryAt = new Date(this.clock.now() + wait).toISOString();
+      if (this.flushTimer) this.clearTimeoutFn(this.flushTimer);
+      this.flushTimer = this.setTimeoutFn(() => {
+        this.flushTimer = null;
+        void this.attemptSend();
+      }, wait);
+      this.emit();
+      return;
+    }
+
+    this.sending = true;
+    if (this.phase !== 'flushing') this.setPhase('flushing');
+    this.rateBudget.consume(plan);
+    const seqs = plan.covers.map(c => c.seq);
+    this.outbox.markInFlight(seqs);
+
+    try {
+      const records = await sendBatch(this.pb, plan.requests);
+      this.outbox.clearInFlight();
+      await this.outbox.confirm(plan.covers);
+
+      let meta = this.meta;
+      plan.requests.forEach((request, i) => {
+        const record = records[i];
+        if (!record) return;
+        const applied = applyServerRecord(meta, this.outbox, request.collection, record);
+        meta = applied.meta;
+        toSyncCalls([applied.action], this.syncTarget);
+      });
+      this.meta = meta;
+      await this.metaStore.save(meta);
+
+      this.sendAttempts = 0;
+      this.lastError = null;
+      this.lastSyncedAt = this.now().toISOString();
+      this.sending = false;
+      this.emit();
+
+      if (this.outbox.size > 0) {
+        void this.attemptSend();
+      } else {
+        this.firstQueuedAt = null;
+        this.setPhase('idle');
+      }
+    } catch (err) {
+      this.outbox.clearInFlight();
+      this.sending = false;
+      await this.handleSendError(plan, err);
+    }
+  }
+
+  private async handleSendError(plan: BatchPlan, err: unknown): Promise<void> {
+    const error = classifyError(err);
+    this.lastError = error;
+    this.addLog(`batch failed: ${error.kind}`);
+
+    for (const cover of plan.covers) {
+      await this.outbox.recordFailure(cover.seq, error);
+    }
+
+    switch (error.kind) {
+      case 'network':
+      case 'server': {
+        this.sendAttempts++;
+        this.setPhase(this.isOnlineFn() ? 'backoff' : 'offline');
+        if (this.isOnlineFn()) this.scheduleBackoffRetry('transient');
+        return;
+      }
+      case 'rateLimited': {
+        this.sendAttempts++;
+        this.setPhase('backoff');
+        this.scheduleBackoffRetry('rateLimited');
+        return;
+      }
+      case 'auth': {
+        const authEvent = await handleUnauthorized(this.pb);
+        if (authEvent.type === 'refreshed') {
+          this.setPhase('flushing');
+          void this.attemptSend();
+        } else {
+          this.enterAuthRequired(error);
+        }
+        return;
+      }
+      case 'tagConflict': {
+        const index = error.subRequestIndex;
+        const request = index !== undefined ? plan.requests[index] : undefined;
+        const result = request
+          ? await resolveTagConflict(
+              {
+                pb: this.pb,
+                outbox: this.outbox,
+                rewriteOutboxTag: (a, b) => this.outbox.rewriteTag(a, b),
+                sync: this.syncTarget
+              },
+              request.id
+            )
+          : null;
+        if (result) {
+          this.setPhase('flushing');
+          void this.attemptSend();
+        } else {
+          await this.quarantineOne(plan, error);
+        }
+        return;
+      }
+      case 'alreadyExists': {
+        const index = error.subRequestIndex;
+        const request = index !== undefined ? plan.requests[index] : undefined;
+        if (request) {
+          await this.outbox.rewriteCreateAsUpdate(request.collection, request.id);
+          this.setPhase('flushing');
+          void this.attemptSend();
+        } else {
+          await this.quarantineOne(plan, error);
+        }
+        return;
+      }
+      case 'permanent': {
+        await this.isolateAndQuarantine(plan, error);
+        return;
+      }
+      case 'config':
+      case 'forbidden':
+      default: {
+        this.setPhase('paused');
+        return;
+      }
+    }
+  }
+
+  /** §11 isolation: when more than one unit was in the failing batch, resend them one at a time to find
+   * which one actually fails, quarantining only that one and resuming the rest. A single-unit batch skips
+   * straight to quarantining it. */
+  private async isolateAndQuarantine(plan: BatchPlan, fallbackError: SyncError): Promise<void> {
+    const seqs = [...new Set(plan.covers.map(c => c.seq))];
+    const units = seqs
+      .map(seq => this.outbox.units().find(u => u.seq === seq))
+      .filter((u): u is OutboxUnit => !!u);
+
+    if (units.length <= 1) {
+      const unit = units[0];
+      if (unit) await this.quarantineUnit(unit, fallbackError);
+      this.setPhase('flushing');
+      void this.attemptSend();
+      return;
+    }
+
+    const trySend = async (candidateUnits: OutboxUnit[]): Promise<'ok' | SyncError> => {
+      const candidatePlan = planBatch(candidateUnits, {
+        maxRequests: MAX_REQUESTS_PER_BATCH,
+        createsRemaining: this.rateBudget.createsRemaining()
+      });
+      if (!candidatePlan || candidatePlan.requests.length === 0) return 'ok';
+      try {
+        const records = await sendBatch(this.pb, candidatePlan.requests);
+        await this.outbox.confirm(candidatePlan.covers);
+        let meta = this.meta;
+        candidatePlan.requests.forEach((request, i) => {
+          const record = records[i];
+          if (!record) return;
+          const applied = applyServerRecord(meta, this.outbox, request.collection, record);
+          meta = applied.meta;
+          toSyncCalls([applied.action], this.syncTarget);
+        });
+        this.meta = meta;
+        await this.metaStore.save(meta);
+        return 'ok';
+      } catch (err) {
+        return classifyError(err);
+      }
+    };
+
+    const result = await isolate(units, trySend);
+    if (result) {
+      await this.quarantineUnit(result.failing, result.error);
+    }
+    this.setPhase('flushing');
+    void this.attemptSend();
+  }
+
+  private async quarantineOne(plan: BatchPlan, error: SyncError): Promise<void> {
+    const seqs = [...new Set(plan.covers.map(c => c.seq))];
+    for (const seq of seqs) {
+      const unit = this.outbox.units().find(u => u.seq === seq);
+      if (unit) await this.quarantineUnit(unit, error);
+    }
+    this.setPhase('flushing');
+    void this.attemptSend();
+  }
+
+  private async quarantineUnit(unit: OutboxUnit, error: SyncError): Promise<void> {
+    const taken = await this.outbox.take(unit.seq);
+    if (!taken) return;
+    await this.quarantineStore.add(taken, error, this.now());
+    this.quarantine = await this.quarantineStore.list();
+    this.addLog(`quarantined unit seq=${unit.seq} (${error.kind})`);
+
+    const ids = [...new Set(taken.changes.map(c => `${c.collection}/${c.id}`))].map(key => {
+      const [collection, id] = key.split('/') as [Collection, string];
+      return { collection, id };
+    });
+    await refetchIds(
+      {
+        pb: this.pb,
+        sync: this.syncTarget,
+        outbox: this.outbox,
+        getMeta: () => this.meta,
+        setMeta: async meta => {
+          this.meta = meta;
+          await this.metaStore.save(meta);
+        }
+      },
+      ids
+    );
+    this.emit();
+  }
+}

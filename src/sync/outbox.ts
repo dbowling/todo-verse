@@ -215,6 +215,31 @@ export class Outbox implements PendingView {
     return structuredClone(requeued);
   }
 
+  /** §11's lost-response retry: rewrites every queued `create` of `collection/id` into an `update` (same
+   * fields, minus `user` — mirrors `batch.ts`'s `rewriteCreateAsUpdate`, kept in sync with it since a
+   * `create` that got an `alreadyExists` response is this device's own earlier write landing after its
+   * response was lost, so the durable outbox record must stop claiming it as a create too, not just the
+   * one in-flight request). A no-op (returns `false`) if nothing matches. Awaits persist. */
+  async rewriteCreateAsUpdate(collection: Collection, id: string): Promise<boolean> {
+    let changed = false;
+    const next = this.list.map(unit => {
+      const changes = unit.changes.map(change => {
+        if (change.collection !== collection || change.id !== id || change.op !== 'create') {
+          return change;
+        }
+        changed = true;
+        const { user: _user, ...fields } = change.fields as Record<string, unknown>;
+        return { collection, op: 'update' as const, id, fields };
+      });
+      return { ...unit, changes };
+    });
+    if (changed) {
+      this.list = next;
+      await this.persist();
+    }
+    return changed;
+  }
+
   /** §12: two offline devices created a tag with the same name. Drops every `create` of
    * `tags/localId`, replaces `localId` with `existingId` in every pending `tags` field (deduping,
    * order preserved), and drops updates that were *only* to the now-gone tag. Returns whether anything
