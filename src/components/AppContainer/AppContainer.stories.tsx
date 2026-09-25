@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { sampleData } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { tap } from '../../test/touch';
@@ -61,9 +61,11 @@ export const Compact: Story = {
     const todayLink = await body.findByText('Today');
     expect(todayLink).toBeInTheDocument();
 
-    // Tapping a view in the drawer closes it and navigates.
+    // Tapping a view in the drawer closes it and navigates. The drawer's exit is an
+    // `AnimatePresence`-driven `m.div` (M3), so it unmounts a frame after `onClose()` runs rather than
+    // synchronously — wait for it instead of asserting immediately.
     tap(todayLink);
-    await expect(body.queryByText('Today')).not.toBeInTheDocument();
+    await waitFor(() => expect(body.queryByText('Today')).not.toBeInTheDocument());
 
     const headerTitle = canvasElement.querySelector('.c-app-header__title');
     expect(headerTitle?.textContent).toBe('today');

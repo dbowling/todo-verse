@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect } from 'react';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, waitFor, within } from 'storybook/test';
 import type { Task } from '../../models/types';
 import {
   sampleCompletedTask,
@@ -120,22 +120,25 @@ export const WhenMenuCompact: Story = {
     tap(trigger);
 
     const dialog = await body.findByRole('dialog');
-    // Let the `drop-fade-above` entrance animation (`c-sheet__inner`, `sheet.css`) finish — it starts
-    // from `translateY(20px)`, which would otherwise throw off the bottom-edge measurement below.
-    await Promise.all(dialog.getAnimations().map(animation => animation.finished));
 
     // A bottom sheet: its bottom edge sits flush with the viewport's bottom edge. Read the viewport
     // height off the story's own window (`canvasElement.ownerDocument.defaultView`), not the test
-    // runner's outer window, since the story renders inside its own iframe.
+    // runner's outer window, since the story renders inside its own iframe. The sheet slides up from
+    // `translateY(100%)` (Sheet.tsx's `sheetSlide` variant), so wait for that entrance to settle before
+    // measuring, rather than assuming it's already applied.
     const view = canvasElement.ownerDocument.defaultView!;
-    expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0);
+    await waitFor(() =>
+      expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0)
+    );
 
     // Picking an option inside the sheet must actually apply it — guards against the sheet being
     // dismissed by the outside-press handler before the click lands (MOBILE_SPEC.md §6 test #4).
     const somedayOption = await body.findByText('someday');
     tap(somedayOption);
 
-    expect(body.queryByRole('dialog')).not.toBeInTheDocument();
+    // The sheet's exit is now an `AnimatePresence`-driven `m.div` (M3): it unmounts a frame after
+    // `close()` runs rather than synchronously, so wait for it instead of asserting immediately.
+    await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await canvas.findByText('someday')).toBeInTheDocument();
   }
 };

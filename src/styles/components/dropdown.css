@@ -13,22 +13,6 @@
   z-index: var(--z-index-fs-dialog);
   background: transparent;
   will-change: transform, opacity;
-
-  &.ember-basic-dropdown-content--below.ember-basic-dropdown--transitioning-in {
-    animation: drop-fade-below 150ms;
-  }
-
-  &.ember-basic-dropdown-content--below.ember-basic-dropdown--transitioning-out {
-    animation: drop-fade-below 150ms reverse;
-  }
-
-  &.ember-basic-dropdown-content--above.ember-basic-dropdown--transitioning-in {
-    animation: drop-fade-above 150ms;
-  }
-
-  &.ember-basic-dropdown-content--above.ember-basic-dropdown--transitioning-out {
-    animation: drop-fade-above 150ms reverse;
-  }
 }
 
 .c-dropdown__content-inner {

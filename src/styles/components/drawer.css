@@ -6,7 +6,6 @@
   right: 0;
   z-index: var(--z-index-drawer);
   background: rgba(0, 0, 0, 0.3);
-  animation: fade-in 150ms;
 }
 
 .c-drawer__panel {
@@ -20,5 +19,4 @@
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
   box-shadow: rem(2px) 0 rem(12px) rgba(0, 0, 0, 0.15);
-  animation: fade-in 150ms;
 }

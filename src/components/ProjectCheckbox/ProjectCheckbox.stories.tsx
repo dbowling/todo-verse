@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, waitFor, within } from 'storybook/test';
 import { ProjectCheckbox } from './ProjectCheckbox';
 import { projects, tasks } from '../../fixtures/sampleData';
 import { tap } from '../../test/touch';
@@ -85,10 +85,12 @@ export const Compact: Story = {
     tap(checkbox);
 
     const dialog = await body.findByRole('dialog');
-    // Let the `drop-fade-above` entrance animation finish before measuring (it starts translated).
-    await Promise.all(dialog.getAnimations().map(animation => animation.finished));
     const view = canvasElement.ownerDocument.defaultView!;
-    expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0);
+    // The sheet slides up from `translateY(100%)` (Sheet.tsx's `sheetSlide` variant); wait for that
+    // entrance to settle before measuring, rather than assuming it's already applied.
+    await waitFor(() =>
+      expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0)
+    );
     expect(await body.findByText('Mark as Completed')).toBeInTheDocument();
     expect(await body.findByText('Mark as Cancelled')).toBeInTheDocument();
   }

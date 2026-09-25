@@ -1,6 +1,8 @@
 import type { CSSProperties, HTMLProps, ReactNode } from 'react';
 import { FloatingPortal } from '@floating-ui/react';
+import { AnimatePresence, m } from 'motion/react';
 import { useLayout } from '../../hooks/useLayout';
+import { pop } from '../../motion';
 import { Sheet } from '../Sheet';
 
 // New in batch a (`MOBILE_SPEC.md` §3, "Shared building blocks" and §5.7, "Popovers -> sheets on
@@ -53,39 +55,49 @@ export function ResponsivePopover({
 }: ResponsivePopoverProps) {
   const { compact } = useLayout();
 
-  if (!open) {
-    return null;
-  }
-
-  if (compact) {
-    return (
-      <Sheet
-        title={title}
-        closeTitle={closeTitle}
-        close={() => onOpenChange(false)}
-        innerRef={anchor.refs.setFloating}
-      >
-        {children}
-      </Sheet>
-    );
-  }
-
   return (
-    <FloatingPortal>
-      <div
-        ref={anchor.refs.setFloating}
-        style={anchor.floatingStyles}
-        // Regular-layout call sites give an explicit `className` when they need to reuse an existing
-        // dropdown/menu look verbatim (e.g. TaskForm's `c-dropdown__content`) so the DOM stays identical
-        // to the pre-ResponsivePopover markup; call sites that already used the plain popover look (e.g.
-        // ProjectCheckbox, TrashView) omit it and fall back to `c-popover`, same as before this component
-        // existed.
-        className={className ?? 'c-popover'}
-        {...anchor.getFloatingProps()}
-      >
-        {children}
-      </div>
-    </FloatingPortal>
+    <AnimatePresence>
+      {open &&
+        (compact ? (
+          <Sheet
+            title={title}
+            closeTitle={closeTitle}
+            close={() => onOpenChange(false)}
+            innerRef={anchor.refs.setFloating}
+          >
+            {children}
+          </Sheet>
+        ) : (
+          <FloatingPortal>
+            {/* The outer element is a plain `div`: floating-ui owns its position/`transform` via
+                `anchor.refs.setFloating`/`floatingStyles`, and `useDismiss` tracks it, so it must not be
+                an animated `m.div`. The inner `m.div` gets the `pop` exit animation and carries the
+                classes instead (see the comment on `className` below), so it doesn't fight floating-ui's
+                own transform. floating-ui's `transform` makes the outer element the stacking context, so
+                it carries the z-index `.c-dropdown__content` used to give it. */}
+            <div
+              ref={anchor.refs.setFloating}
+              style={{ ...anchor.floatingStyles, zIndex: 'var(--z-index-fs-dialog)' }}
+              {...anchor.getFloatingProps()}
+            >
+              <m.div
+                // Regular-layout call sites give an explicit `className` when they need to reuse an
+                // existing dropdown/menu look verbatim (e.g. TaskForm's `c-dropdown__content`) so the DOM
+                // stays identical to the pre-ResponsivePopover markup; call sites that already used the
+                // plain popover look (e.g. ProjectCheckbox, TrashView) omit it and fall back to
+                // `c-popover`, same as before this component existed.
+                className={className ?? 'c-popover'}
+                variants={pop}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+              >
+                {children}
+              </m.div>
+            </div>
+          </FloatingPortal>
+        ))}
+    </AnimatePresence>
   );
 }
 
