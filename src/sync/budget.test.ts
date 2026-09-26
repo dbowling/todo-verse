@@ -40,6 +40,27 @@ describe('TokenBucket', () => {
     bucket.tryTake(1);
     expect(bucket.msUntil(1)).toBe(1000);
   });
+
+  it('clampAvailable never raises tokens, only lowers them, and refill still works afterward', () => {
+    const c = clock();
+    const bucket = new TokenBucket({ capacity: 10, refillPerMs: 1 / 1000, now: c.now });
+    // Starts full (10): clamping to a higher number is a no-op, not a boost.
+    bucket.clampAvailable(20);
+    expect(bucket.available()).toBe(10);
+    // Clamping down sticks...
+    bucket.clampAvailable(2);
+    expect(bucket.available()).toBe(2);
+    // ...but refill keeps accumulating from there rather than being frozen.
+    c.advance(1000);
+    expect(bucket.available()).toBeCloseTo(3, 5);
+  });
+
+  it('clampAvailable floors negative input at 0', () => {
+    const c = clock();
+    const bucket = new TokenBucket({ capacity: 5, refillPerMs: 0, now: c.now });
+    bucket.clampAvailable(-3);
+    expect(bucket.available()).toBe(0);
+  });
 });
 
 function plan(requests: BatchPlan['requests']): BatchPlan {
@@ -128,6 +149,27 @@ describe('RateBudget', () => {
     const maxPossible = 20 + 20 * minutes;
     expect(sent).toBeLessThanOrEqual(maxPossible);
     expect(sent).toBeGreaterThan(0);
+  });
+
+  it('recordRateLimited clamps the right bucket (creates vs. others) for the right collection', () => {
+    const c = clock();
+    const budget = new RateBudget(c.now);
+    budget.recordRateLimited('create', 'tasks', 3);
+    expect(budget.createsRemaining()).toEqual({ tasks: 3, projects: 40, tags: 40 });
+
+    // Doesn't touch the "others" bucket, and a later, larger observation can't raise it back up.
+    budget.recordRateLimited('create', 'tasks', 10);
+    expect(budget.createsRemaining().tasks).toBe(3);
+  });
+
+  it('after recordRateLimited clamps a bucket to 0, planBatch eventually fits again once it refills', () => {
+    const c = clock();
+    const budget = new RateBudget(c.now);
+    budget.recordRateLimited('create', 'tasks', 0);
+    expect(budget.createsRemaining().tasks).toBe(0);
+    // 40/min refill: a minute later, back to (approximately) full.
+    c.advance(60_000);
+    expect(budget.createsRemaining().tasks).toBeGreaterThanOrEqual(39);
   });
 });
 

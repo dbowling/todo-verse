@@ -52,6 +52,16 @@ export class TokenBucket {
     const deficit = n - this.tokens;
     return Math.ceil(deficit / this.options.refillPerMs);
   }
+
+  /** Clamps the currently available tokens down to `n` — never up. For when a real response just told us
+   * authoritatively how many requests actually got through before hitting a limit (§11's `subRequestIndex`
+   * on a rate-limited batch), which can be less than what this bucket's own optimistic pacing (§8.4's
+   * client-side guess at the production budget) believed was available. Never touches capacity/refill
+   * rate, so it self-corrects back up over the following seconds rather than latching low forever. */
+  clampAvailable(n: number): void {
+    this.refill();
+    this.tokens = Math.min(this.tokens, Math.max(0, n));
+  }
 }
 
 const MINUTE_MS = 60_000;
@@ -88,6 +98,15 @@ export class RateBudget {
     return Object.fromEntries(
       COLLECTIONS.map(c => [c, Math.floor(this.creates[c].available())])
     ) as Record<Collection, number>;
+  }
+
+  /** §11's rate-limited retry: a nested 429 on a sub-request tells us exactly how many requests of its
+   * kind actually made it through before the real server-side limit (which may be lower than this
+   * bucket's own optimistic §8.4 pacing — an admin can lower it, and tests do) kicked in. Clamping to that
+   * count keeps the next `planBatch` call from immediately rebuilding the same too-large batch and
+   * looping on 429 forever; the bucket still refills normally afterward; see `clampAvailable`. */
+  recordRateLimited(kind: 'create' | 'other', collection: Collection, actuallySent: number): void {
+    (kind === 'create' ? this.creates : this.others)[collection].clampAvailable(actuallySent);
   }
 
   private planCounts(plan: BatchPlan): {

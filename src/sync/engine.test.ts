@@ -271,6 +271,40 @@ describe('SyncEngine: errors and retry (§11)', () => {
     expect(engine.getSnapshot().outbox).toHaveLength(0);
   });
 
+  it('nested 429 with a subRequestIndex: learns to send a smaller batch instead of looping on the same size', async () => {
+    // A real 429 tells the engine exactly how many creates fit before the limit hit (`subRequestIndex`) —
+    // this pins that the *next* batch is sized down accordingly (via `RateBudget.recordRateLimited`)
+    // rather than resending the identical, still-too-large batch forever (the bug SYNC_DESIGN.md's
+    // scenario 8 integration test caught: the client's own §8.4 budget assumes production limits, so a
+    // server rule lowered below that — an admin, or a test — needs the client to learn the smaller size).
+    const { engine, fake } = createEngine({ random: () => 0 });
+    await engine.start();
+
+    await engine.onLocalChange(localChange('t1'));
+    await engine.onLocalChange(localChange('t2'));
+    await engine.onLocalChange(localChange('t3'));
+
+    const sizes: number[] = [];
+    let attempts = 0;
+    fake.setBatchHandler(async requests => {
+      attempts++;
+      sizes.push(requests.length);
+      if (attempts === 1) {
+        // Only the first of the 3 creates actually fit before the (nested) rate limit tripped.
+        return Promise.reject(nestedBatchError(1, 429));
+      }
+      return requests.map(r => echoRecord(r, '2026-02-01 12:00:00.000Z'));
+    });
+
+    await vi.advanceTimersByTimeAsync(30000);
+
+    expect(sizes[0]).toBe(3);
+    expect(sizes.length).toBeGreaterThan(1);
+    expect(sizes[1]).toBeLessThan(3); // learned the smaller cap, didn't resend all 3
+    expect(engine.getSnapshot().outbox).toHaveLength(0);
+    expect(engine.getSnapshot().quarantine).toHaveLength(0); // still just transient rate limiting
+  });
+
   it('401: refreshes and retries on success', async () => {
     const { engine, fake } = createEngine();
     await engine.start();
@@ -352,5 +386,46 @@ describe('SyncEngine: errors and retry (§11)', () => {
     expect(snapshot.quarantine[0].unit.changes[0].id).toBe('bad');
     expect(snapshot.outbox).toHaveLength(0);
     expect(snapshot.status.phase).toBe('idle');
+  });
+
+  it('permanent error that turns out to be a stale/revoked token: authRequired, not quarantine', async () => {
+    // PocketBase's default auth-loading middleware doesn't hard-401 a stale token on an ordinary
+    // collection route — it just proceeds unauthenticated, so a token another device invalidated (a
+    // password change, §13) makes this device's own create rule deny its own write exactly the way a
+    // genuinely foreign record would (nested 400/403/404, `permanent`). `authRefresh()` *does* require a
+    // still-valid token, so the engine uses it to tell the two apart before quarantining: here it fails,
+    // meaning the original denial really was about auth, so the unit stays queued and the engine surfaces
+    // `authRequired` instead of losing the write to quarantine.
+    const { engine, fake } = createEngine();
+    await engine.start();
+
+    fake.setBatchHandler(async () => Promise.reject(nestedBatchError(0, 400)));
+    fake.authRefresh.mockRejectedValueOnce(new Error('refresh failed'));
+
+    await engine.onLocalChange(localChange('t1'));
+    await vi.advanceTimersByTimeAsync(3000);
+
+    const snapshot = engine.getSnapshot();
+    expect(snapshot.status.phase).toBe('authRequired');
+    expect(snapshot.quarantine).toHaveLength(0);
+    expect(snapshot.outbox).toHaveLength(1); // §13: the outbox is kept
+  });
+
+  it('permanent error that is genuinely permanent: authRefresh succeeds, still quarantines', async () => {
+    // The companion case: the token is fine (authRefresh succeeds), so the earlier denial really was
+    // permanent — behavior unchanged from before the auth disambiguation was added.
+    const { engine, fake } = createEngine();
+    await engine.start();
+
+    fake.setBatchHandler(async () => Promise.reject(nestedBatchError(0, 404)));
+
+    await engine.onLocalChange(localChange('t1'));
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(fake.authRefresh).toHaveBeenCalled();
+    const snapshot = engine.getSnapshot();
+    expect(snapshot.status.phase).toBe('idle');
+    expect(snapshot.quarantine).toHaveLength(1);
+    expect(snapshot.outbox).toHaveLength(0);
   });
 });

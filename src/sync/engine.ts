@@ -493,8 +493,12 @@ export class SyncEngine {
     }, delay);
   }
 
-  private scheduleBackoffRetry(kind: 'transient' | 'rateLimited'): void {
-    const delay = backoffDelay(kind, this.sendAttempts, this.random);
+  /** `minDelayMs` floors the computed delay — used when nothing was actually sent (the create budget was
+   * simply 0, §8.4), so a test's `random: () => 0` (which collapses the real backoff schedule to ~0ms,
+   * see `sync.int.test.ts`'s `FAST_ENGINE`) can't turn this into a tight synchronous retry loop while the
+   * budget slowly refills. A real failed send still backs off on the unmodified §11 schedule. */
+  private scheduleBackoffRetry(kind: 'transient' | 'rateLimited', minDelayMs = 0): void {
+    const delay = Math.max(minDelayMs, backoffDelay(kind, this.sendAttempts, this.random));
     this.nextRetryAt = new Date(this.clock.now() + delay).toISOString();
     if (this.backoffTimer) this.clearTimeoutFn(this.backoffTimer);
     this.backoffTimer = this.setTimeoutFn(() => {
@@ -521,7 +525,7 @@ export class SyncEngine {
       createsRemaining: this.rateBudget.createsRemaining()
     });
     if (!plan) {
-      this.scheduleBackoffRetry('rateLimited');
+      this.scheduleBackoffRetry('rateLimited', 200);
       return;
     }
     if (plan.requests.length === 0) {
@@ -583,6 +587,26 @@ export class SyncEngine {
     }
   }
 
+  /** §11's rate-limited retry, continued: `classifyError`'s `subRequestIndex` for a nested 429 points at
+   * the sub-request that tripped the real server-side limit — every same-collection, same-kind
+   * (create/other) sub-request *before* it in `plan.requests` is how many actually fit (§8.2's fixed send
+   * order groups them contiguously, so this is a simple prefix count). Feeds `RateBudget.recordRateLimited`
+   * so the next `planBatch` call sizes itself to what the server just told us, instead of resending the
+   * identical oversized batch and looping on 429 forever. A no-op for an outer 429 (the shared `/api/batch`
+   * limit, not a per-collection one — nothing to learn per-collection from that). */
+  private learnFromRateLimit(plan: BatchPlan, error: SyncError): void {
+    if (error.subRequestIndex === undefined) return;
+    const failing = plan.requests[error.subRequestIndex];
+    if (!failing) return;
+    const kind = failing.op === 'create' ? 'create' : 'other';
+    const actuallySent = plan.requests
+      .slice(0, error.subRequestIndex)
+      .filter(
+        r => r.collection === failing.collection && (r.op === 'create') === (kind === 'create')
+      ).length;
+    this.rateBudget.recordRateLimited(kind, failing.collection, actuallySent);
+  }
+
   private async handleSendError(plan: BatchPlan, err: unknown): Promise<void> {
     const error = classifyError(err);
     this.lastError = error;
@@ -603,6 +627,7 @@ export class SyncEngine {
       case 'rateLimited': {
         this.sendAttempts++;
         this.setPhase('backoff');
+        this.learnFromRateLimit(plan, error);
         this.scheduleBackoffRetry('rateLimited');
         return;
       }
@@ -651,6 +676,23 @@ export class SyncEngine {
         return;
       }
       case 'permanent': {
+        // An opaque denial (nested 400/403/404, no unique-field violation) on this device's *own* record
+        // is ambiguous: PocketBase's default auth-loading middleware doesn't hard-401 a stale/revoked
+        // token on an ordinary collection route (`backend/CLAUDE.md`'s "loadAuthToken... does nothing in
+        // case of... invalid or expired token" — it just proceeds unauthenticated), so a token another
+        // device invalidated (a password change, §13) makes this device's own create/update/delete rule
+        // deny it exactly the way a genuinely foreign record would — outer 400 for a create, 404 for an
+        // update/delete, either way classified `permanent` with nothing to branch on. `authRefresh()`
+        // *does* require a still-valid token (it 401s a stale one outright), so it's a reliable way to
+        // tell the two apart before isolating/quarantining a unit that's actually just queued behind a
+        // revoked session: on `authRequired`, leave it in the outbox and surface the sign-in prompt (§13's
+        // "the outbox and cache are kept"); only a request that's still genuinely authenticated proceeds to
+        // isolation as before.
+        const authEvent = await handleUnauthorized(this.pb);
+        if (authEvent.type === 'authRequired') {
+          this.enterAuthRequired(error);
+          return;
+        }
         await this.isolateAndQuarantine(plan, error);
         return;
       }

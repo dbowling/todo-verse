@@ -369,88 +369,65 @@ describe('sync integration (real PocketBase)', () => {
     TEST_TIMEOUT
   );
 
-  it(
-    '8. rate limits: a burst of creates drains without data loss, backing off on 429',
-    async () => {
-      const user = await server.createUser('ratelimit');
-      const admin = await server.superuserClient();
-      const settings = await admin.settings.getAll();
-      const originalRules = settings.rateLimits.rules;
-      try {
-        // Only tighten `*:create` (a modest burst reliably trips it without needing 150 real records —
-        // §17.2 asks for 150; this file keeps the count down for runtime's sake, see the deviation note in
-        // SYNC_DESIGN.md) — every other rule, including `beforeAll`'s raised `*:auth`, is left alone.
-        await admin.settings.update({
-          rateLimits: {
-            enabled: true,
-            rules: originalRules.map(
-              (rule: { label: string; maxRequests: number; duration: number }) =>
-                rule.label === '*:create' ? { ...rule, maxRequests: 5 } : rule
-            )
-          }
-        });
-
-        const pb = await server.clientAs(user);
-        // random: () => 0 collapses every backoff delay to ~0ms (§8.4's `random() * base`), so the
-        // 429 schedule doesn't cost real wall-clock minutes here.
-        const device = new Device({ pb, userId: user.id, engine: FAST_ENGINE });
-        await device.start();
-
-        const ids: string[] = [];
-        for (let i = 0; i < 20; i++) {
-          ids.push(device.actions.createTask());
+  it('8. rate limits: a burst of creates drains without data loss, backing off on 429', async () => {
+    const user = await server.createUser('ratelimit');
+    const admin = await server.superuserClient();
+    const settings = await admin.settings.getAll();
+    const originalRules = settings.rateLimits.rules;
+    try {
+      // Only tighten `*:create` (a modest burst reliably trips it without needing 150 real records —
+      // §17.2 asks for 150; this file keeps the count down for runtime's sake, see the deviation note in
+      // SYNC_DESIGN.md) — every other rule, including `beforeAll`'s raised `*:auth`, is left alone.
+      // `duration` is also shortened (60s -> 3s): PocketBase's limiter is a fixed window
+      // (`newRateClient`/`consume()` in the vendored SDK), so once a burst exhausts it the client can't
+      // make progress again until the window rolls over — a real 60s window would make this scenario's
+      // wall-clock cost minutes instead of seconds without testing anything a short window doesn't.
+      await admin.settings.update({
+        rateLimits: {
+          enabled: true,
+          rules: originalRules.map(
+            (rule: { label: string; maxRequests: number; duration: number }) =>
+              rule.label === '*:create' ? { ...rule, maxRequests: 5, duration: 3 } : rule
+          )
         }
-        await device.flushDurability();
-        console.error(
-          '[dbg8] outbox size right after enqueue:',
-          device.engine.getSnapshot().outbox.length
-        );
+      });
 
-        try {
-          await waitFor(
-            () => {
-              const size = device.engine.getSnapshot().outbox.length;
-              console.error(
-                '[dbg8] outbox size:',
-                size,
-                'phase:',
-                device.engine.getSnapshot().status.phase
-              );
-              return size === 0;
-            },
-            {
-              timeoutMs: 30000,
-              intervalMs: 1000,
-              message: 'the burst never fully drained'
-            }
-          );
-        } finally {
-          console.error(
-            '[dbg8] final log:',
-            JSON.stringify(device.engine.getSnapshot().log, null, 1)
-          );
-          console.error(
-            '[dbg8] final lastError:',
-            JSON.stringify(device.engine.getSnapshot().status.lastError)
-          );
-        }
+      const pb = await server.clientAs(user);
+      // random: () => 0 collapses every backoff delay to ~0ms (§8.4's `random() * base`), so the
+      // 429 schedule doesn't cost real wall-clock minutes here.
+      const device = new Device({ pb, userId: user.id, engine: FAST_ENGINE });
+      await device.start();
 
-        const status = device.engine.getSnapshot();
-        expect(status.quarantine).toHaveLength(0); // a 429 is transient, never quarantined
-
-        const serverIds = await admin
-          .collection('tasks')
-          .getFullList({ filter: `user = "${user.id}"` })
-          .then(list => list.map(r => r.id).sort());
-        expect(serverIds).toEqual([...ids].sort());
-
-        await device.stop();
-      } finally {
-        await admin.settings.update({ rateLimits: { enabled: true, rules: originalRules } });
+      const ids: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        ids.push(device.actions.createTask());
       }
-    },
-    TEST_TIMEOUT
-  );
+      await device.flushDurability();
+
+      // The client's own budget (§8.4) paces creates on a 60s-refill assumption regardless of the real
+      // server rule's `duration` (it has no way to learn the real window length, only that it was
+      // exceeded — see `RateBudget.recordRateLimited`), so draining a burst against an artificially short
+      // window is deliberately slower than the server itself would allow — bounded above, but not tightly.
+      await waitFor(() => device.engine.getSnapshot().outbox.length === 0, {
+        timeoutMs: 75000,
+        intervalMs: 500,
+        message: 'the burst never fully drained'
+      });
+
+      const status = device.engine.getSnapshot();
+      expect(status.quarantine).toHaveLength(0); // a 429 is transient, never quarantined
+
+      const serverIds = await admin
+        .collection('tasks')
+        .getFullList({ filter: `user = "${user.id}"` })
+        .then(list => list.map(r => r.id).sort());
+      expect(serverIds).toEqual([...ids].sort());
+
+      await device.stop();
+    } finally {
+      await admin.settings.update({ rateLimits: { enabled: true, rules: originalRules } });
+    }
+  }, 90000);
 
   it(
     '9. rollback: restoring an older pb_data saves a recovery slot containing the lost changes, and the server wins',
@@ -462,12 +439,16 @@ describe('sync integration (real PocketBase)', () => {
 
       const keptTaskId = device.actions.createTask();
       device.actions.setItemName(keptTaskId, 'Before the snapshot');
+      await device.flushDurability(); // await the outbox write itself before polling for it to drain —
+      // otherwise the very first `waitFor` check can read the outbox before the enqueue's own promise
+      // resolves and see a false "already empty".
       await waitFor(() => device.engine.getSnapshot().outbox.length === 0);
 
       const snapshotDir = server.snapshotDataDir();
       try {
         const laterTaskId = device.actions.createTask();
         device.actions.setItemName(laterTaskId, 'After the snapshot');
+        await device.flushDurability();
         await waitFor(() => device.engine.getSnapshot().outbox.length === 0);
         await waitFor(() => device.data.tasks.some(t => t.id === laterTaskId));
 
@@ -510,6 +491,7 @@ describe('sync integration (real PocketBase)', () => {
         await device.start();
 
         const taskId = device.actions.createTask();
+        await device.flushDurability(); // see scenario 9's note on why this must precede the poll
         await waitFor(() => device.engine.getSnapshot().outbox.length === 0);
         await waitFor(() => device.data.tasks.some(t => t.id === taskId));
 
@@ -541,6 +523,10 @@ describe('sync integration (real PocketBase)', () => {
       const userA = await server.createUser('authrefresh');
       const pbA = await server.clientAs(userA);
       const tokenBefore = pbA.authStore.token;
+      // PocketBase's JWT `iat`/`exp` claims have one-second granularity: refreshing within the same
+      // wall-clock second as the initial sign-in can mint a byte-identical token, which would make the
+      // `token !== tokenBefore` check below flaky. A hair over a second guarantees a different `iat`.
+      await new Promise(resolve => setTimeout(resolve, 1100));
       const deviceA = new Device({
         pb: pbA,
         userId: userA.id,
@@ -562,13 +548,18 @@ describe('sync integration (real PocketBase)', () => {
       await deviceB.start();
       await waitFor(() => deviceB.engine.getSnapshot().status.phase === 'idle');
 
-      deviceB.actions.createTask(); // something to keep queued through the outage
-
+      // Rotate the password *before* queuing the write: PocketBase invalidates every previously issued
+      // token for the record on a password change (its signing `tokenKey` rotates), so doing this first
+      // guarantees the write's own flush attempt is what hits the 401 — otherwise, with FAST_ENGINE's ~20ms
+      // debounce, the create could race ahead and confirm before the password finishes rotating, leaving
+      // nothing in the outbox to fail.
       const admin = await server.superuserClient();
       const newPassword = 'toverse-rotated-password-1';
       await admin
         .collection('users')
         .update(userB.id, { password: newPassword, passwordConfirm: newPassword });
+
+      deviceB.actions.createTask(); // something to keep queued through the outage
 
       await waitFor(() => deviceB.engine.getSnapshot().status.phase === 'authRequired', {
         timeoutMs: 10000,

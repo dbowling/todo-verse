@@ -721,13 +721,48 @@ export interface KeyValueStore {
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 
-**B5b checkpoint (2026-09-25):** steps 1–5 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
-`aa59946`, and this commit). Step 5 (app wiring) is complete: `status.ts` (`SyncContext`, `useSyncStatus`,
+**B5b checkpoint (2026-09-26):** steps 1–6 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
+`aa59946`, `6f5fdeb`, and this commit). Step 5 (app wiring) is complete: `status.ts` (`SyncContext`, `useSyncStatus`,
 `useSyncSnapshot`, `useRecordSyncIssues`, `useSyncActions`), `SyncedApp.tsx` (opens the last user's cache
 from `IndexedDbStore` immediately, dev auto-login, constructs and starts a `SyncEngine`, StrictMode-safe),
 the `VITE_SYNC` switch in `main.tsx`/`.env.development`/`vite-env.d.ts`, and `DevMenu`'s `mode` prop (local
 keeps Reset/Import, PocketBase mode keeps only Export JSON — no "Sync panel" item yet, since there's
-nothing to open until step 7; omitted rather than rendered disabled). Next is step 6 (integration tests).
+nothing to open until step 7; omitted rather than rendered disabled).
+
+Step 6 (integration tests, this commit) is complete: `test/pbServer.ts`, `test/harness.ts` (a headless
+`Device` standing in for `ThingsProvider`), and `test/sync.int.test.ts`'s 13 §17.2 scenarios all pass, run 3
+times in a row with no flakes (~64s total; scenario 8's rate-limit burst is the long pole at ~34s — see
+below). Fixing them found three real engine bugs, all with unit tests added alongside:
+
+- **Rate-limit convergence (§8.4/§11):** a batch that got a nested 429 was retried unmodified, forever — the
+  client's own budget assumes the production `*:create` limit (60/min); when the real server limit is
+  lower (an admin change, or a test), the identical oversized batch just fails the same way every time.
+  `RateBudget.recordRateLimited`/`TokenBucket.clampAvailable` (`budget.ts`) now clamp the relevant bucket
+  down to what `classifyError`'s `subRequestIndex` proved actually fit, via `engine.ts`'s new
+  `learnFromRateLimit`, so the next attempt is sized to reality instead of looping. `scheduleBackoffRetry`
+  also gained a `minDelayMs` floor so a test's `random: () => 0` (which collapses the real 10/20/40/60s
+  schedule to ~0ms) can't turn "budget is 0" into a tight synchronous retry loop while it refills.
+- **Silently-dropped auth (§11/§13):** PocketBase's default auth-loading middleware doesn't hard-401 a
+  stale/revoked token on an ordinary collection route (it just proceeds unauthenticated), so a token another
+  device invalidated (a password change) made this device's own write fail with an opaque `permanent`
+  denial (nested 400 for a create, 404 for an update/delete) — indistinguishable from a genuinely foreign
+  record. `engine.ts`'s `permanent` case now runs one `authRefresh()` first (which _does_ require a valid
+  token) to tell the two apart: on `authRequired` the unit stays queued and the engine surfaces the sign-in
+  prompt instead of quarantining someone's own write; a still-valid token isolates/quarantines exactly as
+  before.
+- `inbound.ts`'s unsubscribe functions are now awaited (not fire-and-forgot) before `stop()` resolves, so a
+  restart never races the SDK's own connection teardown — found by the test file's own note that a shared
+  server across many scenarios eventually hung (worked around there by giving each scenario a fresh server;
+  this fix addresses the underlying race directly).
+
+Two deviations from §17.2, both documented inline in `sync.int.test.ts`: scenario 8 uses a burst of 20
+creates and a shortened rate-limit `duration` (60s → 3s), not the literal "150" and the real 60s window —
+PocketBase's limiter is a fixed window, so the real duration would cost minutes of wall clock for the same
+coverage. Scenario 13 exercises the `visibilitychange` → resync trigger directly (via an injected
+`addVisibilityListener`) rather than killing a real SSE socket, which the test harness has no handle on;
+resync-on-resume is the same mechanism that recovers a genuinely dead connection once the tab resumes.
+
+Next is step 7 (sync issue UI, §14.1).
 
 Open follow-ups from review: an unmigratable outbox is quarantined with a synthetic `seq: -1` entry holding
 the raw value (B7 must display it); `toDayField` is duplicated in `scripts/export-fixtures.ts` and
