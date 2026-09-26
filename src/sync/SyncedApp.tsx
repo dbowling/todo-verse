@@ -1,5 +1,7 @@
 // The PocketBase-mode root (SYNC_DESIGN.md §5, §13, §15) — the counterpart of `src/persistence/PersistedApp`.
-// Opens the last signed-in user's cache from `IndexedDbStore` immediately, so the app can render offline
+// Picks the storage seam once at startup via `storage/factory.ts`'s `createStorage()` (A5: `TauriStore` +
+// a Tauri-backed auth store inside the native shell, `IndexedDbStore` + the SDK's default `LocalAuthStore`
+// in a plain browser tab), opens the last signed-in user's cache immediately so the app can render offline
 // before any network request completes (§13's "Start"), then constructs and starts a `SyncEngine` bound to
 // `ThingsProvider`'s `syncRef`/`onLocalChange`/`onDataChange` seams (§15's "Store contract additions").
 //
@@ -27,8 +29,9 @@ import { createClient } from './client';
 import { browserEvents } from './browserEvents';
 import { SyncEngine } from './engine';
 import { CacheStore } from './persist';
-import { IndexedDbStore } from './storage/indexedDb';
+import { createStorage } from './storage/factory';
 import { LAST_USER_KEY } from './storage/types';
+import type { KeyValueStore } from './storage/types';
 import { SyncContext } from './status';
 
 const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
@@ -46,10 +49,7 @@ type BootPhase =
  * offline immediately rather than blocking on the network) — matching §13's "Start" (open the last user's
  * cache immediately, even offline or with an expired token, then connect").
  */
-async function boot(
-  pb: ReturnType<typeof createClient>,
-  store: IndexedDbStore
-): Promise<BootPhase> {
+async function boot(pb: ReturnType<typeof createClient>, store: KeyValueStore): Promise<BootPhase> {
   try {
     await devAutoLogin(pb, {
       enabled: import.meta.env.DEV,
@@ -73,25 +73,33 @@ async function boot(
  * straight to them) — shared by the initial `boot()` and by a successful sign-in, whether that's the very
  * first session or a switch to a different user (D8: "own namespace", nothing here ever reads or writes
  * another user's keys). */
-async function loadSessionFor(store: IndexedDbStore, userId: string): Promise<BootPhase> {
+async function loadSessionFor(store: KeyValueStore, userId: string): Promise<BootPhase> {
   await store.set(LAST_USER_KEY, userId);
   const cache = await new CacheStore(store, userId).load();
   return { kind: 'session', userId, initialData: cache ?? EMPTY_DATA };
 }
 
 export function SyncedApp() {
+  // Both start `null` and are populated once by the effect below — `createStorage()` (A5, SYNC_DESIGN.md
+  // §15) is async (the Tauri path awaits its auth store's previously-saved token before the client can be
+  // constructed with it, `tauriAuthStore.ts`), so unlike before A5 this can't happen synchronously during
+  // render. `phase` stays `'loading'` until both are set, so nothing below ever reads them while null.
   const pbRef = useRef<ReturnType<typeof createClient> | null>(null);
-  const storeRef = useRef<IndexedDbStore | null>(null);
-  if (pbRef.current === null) pbRef.current = createClient();
-  if (storeRef.current === null) storeRef.current = new IndexedDbStore();
+  const storeRef = useRef<KeyValueStore | null>(null);
 
   const [phase, setPhase] = useState<BootPhase>({ kind: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
-    void boot(pbRef.current!, storeRef.current!).then(result => {
+    void (async () => {
+      const { store, authStore } = await createStorage();
+      const pb = createClient({ authStore });
+      if (cancelled) return;
+      storeRef.current = store;
+      pbRef.current = pb;
+      const result = await boot(pb, store);
       if (!cancelled) setPhase(result);
-    });
+    })();
     return () => {
       cancelled = true;
     };
@@ -135,7 +143,7 @@ export function SyncedApp() {
 
 interface SyncedInnerProps {
   pb: ReturnType<typeof createClient>;
-  store: IndexedDbStore;
+  store: KeyValueStore;
   userId: string;
   initialData: ThingsData;
   /** Reports a *different* user's successful sign-in (from the `authRequired` overlay below) up to
