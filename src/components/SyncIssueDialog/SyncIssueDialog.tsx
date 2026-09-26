@@ -1,7 +1,8 @@
-import { useModal } from '../../state';
+import { useModal, useThings } from '../../state';
 import { useRecordSyncIssues, useSyncActions } from '../../sync/status';
 import { ConfirmDiscardButton } from '../../sync/panel/ConfirmDiscardButton';
 import { changesFor, formatFieldValue, formatWhen } from '../../sync/panel/format';
+import { describeAction, recordName } from '../../sync/panel/labels';
 import { SyncPanel } from '../../sync/panel/SyncPanel';
 import type { Collection } from '../../sync/types';
 
@@ -20,7 +21,9 @@ export interface SyncIssueDialogProps {
 export function SyncIssueDialog({ collection, id }: SyncIssueDialogProps) {
   const entries = useRecordSyncIssues(collection, id);
   const { openModal } = useModal();
+  const { data } = useThings();
   const actions = useSyncActions();
+  const name = recordName(collection, id, data);
 
   function openSyncPanel(seq: number) {
     // "closes the dialog and opens the panel scrolled to/highlighting that unit" (§14.1): there's only
@@ -35,6 +38,7 @@ export function SyncIssueDialog({ collection, id }: SyncIssueDialogProps) {
 
   return (
     <div className="c-sync-issue-dialog">
+      <p className="c-sync-issue-dialog__subject">{name}</p>
       {entries.map(entry => {
         const { unit, error, quarantinedAt } = entry;
         const when = formatWhen(quarantinedAt);
@@ -46,7 +50,13 @@ export function SyncIssueDialog({ collection, id }: SyncIssueDialogProps) {
           <div key={unit.seq} className="c-sync-issue-dialog__entry">
             <div className="c-sync-issue-dialog__row">
               <span className="c-sync-issue-dialog__label">Action</span>
-              <span>{unit.actionType}</span>
+              <span>
+                {describeAction(unit.actionType)}
+                <details className="c-sync-issue-dialog__raw">
+                  <summary>Details</summary>
+                  <code>{unit.actionType}</code>
+                </details>
+              </span>
             </div>
 
             <div className="c-sync-issue-dialog__row">

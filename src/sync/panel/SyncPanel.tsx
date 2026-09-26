@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
 import clsx from 'clsx';
+import { useThings } from '../../state';
 import { useSyncSnapshot, useSyncActions } from '../status';
 import { ConfirmDiscardButton } from './ConfirmDiscardButton';
 import { formatFieldValue, formatWhen } from './format';
+import { describeAction, describeChangedRecords } from './labels';
 import type { OutboxUnit, QuarantineEntry } from '../types';
+import type { ThingsData } from '../../models/types';
 
 // The minimal sync panel (SYNC_DESIGN.md §14/§15, built in B5b step 7): Status, Waiting to upload and
 // Quarantined. B7 adds Recovery, Recently deleted and Log (§14's full table) as further sections below
@@ -20,9 +23,22 @@ export interface SyncPanelProps {
   highlightSeq?: number;
 }
 
-function unitRecordsSummary(unit: OutboxUnit): string {
-  const keys = [...new Set(unit.changes.map(change => `${change.collection}/${change.id}`))];
-  return keys.join(', ');
+function unitRecordsSummary(unit: OutboxUnit, data: ThingsData): string {
+  return describeChangedRecords(unit.changes, data);
+}
+
+/** The action's readable label, with the raw `actionType` kept behind a `<details>` disclosure for
+ * debugging (B7.1) — never lost, just not the first thing you read. */
+function ActionLabel({ actionType }: { actionType: string }) {
+  return (
+    <span className="c-sync-panel__item-title">
+      {describeAction(actionType)}
+      <details className="c-sync-panel__item-raw">
+        <summary>Details</summary>
+        <code>{actionType}</code>
+      </details>
+    </span>
+  );
 }
 
 function unitFieldsSummary(unit: OutboxUnit): string {
@@ -33,6 +49,7 @@ function unitFieldsSummary(unit: OutboxUnit): string {
 export function SyncPanel({ highlightSeq }: SyncPanelProps) {
   const snapshot = useSyncSnapshot();
   const actions = useSyncActions();
+  const { data } = useThings();
   const highlightRef = useRef<HTMLLIElement | null>(null);
 
   useEffect(() => {
@@ -106,7 +123,7 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
                 )}
               >
                 <div className="c-sync-panel__item-row">
-                  <span className="c-sync-panel__item-title">{unit.actionType}</span>
+                  <ActionLabel actionType={unit.actionType} />
                   <span className="c-sync-panel__item-meta">
                     {formatWhen(unit.createdAt).relative}
                   </span>
@@ -115,7 +132,7 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
                   </span>
                   <span className="c-sync-panel__item-meta">attempts: {unit.attempts}</span>
                 </div>
-                <div className="c-sync-panel__item-detail">{unitRecordsSummary(unit)}</div>
+                <div className="c-sync-panel__item-detail">{unitRecordsSummary(unit, data)}</div>
                 <div className="c-sync-panel__item-detail">{unitFieldsSummary(unit)}</div>
               </li>
             ))}
@@ -140,8 +157,10 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
                 )}
               >
                 <div className="c-sync-panel__item-row">
-                  <span className="c-sync-panel__item-title">{entry.unit.actionType}</span>
-                  <span className="c-sync-panel__item-meta">{unitRecordsSummary(entry.unit)}</span>
+                  <ActionLabel actionType={entry.unit.actionType} />
+                  <span className="c-sync-panel__item-meta">
+                    {unitRecordsSummary(entry.unit, data)}
+                  </span>
                 </div>
                 <div className="c-sync-panel__item-detail">
                   {entry.error.kind}

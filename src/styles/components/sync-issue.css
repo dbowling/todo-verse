@@ -216,3 +216,73 @@
   color: rgba(0, 0, 0, 0.6);
   word-break: break-word;
 }
+
+/* B7.1: the raw action type, tucked behind a disclosure so the readable label leads. */
+.c-sync-panel__item-raw,
+.c-sync-issue-dialog__raw {
+  display: inline-block;
+  margin-left: rem(6px);
+
+  summary {
+    display: inline;
+    cursor: pointer;
+    color: rgba(0, 0, 0, 0.4);
+    font-weight: normal;
+  }
+
+  code {
+    margin-left: rem(4px);
+  }
+}
+
+.c-sync-issue-dialog__subject {
+  margin: 0 0 rem(8px);
+  font-weight: var(--semi-bold);
+}
+
+/* B7.2/B7.3: Recovery and Recently deleted share the panel's section/list/item styles; a couple of
+   additions for their own bits. */
+.c-sync-panel__slot-counts {
+  display: flex;
+  gap: rem(12px);
+  margin-top: rem(4px);
+  color: rgba(0, 0, 0, 0.6);
+  font-size: rem(12px);
+}
+
+.c-sync-panel__diff-list {
+  list-style: none;
+  margin: rem(4px) 0 0;
+  padding: 0 0 0 rem(4px);
+  font-size: rem(12px);
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.c-rollback-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: rem(12px);
+  padding: rem(10px) rem(14px);
+  border-radius: rem(6px);
+  background: rgba(255, 212, 2, 0.2);
+  font-size: rem(13px);
+}
+
+.c-rollback-banner__link {
+  font-weight: var(--semi-bold);
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.c-rollback-banner__dismiss {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: rgba(0, 0, 0, 0.5);
+  font-size: rem(13px);
+}

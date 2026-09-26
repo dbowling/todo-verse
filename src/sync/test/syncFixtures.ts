@@ -18,7 +18,7 @@ export function makeOutboxUnit(overrides: Partial<OutboxUnit> = {}): OutboxUnit 
   return {
     seq: overrides.seq ?? seq++,
     createdAt: overrides.createdAt ?? new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-    actionType: overrides.actionType ?? 'updateTask',
+    actionType: overrides.actionType ?? 'UPDATE_TASK',
     changes: overrides.changes ?? [makeWireChange('tasks', 'tsktaxdocs00000', { name: 'Renamed' })],
     attempts: overrides.attempts ?? 0,
     lastError: overrides.lastError

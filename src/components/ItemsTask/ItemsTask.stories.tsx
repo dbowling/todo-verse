@@ -52,7 +52,7 @@ function withSyncIssue(taskId: string) {
           unit: {
             seq: 1,
             createdAt: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
-            actionType: 'updateTask',
+            actionType: 'UPDATE_TASK',
             changes: [makeWireChange('tasks', taskId, { name: 'Renamed while offline' })],
             attempts: 2
           }

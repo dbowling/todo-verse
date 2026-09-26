@@ -30,7 +30,7 @@ const oneIssueEntry = makeQuarantineEntry({
   unit: {
     seq: 1,
     createdAt: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
-    actionType: 'updateTask',
+    actionType: 'UPDATE_TASK',
     changes: [makeWireChange('tasks', sampleTask.id, { name: 'Renamed while offline' })],
     attempts: 2
   }
@@ -43,7 +43,7 @@ const severalIssuesEngine = createFakeSyncEngine({
       unit: {
         seq: 2,
         createdAt: new Date(Date.now() - 60 * 1000).toISOString(),
-        actionType: 'setItemsWhen',
+        actionType: 'SET_ITEMS_WHEN',
         changes: [
           makeWireChange('tasks', sampleTask.id, { upcomingAt: '2026-10-01 12:00:00.000Z' })
         ],
@@ -117,8 +117,12 @@ export const OpensDialog: Story = {
     await waitFor(() => {
       expect(body.getByText('Sync problem')).toBeInTheDocument();
     });
-    expect(body.getByText('updateTask')).toBeInTheDocument();
+    expect(body.getByText('Edited a to-do')).toBeInTheDocument();
     expect(body.getByText('Retry')).toBeInTheDocument();
+
+    // B7.1: the raw action type is still there, behind the disclosure.
+    fireEvent.click(body.getByText('Details'));
+    expect(body.getByText('UPDATE_TASK')).toBeInTheDocument();
   }
 };
 
@@ -156,7 +160,7 @@ export const WithProject: Story = {
             unit: {
               seq: 3,
               createdAt: new Date().toISOString(),
-              actionType: 'setItemName',
+              actionType: 'SET_ITEM_NAME',
               changes: [makeWireChange('projects', sampleProject.id, { name: 'Renamed project' })],
               attempts: 1
             }

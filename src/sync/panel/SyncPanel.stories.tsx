@@ -44,7 +44,7 @@ export const Default: Story = {
 
 const pendingUnit = makeOutboxUnit({
   seq: 20,
-  actionType: 'updateTask',
+  actionType: 'UPDATE_TASK',
   changes: [makeWireChange('tasks', sampleTask.id, { name: 'Buy groceries' })],
   attempts: 0
 });
@@ -69,7 +69,7 @@ export const Pending: Story = {
 const quarantinedEntry = makeQuarantineEntry({
   unit: makeOutboxUnit({
     seq: 21,
-    actionType: 'updateTask',
+    actionType: 'UPDATE_TASK',
     changes: [makeWireChange('tasks', sampleTask.id, { name: 'Duplicate name' })],
     attempts: 4
   }),

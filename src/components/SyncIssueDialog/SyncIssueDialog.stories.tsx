@@ -18,7 +18,7 @@ const twoEntries = [
     unit: {
       seq: 10,
       createdAt: new Date(Date.now() - 8 * 60 * 1000).toISOString(),
-      actionType: 'updateTask',
+      actionType: 'UPDATE_TASK',
       changes: [
         makeWireChange('tasks', sampleTask.id, {
           name: 'Renamed while offline',
@@ -39,7 +39,7 @@ const twoEntries = [
     unit: {
       seq: 11,
       createdAt: new Date(Date.now() - 60 * 1000).toISOString(),
-      actionType: 'setItemsWhen',
+      actionType: 'SET_ITEMS_WHEN',
       changes: [makeWireChange('tasks', sampleTask.id, { upcomingAt: '2026-11-01 12:00:00.000Z' })],
       attempts: 1
     },
