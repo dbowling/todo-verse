@@ -406,6 +406,46 @@ export class SyncEngine {
     this.scheduleFlush(true);
   }
 
+  /** B6 / D8's "Log out": clears only the token — the outbox, cache, meta, quarantine and recovery slots
+   * are all untouched (§13). Tears down the flush loop, realtime subscription, resync scheduler and auth
+   * refresh schedule the same way `stop()` does (nothing useful can run unauthenticated), then relabels
+   * the resting phase `authRequired` rather than `signedOut` so `SyncedApp`'s login screen (full-screen or
+   * overlay, depending on whether anything is mounted underneath) shows itself the same way it would for
+   * an unexpected token expiry — from the UI's point of view "I logged out" and "my session died" are the
+   * same prompt. `resumeAfterSignIn()` (same user) or a fresh `SyncEngine` (a different user, its own
+   * namespace) is how this is left. */
+  async logout(): Promise<void> {
+    await this.stop();
+    this.pb.authStore.clear();
+    this.setPhase('authRequired');
+  }
+
+  /** B6 / D8's "Log out and erase": also deletes this user's entire `toverse.sync.v1.<userId>.*`
+   * namespace (cache, outbox, meta, quarantine, recovery — `storage/types.ts`'s `syncKey`). Callers
+   * (`SyncedApp`/the dev menu) are responsible for warning first and offering an export when the outbox or
+   * quarantine isn't empty (§13's "it warns first and offers Export") — this method itself always erases
+   * unconditionally once called, using the snapshot taken before `stop()` tears anything down. */
+  async logoutAndErase(): Promise<void> {
+    await this.stop();
+    this.pb.authStore.clear();
+    const prefix = `toverse.sync.v1.${this.userId}.`;
+    for (const key of await this.store.keys(prefix)) {
+      await this.store.delete(key);
+    }
+    this.setPhase('authRequired');
+  }
+
+  /** B6 / D8: resumes after a sign-in as the **same** user this engine was constructed for — after
+   * `logout()`, or after the session fell into `authRequired` on its own (an expired/revoked token, §13).
+   * A **different** user gets its own namespace and its own engine instance instead (`SyncedApp` remounts
+   * rather than calling this) — see SYNC_DESIGN.md §13's "a different user gets its own namespace". Simply
+   * re-runs `start()`, which reloads the (untouched) outbox/meta/quarantine/recovery from storage and
+   * reconnects — resuming any queued writes exactly as if the app had just been reopened while already
+   * signed in. */
+  async resumeAfterSignIn(): Promise<void> {
+    await this.start();
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

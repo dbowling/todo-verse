@@ -40,6 +40,10 @@ export interface FakeSyncEngineOptions {
   /** When true, `undoDelete` never resolves — a story showing the "Undoing…" state deterministically,
    * without racing a promise that resolves on its own. */
   undoDeleteNeverResolves?: boolean;
+  /** B6: observes `logout()`/`logoutAndErase()` calls, the same "assert the callback fired" pattern as the
+   * other actions here — this fake never actually changes phase or storage. */
+  onLogout?(): void;
+  onLogoutAndErase?(): void;
 }
 
 /** Builds a fixed snapshot from `options` (nothing here reacts to the engine's own actions — a story
@@ -79,7 +83,9 @@ export function createFakeSyncEngine(options: FakeSyncEngineOptions = {}): SyncE
       options.onUndoDelete?.(collection, id);
       if (options.undoDeleteNeverResolves) return new Promise<void>(() => {});
       if (options.undoDeleteError) throw new Error(options.undoDeleteError);
-    }
+    },
+    logout: async () => options.onLogout?.(),
+    logoutAndErase: async () => options.onLogoutAndErase?.()
   };
 
   return fakeEngine as unknown as SyncEngine;

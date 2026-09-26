@@ -60,6 +60,11 @@ export interface SyncActions {
    * including §6.1's cascading rules. Resolves once the write is durably queued; a rejection (e.g. a
    * reused tag name) shows up later as a quarantine entry, not as a thrown error here. */
   undoDelete(collection: Collection, id: string): Promise<void>;
+  /** B6 / D8: "Log out" — clears only the token; the cache and outbox are kept. */
+  logout(): Promise<void>;
+  /** B6 / D8: "Log out and erase" — deletes this user's whole sync namespace. Callers (the dev menu) must
+   * warn first and offer an export when the outbox/quarantine isn't empty; this always erases once called. */
+  logoutAndErase(): Promise<void>;
 }
 
 const NOOP_ACTIONS: SyncActions = {
@@ -70,7 +75,9 @@ const NOOP_ACTIONS: SyncActions = {
   discardRecoverySlot: () => {},
   dismissRecoveryBanner: () => {},
   listRecentlyDeleted: async () => [],
-  undoDelete: async () => {}
+  undoDelete: async () => {},
+  logout: async () => {},
+  logoutAndErase: async () => {}
 };
 
 /** The sync panel's / the per-record dialog's actions (§14, §14.1), no-ops outside a `SyncContext` so a
@@ -87,7 +94,9 @@ export function useSyncActions(): SyncActions {
       discardRecoverySlot: id => void engine.discardRecoverySlot(id),
       dismissRecoveryBanner: id => void engine.dismissRecoveryBanner(id),
       listRecentlyDeleted: () => engine.listRecentlyDeleted(new Date()),
-      undoDelete: (collection, id) => engine.undoDelete(collection, id)
+      undoDelete: (collection, id) => engine.undoDelete(collection, id),
+      logout: () => engine.logout(),
+      logoutAndErase: () => engine.logoutAndErase()
     };
   }, [engine]);
 }
