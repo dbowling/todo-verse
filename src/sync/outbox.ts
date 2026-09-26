@@ -128,6 +128,14 @@ export class Outbox implements PendingView {
     return this.list.map(unit => structuredClone(unit));
   }
 
+  /** Seqs currently in the batch most recently sent to `sendBatch` (§8.3) — the sync panel's "in flight
+   * or queued" column (SYNC_DESIGN.md §14) reads this to tell a unit that's actually on the wire from one
+   * still waiting its turn. Cleared by `clearInFlight()` once that batch's response (success or failure)
+   * comes back. */
+  inFlightSeqs(): number[] {
+    return [...this.inFlight];
+  }
+
   async enqueue(
     actionType: string,
     changes: WireChange[],

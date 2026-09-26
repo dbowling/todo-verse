@@ -1,0 +1,65 @@
+// A `SyncEngine` stand-in for stories and any test that just needs a `SyncContext` value to read from
+// (SYNC_DESIGN.md §14.1, §16 step 7) — never a real engine (no PocketBase client, no timers, no network).
+// Exposes exactly the surface `src/sync/status.ts`'s hooks use: `subscribe`/`getSnapshot` and the four
+// `SyncActions` methods. Callers observe which action fired (and with what `seq`) via the `on*` callbacks
+// rather than by re-reading engine state, since this fake never actually mutates its snapshot.
+
+import type { SyncEngine, SyncSnapshot, SyncStatus } from '../engine';
+import type { OutboxUnit, QuarantineEntry, RecoverySlot } from '../types';
+
+const DEFAULT_STATUS: SyncStatus = {
+  phase: 'idle',
+  pending: 0,
+  quarantined: 0,
+  recoveries: 0,
+  lastSyncedAt: null,
+  nextRetryAt: null,
+  lastError: null
+};
+
+export interface FakeSyncEngineOptions {
+  status?: Partial<SyncStatus>;
+  outbox?: OutboxUnit[];
+  inFlightSeqs?: number[];
+  quarantine?: QuarantineEntry[];
+  recovery?: RecoverySlot[];
+  onRetryQuarantined?(seq: number): void;
+  onDiscardQuarantined?(seq: number): void;
+  onResyncNow?(): void;
+  onRetryNow?(): void;
+}
+
+/** Builds a fixed snapshot from `options` (nothing here reacts to the engine's own actions — a story
+ * that wants to show the *result* of clicking Retry/Discard should assert the callback fired, not expect
+ * the fake's data to change) and returns it cast as `SyncEngine` so it can be dropped straight into
+ * `SyncContext.Provider`. */
+export function createFakeSyncEngine(options: FakeSyncEngineOptions = {}): SyncEngine {
+  const outbox = options.outbox ?? [];
+  const quarantine = options.quarantine ?? [];
+
+  const snapshot: SyncSnapshot = {
+    status: {
+      ...DEFAULT_STATUS,
+      pending: outbox.length,
+      quarantined: quarantine.length,
+      recoveries: options.recovery?.length ?? 0,
+      ...options.status
+    },
+    outbox,
+    inFlightSeqs: options.inFlightSeqs ?? [],
+    quarantine,
+    recovery: options.recovery ?? [],
+    log: []
+  };
+
+  const fakeEngine = {
+    subscribe: (_listener: () => void) => () => {},
+    getSnapshot: () => snapshot,
+    retryQuarantined: (seq: number) => options.onRetryQuarantined?.(seq),
+    discardQuarantined: (seq: number) => options.onDiscardQuarantined?.(seq),
+    resyncNow: () => options.onResyncNow?.(),
+    retryNow: () => options.onRetryNow?.()
+  };
+
+  return fakeEngine as unknown as SyncEngine;
+}

@@ -1,16 +1,18 @@
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { sampleData } from '../fixtures/sampleData';
-import { useThings } from '../state';
+import { useModal, useThings } from '../state';
 import type { ThingsData } from '../models/types';
+import { SyncPanel } from '../sync/panel/SyncPanel';
 import { buildSnapshotJson, parseSnapshotJson } from './transfer';
 
 export interface DevMenuProps {
   /** §5: which root rendered this — `PersistedApp` (local mode, W1) or `SyncedApp` (PocketBase mode, B5b).
    * Picks which items show: local mode keeps Reset/Import (there's no server to reconcile with);
-   * PocketBase mode drops both (a local `replaceAll` would just get overwritten by the next resync) and
-   * keeps Export JSON. Defaults to `'local'` so every existing call site (only `PersistedApp`, today)
-   * keeps working unchanged. */
+   * PocketBase mode drops both (a local `replaceAll` would just get overwritten by the next resync), keeps
+   * Export JSON, and adds a "Sync panel" link (§16 step 7, `SyncPanel`) that local mode omits since there's
+   * no engine to show. Defaults to `'local'` so every existing call site (only `PersistedApp`, today) keeps
+   * working unchanged. */
   mode?: 'local' | 'pocketbase';
   /** Local mode only: `sync.replaceAll` is a remote-origin action (DATA_MODEL.md §6 "Echo prevention"), so
    * it never fires `onLocalChange` — this is how reset/import get saved to storage anyway. Omitted (and
@@ -18,18 +20,22 @@ export interface DevMenuProps {
   onReplaceAll?(data: ThingsData): void;
 }
 
-/** Dev-only corner tool (roadmap W1/B5b) for iterating on UI/schema in the browser: in local mode, reset to
- * the fixtures or export/import a full snapshot as JSON; in PocketBase mode, export the current data as
- * JSON (a "Sync panel" link belongs here too, per SYNC_DESIGN.md §16 step 7 — not built yet, so this step
- * omits it rather than rendering a disabled placeholder for something that doesn't exist). Rendered only
- * from `PersistedApp`/`SyncedApp` (`import.meta.env.DEV` guarded there), so it never appears in a
- * production build, and never in Storybook, which renders stories directly against `ThingsProvider` and
- * never imports either root. */
+/** Dev-only corner tool (roadmap W1/B5b/B5b.7) for iterating on UI/schema in the browser: in local mode,
+ * reset to the fixtures or export/import a full snapshot as JSON; in PocketBase mode, export the current
+ * data as JSON and open the `SyncPanel`. Rendered only from `PersistedApp`/`SyncedApp`
+ * (`import.meta.env.DEV` guarded there), so it never appears in a production build, and never in
+ * Storybook, which renders stories directly against `ThingsProvider` and never imports either root. */
 export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
   const { data, sync } = useThings();
+  const { openModal } = useModal();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleOpenSyncPanel = () => {
+    openModal({ title: 'Sync', body: <SyncPanel /> });
+    setOpen(false);
+  };
 
   const handleReset = () => {
     if (!window.confirm('Reset to sample data? This replaces everything currently stored.')) return;
@@ -95,6 +101,11 @@ export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
           <button type="button" className="c-dev-menu__action" onClick={handleExport}>
             Export JSON
           </button>
+          {mode === 'pocketbase' && (
+            <button type="button" className="c-dev-menu__action" onClick={handleOpenSyncPanel}>
+              Sync panel
+            </button>
+          )}
           {mode === 'local' && (
             <button type="button" className="c-dev-menu__action" onClick={handleImportClick}>
               Import JSON

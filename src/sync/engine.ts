@@ -75,6 +75,9 @@ export interface SyncLogEntry {
 export interface SyncSnapshot {
   status: SyncStatus;
   outbox: OutboxUnit[];
+  /** Seqs from `outbox` currently on the wire (§8.3) — the rest of `outbox` is queued, waiting its turn.
+   * Read by the sync panel's "Waiting to upload" section (§14, built in B5b.7). */
+  inFlightSeqs: number[];
   quarantine: QuarantineEntry[];
   recovery: RecoverySlot[];
   log: SyncLogEntry[];
@@ -402,6 +405,7 @@ export class SyncEngine {
         lastError: this.lastError
       },
       outbox: this.outbox?.units() ?? [],
+      inFlightSeqs: this.outbox?.inFlightSeqs() ?? [],
       quarantine: [...this.quarantine],
       recovery: [...this.recovery],
       log: [...this.log]

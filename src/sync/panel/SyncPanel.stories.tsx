@@ -1,0 +1,146 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { ReactElement } from 'react';
+import { expect, fireEvent, waitFor, within } from 'storybook/test';
+import { sampleData, sampleTask } from '../../fixtures/sampleData';
+import type { ThingsStoryParameters } from '../../../.storybook/preview';
+import { SyncContext } from '../status';
+import { createFakeSyncEngine } from '../test/fakeEngine';
+import { makeOutboxUnit, makeQuarantineEntry, makeWireChange } from '../test/syncFixtures';
+import { SyncPanel } from './SyncPanel';
+
+// The minimal sync panel (SYNC_DESIGN.md §14/§15, B5b step 7) — Status, Waiting to upload, Quarantined.
+// B7 adds Recovery/Recently deleted/Log. No Ember original; new for Toverse.
+
+function withFakeEngine(engine: ReturnType<typeof createFakeSyncEngine>) {
+  return function Decorator(Story: () => ReactElement) {
+    return (
+      <SyncContext.Provider value={engine}>
+        <Story />
+      </SyncContext.Provider>
+    );
+  };
+}
+
+const meta: Meta<typeof SyncPanel> = {
+  title: 'Sync/SyncPanel',
+  component: SyncPanel,
+  tags: ['autodocs'],
+  parameters: {
+    things: { initialData: sampleData } satisfies ThingsStoryParameters
+  }
+};
+
+export default meta;
+
+type Story = StoryObj<typeof SyncPanel>;
+
+export const Default: Story = {
+  decorators: [
+    withFakeEngine(
+      createFakeSyncEngine({ status: { phase: 'idle', lastSyncedAt: new Date().toISOString() } })
+    )
+  ]
+};
+
+const pendingUnit = makeOutboxUnit({
+  seq: 20,
+  actionType: 'updateTask',
+  changes: [makeWireChange('tasks', sampleTask.id, { name: 'Buy groceries' })],
+  attempts: 0
+});
+
+export const Pending: Story = {
+  decorators: [
+    withFakeEngine(
+      createFakeSyncEngine({
+        status: { phase: 'flushing' },
+        outbox: [pendingUnit],
+        inFlightSeqs: [pendingUnit.seq]
+      })
+    )
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('Waiting to upload (1)')).toBeInTheDocument();
+    expect(canvas.getByText('in flight')).toBeInTheDocument();
+  }
+};
+
+const quarantinedEntry = makeQuarantineEntry({
+  unit: makeOutboxUnit({
+    seq: 21,
+    actionType: 'updateTask',
+    changes: [makeWireChange('tasks', sampleTask.id, { name: 'Duplicate name' })],
+    attempts: 4
+  }),
+  error: {
+    kind: 'permanent',
+    status: 400,
+    code: 'validation_not_unique',
+    message: 'A task with this name already exists.',
+    field: 'name'
+  }
+});
+
+export const Quarantined: Story = {
+  decorators: [withFakeEngine(createFakeSyncEngine({ quarantine: [quarantinedEntry] }))],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('Quarantined (1)')).toBeInTheDocument();
+    expect(canvas.getByText(/validation_not_unique/)).toBeInTheDocument();
+  }
+};
+
+export const Offline: Story = {
+  decorators: [
+    withFakeEngine(
+      createFakeSyncEngine({
+        status: {
+          phase: 'offline',
+          lastError: { kind: 'network', status: 0, message: 'Could not reach the server.' },
+          nextRetryAt: new Date(Date.now() + 30_000).toISOString()
+        },
+        outbox: [pendingUnit]
+      })
+    )
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('offline')).toBeInTheDocument();
+  }
+};
+
+export const HighlightsUnit: Story = {
+  args: { highlightSeq: quarantinedEntry.unit.seq },
+  decorators: [withFakeEngine(createFakeSyncEngine({ quarantine: [quarantinedEntry] }))],
+  play: async ({ canvasElement }) => {
+    await waitFor(() => {
+      expect(canvasElement.querySelector('.is-highlighted')).toBeInTheDocument();
+    });
+  }
+};
+
+export const DiscardAsksForConfirmation: Story = {
+  decorators: [withFakeEngine(createFakeSyncEngine({ quarantine: [quarantinedEntry] }))],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    fireEvent.click(canvas.getByText('Discard'));
+    await waitFor(() => {
+      expect(canvas.getByText(/can.t be undone/i)).toBeInTheDocument();
+    });
+  }
+};
+
+// MOBILE_SPEC.md §6 / CONVERSION_SPEC.md: mobile variant.
+export const Compact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  decorators: [
+    withFakeEngine(
+      createFakeSyncEngine({
+        status: { phase: 'flushing' },
+        outbox: [pendingUnit],
+        quarantine: [quarantinedEntry]
+      })
+    )
+  ]
+};
