@@ -658,17 +658,20 @@ OutboxUnit[]`, `inFlightSeqs: number[]` (which of those `outbox` seqs are curren
 B5b step 7 so the panel's "Waiting to upload" section can tell "in flight" from "queued" apart), `quarantine:
 QuarantineEntry[]`, `recovery: RecoverySlot[]`, and `log: SyncLogEntry[]`.
 
-**Sync panel** (Status/Waiting-to-upload/Quarantined built in B5b step 7; opened from the dev menu for now,
-the owner will place it in the real UI later; Recovery/Recently-deleted/Log are B7):
+**Sync panel** (Status/Waiting-to-upload/Quarantined built in B5b step 7; Recovery/Recently
+deleted/Log built in B7 — opened from the dev menu for now, the owner will place it in the real UI later):
 
-| Section                          | Shows                                                                                     | Actions                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------- |
-| Status                           | phase, last synced, next retry, last error, cursors                                       | Resync now                    |
-| Waiting to upload                | each outbox unit: action type, age, records and fields, attempts, in flight or queued     | Retry now                     |
-| Quarantined                      | each unit with its error (status, code, message, failing record)                          | Retry · Discard · Export JSON |
-| Recently deleted _(planned, B7)_ | tombstones from the last 24 h: purged tasks and projects, deleted tags (D14, §6.1)        | Undo                          |
-| Recovery _(planned, B7)_         | each slot: when, why, counts; records in the slot missing from or different on the server | Export JSON · Discard         |
-| Log _(planned, B7)_              | the last 200 engine events (in memory), like the SyncLog story                            | Copy                          |
+| Section           | Shows                                                                                                                                                | Actions                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Status            | phase, last synced, next retry, last error, cursors                                                                                                  | Resync now                                                        |
+| Waiting to upload | each outbox unit: readable action label (raw type behind a disclosure), age, record names, fields, attempts, in flight or queued                     | Retry now                                                         |
+| Quarantined       | each unit with its error (status, code, message, failing record); an unmigratable-outbox entry (`seq: -1`) is labeled and offers no Retry            | Retry · Discard · Export JSON (Export/Discard only for `seq: -1`) |
+| Recently deleted  | tombstones from the last 24 h, fetched live from the server: purged tasks and projects, deleted tags (D14, §6.1), by name and time                   | Undo                                                              |
+| Recovery          | each slot: when, why, server vs. known counts; the records in it missing from or differing from the current data (by name, with which fields differ) | Export JSON · Discard                                             |
+| Log               | the last 200 engine events (in memory)                                                                                                               | Copy                                                              |
+
+A rollback (§10.3 step 4) also shows a small dismissable banner (`RollbackBanner`, in PocketBase mode)
+linking to the panel's Recovery section; dismissal is persisted per slot.
 
 ### 14.1 Per-record sync issue indicator
 
@@ -706,6 +709,7 @@ src/sync/
   overlay.ts           pendingFields, applyServerRecord, replaceAll overlay
   inbound.ts           realtime subscriptions, event buffer
   resync.ts            triggers, probe, delta, full, rollback detection, recovery slots
+  recentlyDeleted.ts   B7.3: listRecentlyDeleted, buildUndoChanges (§6.1's cascading rules)
   tagMerge.ts          §12
   auth.ts              refresh schedule, 401 handling, dev auto-login
   engine.ts            SyncEngine: the state machine, wires everything together
@@ -716,11 +720,22 @@ src/sync/
     indexedDb.ts       browser implementation
     memory.ts          tests
   panel/
-    SyncPanel.tsx      B7, with stories (Default, Pending, Quarantined, Recovery, Offline)
+    SyncPanel.tsx              the full panel: Status, Waiting to upload, Quarantined,
+                               Recently deleted, Recovery, Log
+    labels.ts                  B7.1: describeAction, recordName, describeChangedRecords
+    recoveryDiff.ts            B7.2: diffRecoverySlot (pure)
+    RecentlyDeletedSection.tsx B7.3: fetches its own list, Undo
+    LogSection.tsx             B7.4: the engine's log, Copy
+    ConfirmDiscardButton.tsx   shared "discard needs confirmation" (panel + SyncIssueDialog)
+    format.ts                  shared display formatting
   test/
     pbServer.ts        starts a real PocketBase on a random free port in a temp dir
+    fakeEngine.ts       createFakeSyncEngine: a fixed-snapshot SyncEngine stand-in for stories
+    syncFixtures.ts     OutboxUnit/QuarantineEntry/RecoverySlot/RecentlyDeletedEntry/log fixtures
     *.int.test.ts      integration tests
 ```
+
+`src/components/RollbackBanner/` (B7.2) is outside `src/sync/` alongside `SyncIssueIndicator`/`SyncIssueDialog`, since it's UI rendered from `SyncedApp`, not part of the engine.
 
 **Storage interface** (A5 implements it with a Tauri store):
 
@@ -844,7 +859,8 @@ facts step 6 pinned. `ROADMAP.md`'s Status/Suggested-order updated to move B5b t
 B7/B6.
 
 Open follow-ups from review: an unmigratable outbox is quarantined with a synthetic `seq: -1` entry holding
-the raw value (B7 must display it); `toDayField` is duplicated in `scripts/export-fixtures.ts` and
+the raw value (**resolved in B7.4** — the panel labels it, offers Export/Discard, and hides Retry);
+`toDayField` is duplicated in `scripts/export-fixtures.ts` and
 `src/sync/mappers.ts` on purpose (the script runs without a build step); `onDataChange` is tested through a
 Storybook play function (`src/state/ThingsProvider.stories.tsx`) because the unit project has no DOM —
 `status.ts`'s hooks and `SyncedApp.tsx` are untested for the same reason (no DOM in the unit project, no
@@ -854,6 +870,31 @@ running.
 `outbox.ts` gained `rewriteCreateAsUpdate` (B5b.4) alongside the existing `rewriteTag`, for the §11
 lost-response retry — the engine rewrites the _durable_ outbox unit, not just the one in-flight request,
 so a later retry doesn't resend it as a `create` again.
+
+**B7 checkpoint (2026-09-26): done.** Four commits (`B7.1`–`B7.4`), each ending with `mise run check` passing:
+
+1. **Readable labels:** `panel/labels.ts`'s `describeAction`/`recordName`/`describeChangedRecords` — a short
+   phrase per reducer action type (plus the synthetic `UNDO_DELETE`/`UNMIGRATABLE_OUTBOX`), and a task/
+   project/tag's current name from `ThingsData` in place of `tasks/<id>`, falling back to the id for a
+   purged/deleted record. The raw type stays behind a `<details>` disclosure.
+2. **Recovery:** `SyncEngine.discardRecoverySlot`/`.dismissRecoveryBanner`, `RecoveryStore.
+markBannerDismissed` (a `bannerDismissed?: boolean` added to `RecoverySlot`), `panel/recoveryDiff.ts`'s
+   pure `diffRecoverySlot` (unit tested), and `RollbackBanner` (`src/components/RollbackBanner`) for
+   §10.3 step 4's one-time notice.
+3. **Recently deleted:** `recentlyDeleted.ts`'s `listRecentlyDeleted`/`buildUndoChanges` (§6.1's cascading
+   rules, unit tested against a fake `pb`), `SyncEngine.listRecentlyDeleted`/`.undoDelete` (the latter
+   enqueues `WireChange`s straight through the outbox — tombstone fields never enter `ThingsData`, so there's
+   no reducer action to hook), and `RecentlyDeletedSection.tsx`, which fetches its own list since there's
+   nothing to read from the snapshot. Integration test: Empty Trash on a project with tasks, then Undo,
+   restores both on a second device (`sync.int.test.ts` #14).
+4. **Log and quarantine display:** `LogSection.tsx` (the engine's last 200 events, Copy), and the
+   Quarantined section now labels and specially handles the synthetic `seq: -1` unmigratable-outbox entry
+   (Export/Discard, no Retry).
+
+Deviations from this file as originally written: none functionally — a tag undo whose name was reused
+(§6.1's third bullet) needed no special-casing at all, because it doesn't set `name` in its `WireChange`, so
+`classifyError`'s `tagConflict` path (which looks for a _pending_ `name` to merge) finds none and falls
+through to the ordinary quarantine path unchanged; the panel's existing Quarantined section already shows it.
 
 **B5b steps.** Each step ends with `mise run check` passing and its own commit (`... (B5b.N)`), so work can
 resume from the last commit:

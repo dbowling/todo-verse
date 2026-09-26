@@ -6,8 +6,10 @@ import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { SyncContext } from '../status';
 import { createFakeSyncEngine } from '../test/fakeEngine';
 import {
+  makeLogEntries,
   makeOutboxUnit,
   makeQuarantineEntry,
+  makeRecentlyDeletedEntry,
   makeRecoverySlot,
   makeWireChange
 } from '../test/syncFixtures';
@@ -201,7 +203,10 @@ export const Compact: Story = {
       createFakeSyncEngine({
         status: { phase: 'flushing' },
         outbox: [pendingUnit],
-        quarantine: [quarantinedEntry]
+        quarantine: [quarantinedEntry],
+        recovery: [recoverySlot],
+        log: makeLogEntries(2),
+        recentlyDeleted: [makeRecentlyDeletedEntry()]
       })
     )
   ]

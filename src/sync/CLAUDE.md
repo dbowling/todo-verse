@@ -3,15 +3,14 @@
 The sync engine for **Toverse**: keeps `ThingsProvider` and PocketBase in agreement across devices. Read the root
 `CLAUDE.md` first.
 
-**Status: B5b done.** `engine.ts`, `inbound.ts`, `resync.ts`, `tagMerge.ts`, `auth.ts`, `persist.ts`,
-`status.ts`, `SyncedApp.tsx`, the `VITE_SYNC` switch, and the minimal sync panel + per-record sync issue
-UI (`panel/`, `SyncIssueIndicator`, `SyncIssueDialog`) are all built and wired into the app, alongside the
-B5a pure modules (`types.ts`, `mappers.ts`, `wire.ts`, `outbox.ts`, `batch.ts`, `budget.ts`, `overlay.ts`,
-`storage/`). `test/pbServer.ts` + `test/sync.int.test.ts` cover the engine against a real PocketBase. What's
-left is **B7** (the sync panel's Recovery, Recently deleted and Log sections, §14's full table) and **B6**
-(a real login screen, replacing the dev auto-login). If you're implementing one of those, this file and
-`src/sync/README.md` are yours to update to match the code you write — don't leave them describing a design
-that no longer matches reality.
+**Status: B7 done.** `engine.ts`, `inbound.ts`, `resync.ts`, `recentlyDeleted.ts`, `tagMerge.ts`, `auth.ts`,
+`persist.ts`, `status.ts`, `SyncedApp.tsx`, the `VITE_SYNC` switch, and the full sync panel + per-record sync
+issue UI (`panel/`, `SyncIssueIndicator`, `SyncIssueDialog`, `RollbackBanner`) are all built and wired into
+the app, alongside the B5a pure modules (`types.ts`, `mappers.ts`, `wire.ts`, `outbox.ts`, `batch.ts`,
+`budget.ts`, `overlay.ts`, `storage/`). `test/pbServer.ts` + `test/sync.int.test.ts` cover the engine against
+a real PocketBase, including B7.3's Undo scenario. What's left is **B6** (a real login screen, replacing the
+dev auto-login). If you're implementing that, this file and `src/sync/README.md` are yours to update to
+match the code you write — don't leave them describing a design that no longer matches reality.
 
 ## Read `SYNC_DESIGN.md` first
 
