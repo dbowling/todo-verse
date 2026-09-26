@@ -52,6 +52,38 @@ export interface RecoverySlot {
   outbox: OutboxUnit[];
   serverCounts: Record<Collection, number>;
   knownCounts: Record<Collection, number>;
+  /** B7.2: whether the one-time "server went back in time" banner (SYNC_DESIGN §10.3 step 4) for this
+   * slot has been dismissed. Undefined/absent means "not yet" — every slot saved before B7.2 reads as not
+   * dismissed, which is the safe default (an old slot's banner just gets dismissed once on next load). */
+  bannerDismissed?: boolean;
+}
+
+/** One record found in a recovery slot's saved data (SYNC_DESIGN.md §10.3's "the panel lists the records
+ * that exist in the slot but not on the server, or differ from it") that the panel's Recovery section
+ * shows: either missing from the current data entirely, or present but differing in some fields. */
+export interface RecoveryDiffEntry {
+  collection: Collection;
+  id: string;
+  /** The record's name in the slot (what it was called before the rollback), falling back to the id. */
+  name: string;
+  status: 'missing' | 'differs';
+  /** Set when `status` is `'differs'`: the client field names that differ between the slot and the
+   * current data. */
+  differingFields?: string[];
+}
+
+/** One tombstoned record from the last 24 h (SYNC_DESIGN.md §6.1/D14), fetched live from the server —
+ * these never enter `ThingsData` (§6), so there is nothing to read locally. */
+export interface RecentlyDeletedEntry {
+  collection: Collection;
+  id: string;
+  name: string;
+  /** `purgedAt` (tasks/projects) or `deletedAt` (tags), ISO. */
+  when: string;
+  /** Set for a task: its project id at the time it was purged, so the panel can note "purged with its
+   * project" (§6.1's "same purgedAt, project = it"). `null`/absent for a project or a tag, or a task with
+   * no project. */
+  projectId?: string | null;
 }
 
 /**

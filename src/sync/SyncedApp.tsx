@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ThingsApp } from '../components/ThingsApp';
+import { RollbackBanner } from '../components/RollbackBanner';
 import { DevMenu } from '../persistence/DevMenu';
 import { ThingsProvider } from '../state';
 import type { ThingsSync } from '../state';
@@ -160,6 +161,7 @@ function SyncedInner({ pb, store, userId, initialData }: SyncedInnerProps) {
           engine.onDataChange(data, origin);
         }}
       >
+        <RollbackBanner />
         <ThingsApp />
         {import.meta.env.DEV && <DevMenu mode="pocketbase" />}
       </ThingsProvider>

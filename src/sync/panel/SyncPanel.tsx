@@ -5,8 +5,26 @@ import { useSyncSnapshot, useSyncActions } from '../status';
 import { ConfirmDiscardButton } from './ConfirmDiscardButton';
 import { formatFieldValue, formatWhen } from './format';
 import { describeAction, describeChangedRecords } from './labels';
-import type { OutboxUnit, QuarantineEntry } from '../types';
+import { diffRecoverySlot } from './recoveryDiff';
+import type { OutboxUnit, QuarantineEntry, RecoverySlot } from '../types';
 import type { ThingsData } from '../../models/types';
+
+const RECOVERY_REASON_LABELS: Record<RecoverySlot['reason'], string> = {
+  'count-regressed': 'Records went missing from the server',
+  'cursor-regressed': "The server's newest change went missing",
+  manual: 'Manual snapshot'
+};
+
+function downloadJson(filename: string, value: unknown) {
+  const json = JSON.stringify(value, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 // The minimal sync panel (SYNC_DESIGN.md §14/§15, built in B5b step 7): Status, Waiting to upload and
 // Quarantined. B7 adds Recovery, Recently deleted and Log (§14's full table) as further sections below
@@ -62,17 +80,10 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
     return <p className="c-sync-panel__empty">Not connected to sync (local mode).</p>;
   }
 
-  const { status, outbox, inFlightSeqs, quarantine } = snapshot;
+  const { status, outbox, inFlightSeqs, quarantine, recovery } = snapshot;
 
   function exportEntry(entry: QuarantineEntry) {
-    const json = JSON.stringify(entry, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `sync-quarantine-${entry.unit.seq}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadJson(`sync-quarantine-${entry.unit.seq}.json`, entry);
   }
 
   return (
@@ -195,6 +206,71 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
                 </div>
               </li>
             ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="c-sync-panel__section" data-test-sync-panel-recovery>
+        <h3 className="c-sync-panel__title">Recovery ({recovery.length})</h3>
+
+        {recovery.length === 0 ? (
+          <p className="c-sync-panel__empty">No recovery slots.</p>
+        ) : (
+          <ul className="c-sync-panel__list">
+            {recovery.map(slot => {
+              const diff = diffRecoverySlot(slot, data);
+              return (
+                <li key={slot.id} className="c-sync-panel__item">
+                  <div className="c-sync-panel__item-row">
+                    <span className="c-sync-panel__item-title">
+                      {RECOVERY_REASON_LABELS[slot.reason]}
+                    </span>
+                    <span className="c-sync-panel__item-meta">
+                      {formatWhen(slot.createdAt).relative}
+                    </span>
+                  </div>
+                  <div className="c-sync-panel__slot-counts">
+                    {(['tasks', 'projects', 'tags'] as const).map(collection => (
+                      <span key={collection}>
+                        {collection}: server {slot.serverCounts[collection]}, known{' '}
+                        {slot.knownCounts[collection]}
+                      </span>
+                    ))}
+                  </div>
+
+                  {diff.length === 0 ? (
+                    <p className="c-sync-panel__item-detail">
+                      Nothing in this slot is missing or differs from the current data.
+                    </p>
+                  ) : (
+                    <ul className="c-sync-panel__diff-list">
+                      {diff.map(entry => (
+                        <li key={`${entry.collection}/${entry.id}`}>
+                          {entry.name}
+                          {entry.status === 'missing'
+                            ? ' — missing from the current data'
+                            : ` — differs (${entry.differingFields?.join(', ')})`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="c-sync-panel__item-actions">
+                    <button
+                      type="button"
+                      className="c-sync-panel__button"
+                      onClick={() => downloadJson(`sync-recovery-${slot.id}.json`, slot)}
+                    >
+                      Export JSON
+                    </button>
+                    <ConfirmDiscardButton
+                      className="c-sync-panel__button"
+                      onDiscard={() => actions.discardRecoverySlot(slot.id)}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

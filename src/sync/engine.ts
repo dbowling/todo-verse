@@ -368,6 +368,21 @@ export class SyncEngine {
     this.emit();
   }
 
+  /** B7.2: drops a recovery slot the user has exported (or doesn't need). */
+  async discardRecoverySlot(id: string): Promise<void> {
+    this.recovery = this.recovery.filter(slot => slot.id !== id);
+    await this.recoveryStore.discard(id);
+    this.emit();
+  }
+
+  /** B7.2 / SYNC_DESIGN §10.3 step 4: dismisses the one-time "server went back in time" notice for one
+   * slot, persisted so it doesn't reappear on the next load. The slot itself (and its place in the
+   * Recovery section) is unaffected — only the banner. */
+  async dismissRecoveryBanner(id: string): Promise<void> {
+    this.recovery = await this.recoveryStore.markBannerDismissed(id);
+    this.emit();
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

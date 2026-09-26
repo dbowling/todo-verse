@@ -1,7 +1,17 @@
 // Fixture builders for stories/tests that need `OutboxUnit`/`QuarantineEntry` shapes without a real
 // engine (SYNC_DESIGN.md §7, §11) — paired with `createFakeSyncEngine` (`fakeEngine.ts`).
 
-import type { Collection, OutboxUnit, QuarantineEntry, SyncError, WireChange } from '../types';
+import type {
+  Collection,
+  OutboxUnit,
+  QuarantineEntry,
+  RecoverySlot,
+  SyncError,
+  WireChange
+} from '../types';
+import type { ThingsData } from '../../models/types';
+
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
 
 let seq = 1;
 
@@ -40,5 +50,20 @@ export function makeQuarantineEntry(overrides: Partial<QuarantineEntry> = {}): Q
     unit: overrides.unit ?? makeOutboxUnit(),
     error: overrides.error ?? makeSyncError(),
     quarantinedAt: overrides.quarantinedAt ?? new Date(Date.now() - 2 * 60 * 1000).toISOString()
+  };
+}
+
+let slotSeq = 1;
+
+export function makeRecoverySlot(overrides: Partial<RecoverySlot> = {}): RecoverySlot {
+  return {
+    id: overrides.id ?? `slot${slotSeq++}`,
+    createdAt: overrides.createdAt ?? new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    reason: overrides.reason ?? 'count-regressed',
+    data: overrides.data ?? EMPTY_DATA,
+    outbox: overrides.outbox ?? [],
+    serverCounts: overrides.serverCounts ?? { tasks: 3, projects: 1, tags: 2 },
+    knownCounts: overrides.knownCounts ?? { tasks: 5, projects: 2, tags: 2 },
+    bannerDismissed: overrides.bannerDismissed
   };
 }

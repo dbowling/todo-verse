@@ -27,6 +27,8 @@ export interface FakeSyncEngineOptions {
   onDiscardQuarantined?(seq: number): void;
   onResyncNow?(): void;
   onRetryNow?(): void;
+  onDiscardRecoverySlot?(id: string): void;
+  onDismissRecoveryBanner?(id: string): void;
 }
 
 /** Builds a fixed snapshot from `options` (nothing here reacts to the engine's own actions — a story
@@ -58,7 +60,9 @@ export function createFakeSyncEngine(options: FakeSyncEngineOptions = {}): SyncE
     retryQuarantined: (seq: number) => options.onRetryQuarantined?.(seq),
     discardQuarantined: (seq: number) => options.onDiscardQuarantined?.(seq),
     resyncNow: () => options.onResyncNow?.(),
-    retryNow: () => options.onRetryNow?.()
+    retryNow: () => options.onRetryNow?.(),
+    discardRecoverySlot: (id: string) => options.onDiscardRecoverySlot?.(id),
+    dismissRecoveryBanner: (id: string) => options.onDismissRecoveryBanner?.(id)
   };
 
   return fakeEngine as unknown as SyncEngine;

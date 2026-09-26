@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncEngine } from './engine';
+import { RecoveryStore } from './persist';
 import { MemoryStore } from './storage/memory';
 import type { Change } from '../state/diff';
 import type { ThingsData } from '../models/types';
@@ -427,6 +428,57 @@ describe('SyncEngine: errors and retry (§11)', () => {
     expect(snapshot.status.phase).toBe('idle');
     expect(snapshot.quarantine).toHaveLength(1);
     expect(snapshot.outbox).toHaveLength(0);
+  });
+});
+
+describe('SyncEngine: recovery (B7.2)', () => {
+  it('discardRecoverySlot removes the slot from the snapshot and from storage', async () => {
+    const store = new MemoryStore();
+    const counts = { tasks: 0, projects: 0, tags: 0 };
+    await new RecoveryStore(store, USER).add(
+      {
+        reason: 'count-regressed',
+        data: EMPTY_DATA,
+        outbox: [],
+        serverCounts: counts,
+        knownCounts: counts
+      },
+      'slot1',
+      new Date('2026-02-01T00:00:00.000Z')
+    );
+    const { engine } = createEngine({ store });
+    await engine.start();
+    expect(engine.getSnapshot().recovery).toHaveLength(1);
+
+    await engine.discardRecoverySlot('slot1');
+
+    expect(engine.getSnapshot().recovery).toHaveLength(0);
+    expect(await new RecoveryStore(store, USER).list()).toHaveLength(0);
+  });
+
+  it('dismissRecoveryBanner persists the dismissal without discarding the slot', async () => {
+    const store = new MemoryStore();
+    const counts = { tasks: 0, projects: 0, tags: 0 };
+    await new RecoveryStore(store, USER).add(
+      {
+        reason: 'cursor-regressed',
+        data: EMPTY_DATA,
+        outbox: [],
+        serverCounts: counts,
+        knownCounts: counts
+      },
+      'slot1',
+      new Date('2026-02-01T00:00:00.000Z')
+    );
+    const { engine } = createEngine({ store });
+    await engine.start();
+
+    await engine.dismissRecoveryBanner('slot1');
+
+    const recovery = engine.getSnapshot().recovery;
+    expect(recovery).toHaveLength(1);
+    expect(recovery[0].bannerDismissed).toBe(true);
+    expect((await new RecoveryStore(store, USER).list())[0].bannerDismissed).toBe(true);
   });
 });
 

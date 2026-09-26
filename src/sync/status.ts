@@ -49,13 +49,19 @@ export interface SyncActions {
   discardQuarantined(seq: number): void;
   resyncNow(): void;
   retryNow(): void;
+  /** B7.2 (§10.3): drops a recovery slot. */
+  discardRecoverySlot(id: string): void;
+  /** B7.2: dismisses the one-time rollback banner for one slot, persisted per slot. */
+  dismissRecoveryBanner(id: string): void;
 }
 
 const NOOP_ACTIONS: SyncActions = {
   retryQuarantined: () => {},
   discardQuarantined: () => {},
   resyncNow: () => {},
-  retryNow: () => {}
+  retryNow: () => {},
+  discardRecoverySlot: () => {},
+  dismissRecoveryBanner: () => {}
 };
 
 /** The sync panel's / the per-record dialog's actions (§14, §14.1), no-ops outside a `SyncContext` so a
@@ -68,7 +74,9 @@ export function useSyncActions(): SyncActions {
       retryQuarantined: seq => void engine.retryQuarantined(seq),
       discardQuarantined: seq => void engine.discardQuarantined(seq),
       resyncNow: () => engine.resyncNow(),
-      retryNow: () => engine.retryNow()
+      retryNow: () => engine.retryNow(),
+      discardRecoverySlot: id => void engine.discardRecoverySlot(id),
+      dismissRecoveryBanner: id => void engine.dismissRecoveryBanner(id)
     };
   }, [engine]);
 }

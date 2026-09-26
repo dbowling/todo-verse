@@ -5,7 +5,12 @@ import { sampleData, sampleTask } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { SyncContext } from '../status';
 import { createFakeSyncEngine } from '../test/fakeEngine';
-import { makeOutboxUnit, makeQuarantineEntry, makeWireChange } from '../test/syncFixtures';
+import {
+  makeOutboxUnit,
+  makeQuarantineEntry,
+  makeRecoverySlot,
+  makeWireChange
+} from '../test/syncFixtures';
 import { SyncPanel } from './SyncPanel';
 
 // The minimal sync panel (SYNC_DESIGN.md §14/§15, B5b step 7) — Status, Waiting to upload, Quarantined.
@@ -122,6 +127,38 @@ export const HighlightsUnit: Story = {
 
 export const DiscardAsksForConfirmation: Story = {
   decorators: [withFakeEngine(createFakeSyncEngine({ quarantine: [quarantinedEntry] }))],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    fireEvent.click(canvas.getByText('Discard'));
+    await waitFor(() => {
+      expect(canvas.getByText(/can.t be undone/i)).toBeInTheDocument();
+    });
+  }
+};
+
+const recoverySlot = makeRecoverySlot({
+  reason: 'count-regressed',
+  data: {
+    tasks: [{ ...sampleTask, name: 'Something only the recovery slot remembers' }],
+    projects: [],
+    tags: []
+  }
+});
+
+export const Recovery: Story = {
+  decorators: [withFakeEngine(createFakeSyncEngine({ recovery: [recoverySlot] }))],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('Recovery (1)')).toBeInTheDocument();
+    expect(canvas.getByText('Records went missing from the server')).toBeInTheDocument();
+    // sampleTask still exists in `sampleData` (the story's `things.initialData`), just with a different
+    // name — the diff should say "differs", not "missing".
+    expect(canvas.getByText(/differs \(name\)/)).toBeInTheDocument();
+  }
+};
+
+export const RecoveryDiscardAsksForConfirmation: Story = {
+  decorators: [withFakeEngine(createFakeSyncEngine({ recovery: [recoverySlot] }))],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     fireEvent.click(canvas.getByText('Discard'));

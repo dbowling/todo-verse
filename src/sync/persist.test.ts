@@ -102,4 +102,39 @@ describe('RecoveryStore', () => {
     await recovery.discard('slot1');
     expect(await recovery.list()).toEqual([]);
   });
+
+  it('marks one slot`s banner dismissed without touching the others', async () => {
+    const store = new MemoryStore();
+    const recovery = new RecoveryStore(store, USER);
+    const counts = { tasks: 0, projects: 0, tags: 0 };
+    await recovery.add(
+      {
+        reason: 'count-regressed',
+        data: EMPTY_DATA,
+        outbox: [],
+        serverCounts: counts,
+        knownCounts: counts
+      },
+      'slot1',
+      NOW
+    );
+    await recovery.add(
+      {
+        reason: 'cursor-regressed',
+        data: EMPTY_DATA,
+        outbox: [],
+        serverCounts: counts,
+        knownCounts: counts
+      },
+      'slot2',
+      NOW
+    );
+
+    const result = await recovery.markBannerDismissed('slot2');
+
+    expect(result.find(s => s.id === 'slot2')?.bannerDismissed).toBe(true);
+    expect(result.find(s => s.id === 'slot1')?.bannerDismissed).toBeUndefined();
+    // Persisted, not just returned:
+    expect((await recovery.list()).find(s => s.id === 'slot2')?.bannerDismissed).toBe(true);
+  });
 });

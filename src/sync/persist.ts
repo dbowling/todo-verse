@@ -132,4 +132,14 @@ export class RecoveryStore {
     const slots = (await this.list()).filter(slot => slot.id !== id);
     await this.store.set(this.key(), { schemaVersion: RECOVERY_SCHEMA_VERSION, slots });
   }
+
+  /** B7.2: marks one slot's one-time rollback banner (§10.3 step 4) as dismissed, persisted so it doesn't
+   * reappear on the next load. A no-op if the slot is gone (already discarded). */
+  async markBannerDismissed(id: string): Promise<RecoverySlot[]> {
+    const slots = (await this.list()).map(slot =>
+      slot.id === id ? { ...slot, bannerDismissed: true } : slot
+    );
+    await this.store.set(this.key(), { schemaVersion: RECOVERY_SCHEMA_VERSION, slots });
+    return slots;
+  }
 }
