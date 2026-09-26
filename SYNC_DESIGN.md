@@ -721,13 +721,13 @@ export interface KeyValueStore {
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 
-**B5b checkpoint (2026-09-26):** steps 1–6 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
-`aa59946`, `6f5fdeb`, and this commit). Step 5 (app wiring) is complete: `status.ts` (`SyncContext`, `useSyncStatus`,
-`useSyncSnapshot`, `useRecordSyncIssues`, `useSyncActions`), `SyncedApp.tsx` (opens the last user's cache
-from `IndexedDbStore` immediately, dev auto-login, constructs and starts a `SyncEngine`, StrictMode-safe),
-the `VITE_SYNC` switch in `main.tsx`/`.env.development`/`vite-env.d.ts`, and `DevMenu`'s `mode` prop (local
-keeps Reset/Import, PocketBase mode keeps only Export JSON — no "Sync panel" item yet, since there's
-nothing to open until step 7; omitted rather than rendered disabled).
+**B5b checkpoint (2026-09-26):** steps 1–7 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
+`aa59946`, `6f5fdeb`, and the two commits ending in this one). Step 5 (app wiring) is complete: `status.ts`
+(`SyncContext`, `useSyncStatus`, `useSyncSnapshot`, `useRecordSyncIssues`, `useSyncActions`), `SyncedApp.tsx`
+(opens the last user's cache from `IndexedDbStore` immediately, dev auto-login, constructs and starts a
+`SyncEngine`, StrictMode-safe), the `VITE_SYNC` switch in `main.tsx`/`.env.development`/`vite-env.d.ts`, and
+`DevMenu`'s `mode` prop (local keeps Reset/Import, PocketBase mode keeps Export JSON and, since step 7, a
+"Sync panel" item).
 
 Step 6 (integration tests, this commit) is complete: `test/pbServer.ts`, `test/harness.ts` (a headless
 `Device` standing in for `ThingsProvider`), and `test/sync.int.test.ts`'s 13 §17.2 scenarios all pass, run 3
@@ -762,7 +762,43 @@ coverage. Scenario 13 exercises the `visibilitychange` → resync trigger direct
 `addVisibilityListener`) rather than killing a real SSE socket, which the test harness has no handle on;
 resync-on-resume is the same mechanism that recovers a genuinely dead connection once the tab resumes.
 
-Next is step 7 (sync issue UI, §14.1).
+Step 7 (sync issue UI, §14.1, two commits — panel, then indicator + dialog) is complete:
+
+- `Icon` gained a `caution` glyph (`src/assets/icons/caution.svg`, yellow to match `today`'s icon style —
+  `icon.css`'s `--caution`), and `SyncIssueIndicator` (`src/components/SyncIssueIndicator`) reads
+  `useRecordSyncIssues(collection, id)`; renders nothing when it's empty (outside a `SyncContext`, or no
+  quarantined unit touches this record). It's placed in `TaskInfo` (the content `ItemsTask` renders) and
+  `ItemsProject`'s row, and in `ProjectForm`'s header row (the project view's header) — DOM/classes for
+  every other element are unchanged, this is the only element added.
+- `SyncIssueDialog` (`src/components/SyncIssueDialog`) is the indicator's `useModal()` dialog body: per
+  quarantined entry, the action type, when it was queued (relative + absolute, `sync/panel/format.ts`), the
+  error (kind/status/code/message/field), and the fields it tried to send (dates rendered readably, not
+  ISO strings). Retry and Discard call `useSyncActions()`; Discard confirms first
+  (`sync/panel/ConfirmDiscardButton.tsx`, shared with the panel) since it drops the user's own edit for
+  good. "Open sync panel" calls `openModal` again with `<SyncPanel highlightSeq>` — there's only one
+  `Modal` in `ModalContext` at a time, so this replaces the dialog outright.
+- `SyncPanel` (`src/sync/panel/SyncPanel.tsx`, per §15) is the minimal panel promised here: Status (phase,
+  last synced, next retry, last error), Waiting to upload (per outbox unit: action type, age, records,
+  attempts, in flight vs. queued — `Outbox` gained `inFlightSeqs()` and `SyncSnapshot` an `inFlightSeqs`
+  field so the panel can tell them apart) with Retry now, and Quarantined (Retry, Discard, Export JSON).
+  Built as a list of `<section>`s so B7's Recovery/Recently deleted/Log are additions, not a restructure.
+  Opened from `DevMenu`'s now-wired "Sync panel" item (pocketbase mode) and from the dialog's link.
+- Stories: `SyncIssueIndicator` (none/one/several/project, a `Compact` mobile variant, and play functions
+  for "renders nothing outside `SyncContext`" and "opening the panel replaces the dialog"),
+  `SyncIssueDialog` (default/empty/compact, retry/discard-confirms/open-panel play functions), `SyncPanel`
+  (Default/Pending/Quarantined/Offline/Compact, plus a highlight-scroll story), and `ItemsTask`'s
+  `WithSyncIssue`/`WithSyncIssueCompact` (the click-stops-propagation behavior). Since none of this can run
+  against a real engine in Storybook (SYNC_DESIGN.md says stories never start one), a `createFakeSyncEngine`
+  (`src/sync/test/fakeEngine.ts`) drops a plain object shaped like `SyncEngine` — `subscribe`/`getSnapshot`
+  plus the four `SyncActions`, cast through `unknown` — into `SyncContext.Provider`, with `syncFixtures.ts`
+  building `OutboxUnit`/`QuarantineEntry` fixtures and `src/test/ModalHost.tsx` standing in for the slice of
+  `AppContainer` that actually renders `useModal()`'s state through `ModalDialog`, so a play function has
+  something to assert against.
+- Deviations from §14.1: none functionally: the spec's "in flight or queued" needed the one addition to
+  `SyncSnapshot` noted above, since nothing previously exposed the outbox's in-flight set outside the
+  engine.
+
+Next is step 8 (docs: `src/sync/README.md`/`CLAUDE.md`, ROADMAP status).
 
 Open follow-ups from review: an unmigratable outbox is quarantined with a synthetic `seq: -1` entry holding
 the raw value (B7 must display it); `toDayField` is duplicated in `scripts/export-fixtures.ts` and

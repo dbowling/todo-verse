@@ -21,6 +21,7 @@ const icons = Object.fromEntries(
 export type IconName =
   | 'anytime'
   | 'cancel'
+  | 'caution'
   | 'checkbox-mark'
   | 'completed-project'
   | 'delete'

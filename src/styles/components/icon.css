@@ -42,6 +42,14 @@
     padding: rem(1px);
   }
 
+  &--caution {
+    fill: #ffd402;
+
+    .icon-caution__mark {
+      fill: #7a5b00;
+    }
+  }
+
   &--no {
     padding: rem(2px);
     fill: #666;

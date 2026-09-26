@@ -31,6 +31,7 @@ import { DeadlineInfo } from '../DeadlineInfo';
 import { ProjectCheckbox } from '../ProjectCheckbox';
 import { ResponsivePopover } from '../ResponsivePopover';
 import { Sheet } from '../Sheet';
+import { SyncIssueIndicator } from '../SyncIssueIndicator';
 
 // Ports `../app/components/project-form.js` + `../app/templates/components/project-form.hbs`.
 //
@@ -252,6 +253,8 @@ export function ProjectForm({
           enter={() => blurField(nameFieldRef)}
           escapePress={() => blurField(nameFieldRef)}
         />
+
+        <SyncIssueIndicator collection="projects" id={project.id} />
 
         <div className="c-dropdown">
           <div

@@ -12,6 +12,9 @@ import {
 } from '../../fixtures/sampleData';
 import { useItemSelector, useTaskEditor } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
+import { SyncContext } from '../../sync/status';
+import { createFakeSyncEngine } from '../../sync/test/fakeEngine';
+import { makeQuarantineEntry, makeWireChange } from '../../sync/test/syncFixtures';
 import { tap } from '../../test/touch';
 import { ItemsTask } from './ItemsTask';
 
@@ -37,6 +40,30 @@ function withSelected(taskId: string) {
       <SelectOnMount>
         <Story />
       </SelectOnMount>
+    );
+  };
+}
+
+function withSyncIssue(taskId: string) {
+  return function Decorator(Story: () => ReactElement) {
+    const engine = createFakeSyncEngine({
+      quarantine: [
+        makeQuarantineEntry({
+          unit: {
+            seq: 1,
+            createdAt: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+            actionType: 'updateTask',
+            changes: [makeWireChange('tasks', taskId, { name: 'Renamed while offline' })],
+            attempts: 2
+          }
+        })
+      ]
+    });
+
+    return (
+      <SyncContext.Provider value={engine}>
+        <Story />
+      </SyncContext.Provider>
     );
   };
 }
@@ -164,4 +191,23 @@ export const DesktopRegression: Story = {
     const input = canvasElement.querySelector('[data-test-task-name-input]');
     expect(input).toBeInTheDocument();
   }
+};
+
+// SYNC_DESIGN.md §14.1: a caution icon shows in the row when a quarantined outbox unit touches this task.
+// Clicking it must not also select the row (`c-item` isn't `is-selected` afterwards).
+export const WithSyncIssue: Story = {
+  decorators: [withSyncIssue(sampleTask.id)],
+  play: async ({ canvasElement }) => {
+    const item = canvasElement.querySelector('.js-item') as HTMLElement;
+    const indicator = canvasElement.querySelector('.c-sync-issue-indicator') as HTMLElement;
+    expect(indicator).toBeInTheDocument();
+
+    fireEvent.click(indicator);
+    expect(item.className).not.toContain('is-selected');
+  }
+};
+
+export const WithSyncIssueCompact: Story = {
+  globals: { viewport: { value: 'iphone16' } },
+  decorators: [withSyncIssue(sampleTask.id)]
 };

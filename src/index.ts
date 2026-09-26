@@ -46,6 +46,8 @@ export * from './components/ShortcutsDialog';
 export * from './components/SidebarNav';
 export * from './components/SubtasksItem';
 export * from './components/SubtasksList';
+export * from './components/SyncIssueDialog';
+export * from './components/SyncIssueIndicator';
 export * from './components/TagsField';
 export * from './components/TagsFilter';
 export * from './components/TagsFilterItem';

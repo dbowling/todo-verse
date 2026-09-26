@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
+import { SyncIssueIndicator } from '../SyncIssueIndicator';
 import { useThings } from '../../state';
 import {
   getProject,
@@ -93,6 +94,8 @@ export function TaskInfo({
       {task.deadline && !isCompleted(task) && (
         <DeadlineInfo className="c-item__deadline" deadline={task.deadline} />
       )}
+
+      <SyncIssueIndicator collection="tasks" id={task.id} />
     </div>
   );
 }

@@ -20,6 +20,7 @@ export const Default: Story = {};
 const ICON_NAMES: IconName[] = [
   'anytime',
   'cancel',
+  'caution',
   'checkbox-mark',
   'completed-project',
   'delete',

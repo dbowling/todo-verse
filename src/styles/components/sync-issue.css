@@ -1,0 +1,218 @@
+/* SYNC_DESIGN.md §14.1, §15 (B5b.7) — no Ember original, new for Toverse. `SyncIssueIndicator` (the row
+   caution icon), `SyncIssueDialog` (its detail dialog body) and `SyncPanel` (`src/sync/panel/SyncPanel.tsx`,
+   opened via the same `ModalDialog`/`Sheet`). */
+
+.c-sync-issue-indicator {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: rem(8px);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+
+  /* MOBILE_SPEC.md §5.1: touch hit area grows to `--touch-target` without changing the icon's visual
+     size, matching `checkbox.css`'s pattern. `.is-touch` is the same headless-test escape hatch used
+     there (see its comment) — real touch devices only hit the `@media` branch. */
+  @media (hover: none) {
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--touch-target);
+      height: var(--touch-target);
+      transform: translate(-50%, -50%);
+    }
+  }
+
+  &.is-touch::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    transform: translate(-50%, -50%);
+  }
+}
+
+.c-sync-issue-dialog__empty,
+.c-sync-panel__empty {
+  color: rgba(0, 0, 0, 0.5);
+  font-size: rem(13px);
+}
+
+.c-sync-issue-dialog__entry {
+  padding: rem(10px) 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.c-sync-issue-dialog__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: rem(4px) rem(8px);
+  margin-bottom: rem(4px);
+  font-size: rem(13px);
+}
+
+.c-sync-issue-dialog__label {
+  flex: 0 0 auto;
+  font-weight: var(--semi-bold);
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.c-sync-issue-dialog__fields {
+  margin: rem(6px) 0;
+  font-size: rem(12px);
+
+  dl {
+    margin: rem(4px) 0 0;
+  }
+}
+
+.c-sync-issue-dialog__field {
+  display: flex;
+  gap: rem(6px);
+
+  dt {
+    font-weight: var(--semi-bold);
+    color: rgba(0, 0, 0, 0.5);
+  }
+
+  dd {
+    margin: 0;
+    word-break: break-word;
+  }
+}
+
+.c-sync-issue-dialog__actions,
+.c-sync-panel__item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: rem(6px);
+  margin-top: rem(8px);
+}
+
+.c-sync-issue-dialog__button,
+.c-sync-panel__button {
+  padding: rem(6px) rem(10px);
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: rem(4px);
+  background: #fff;
+  font-size: rem(12px);
+  color: #333;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.04);
+  }
+}
+
+.c-sync-issue__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: rem(6px);
+}
+
+.c-sync-issue__confirm-text {
+  flex: 1 1 100%;
+  font-size: rem(12px);
+  color: #f74878;
+}
+
+.c-sync-panel {
+  display: flex;
+  flex-direction: column;
+  gap: rem(16px);
+}
+
+.c-sync-panel__section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: rem(8px);
+}
+
+.c-sync-panel__title {
+  margin: 0 0 rem(6px);
+  font-size: rem(13px);
+  font-weight: var(--semi-bold);
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.c-sync-panel__status {
+  margin: 0;
+  font-size: rem(13px);
+}
+
+.c-sync-panel__status-row {
+  display: flex;
+  justify-content: space-between;
+  gap: rem(8px);
+  padding: rem(2px) 0;
+
+  dt {
+    color: rgba(0, 0, 0, 0.5);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+}
+
+.c-sync-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.c-sync-panel__item {
+  padding: rem(8px) 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: rem(12px);
+  transition: background-color 0.3s ease-out;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &.is-highlighted {
+    background-color: rgba(255, 212, 2, 0.25);
+    border-radius: rem(4px);
+  }
+}
+
+.c-sync-panel__item-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: rem(4px) rem(8px);
+  align-items: baseline;
+}
+
+.c-sync-panel__item-title {
+  font-weight: var(--semi-bold);
+}
+
+.c-sync-panel__item-meta {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.c-sync-panel__item-detail {
+  margin-top: rem(2px);
+  color: rgba(0, 0, 0, 0.6);
+  word-break: break-word;
+}

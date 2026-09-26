@@ -18,6 +18,7 @@ import { formatDate } from '../../utils/formatDate';
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProjectCheckbox } from '../ProjectCheckbox';
+import { SyncIssueIndicator } from '../SyncIssueIndicator';
 
 // Ports `../app/components/items-project.js` + `../app/templates/components/items-project.hbs`.
 //
@@ -179,6 +180,8 @@ export function ItemsProject({
         {!completed && item.deadline && (
           <DeadlineInfo className="c-item__deadline" deadline={item.deadline} />
         )}
+
+        <SyncIssueIndicator collection="projects" id={item.id} />
       </div>
     </div>
   );
