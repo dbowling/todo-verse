@@ -97,28 +97,29 @@ export default function App() {
 
 `ThingsProvider` accepts `initialData` (a `ThingsData` object; empty if omitted — see `src/fixtures/sampleData.ts`
 for an example) and `initialView` (defaults to `'inbox'`). State is kept in memory by default.
-The reducer in `src/state/` is pure, so you can add persistence on top of it — this app's own browser entry
-(`src/main.tsx`, via `src/persistence/PersistedApp.tsx`) does exactly that: it saves every change to
-`localStorage` and reloads it on startup, falling back to `sampleData` the first time. This is a local-only
-stand-in for real sync (see [DATA_MODEL.md § Sync strategy](DATA_MODEL.md#6-sync-strategy)); a dev-only corner
-menu (`mise run dev` / `npm run dev`, hidden in production builds and in Storybook) can reset to the sample data
-or export/import a snapshot as JSON.
+The reducer in `src/state/` is pure, so persistence and sync are layered on top of it via two root components
+`src/main.tsx` picks between with `VITE_SYNC` (`.env.development`): `SyncedApp` (`src/sync/SyncedApp.tsx`, the
+default) starts a real `SyncEngine` against PocketBase, and `PersistedApp` (`src/persistence/PersistedApp.tsx`,
+`VITE_SYNC=local`) is the W1 local-only fallback that just saves every change to `localStorage` and reloads it
+on startup, falling back to `sampleData` the first time — no backend needed. A dev-only corner menu (hidden in
+production builds and in Storybook) lets you reset to the sample data or export/import a snapshot as JSON in
+local mode, and export JSON plus open the sync panel in PocketBase mode.
 
 Stories can override the store with `parameters.things = { initialData, initialView }`.
 
 ### Sync hooks
 
-`ThingsProvider` is built for a multi-device realtime backend (PocketBase), even though nothing in this package
-talks to a network. Two props exist for a persistence/sync adapter to plug into:
+`ThingsProvider` doesn't talk to a network itself — `SyncedApp` wires a `SyncEngine` (`src/sync/`) into it
+through two props:
 
 - `onLocalChange({ action, changes, prev, next })` — fires once per local action, with `changes` (a field-level
   create/update/delete diff, from `diffThingsData`) ready to send to a backend.
 - `syncRef` — an imperative handle (`{ applyRemoteUpsert, applyRemoteDelete, replaceAll, mergeTag }`, also
   exposed as `useThings().sync`) for applying changes that arrive from another device.
 
-See **[DATA_MODEL.md § Sync strategy](DATA_MODEL.md#6-sync-strategy)** for the full adapter contract, including a
-PocketBase adapter sketch. The `App/ThingsApp → SyncLog` Storybook story shows every `onLocalChange` event live as
-you interact with the app.
+See **[DATA_MODEL.md § Sync strategy](DATA_MODEL.md#6-sync-strategy)** for the full adapter contract and
+**[`src/sync/README.md`](src/sync/README.md)** for how the real PocketBase engine uses it. The
+`App/ThingsApp → SyncLog` Storybook story shows every `onLocalChange` event live as you interact with the app.
 
 ## Dependency mapping (Ember → React)
 

@@ -81,7 +81,9 @@ tools, not as ad-hoc background processes — Vite runs with `strictPort`, so a 
 real one fail loudly rather than silently picking a different port.
 
 Env vars: `PB_PORT` (default 8090), `PB_DATA_DIR` (default `<worktree>/backend/pb_data`), `VITE_PB_URL` (default
-`http://127.0.0.1:8090`, see `.env.development`). `PB_PORT`/`PB_DATA_DIR` are set per-worktree in `mise.toml`
+`http://127.0.0.1:8090`, see `.env.development`), `VITE_SYNC` (`pocketbase` by default — real sync against
+PocketBase; set to `local` in a gitignored `.env.local` for the W1 localStorage-only mode with no backend).
+`PB_PORT`/`PB_DATA_DIR` are set per-worktree in `mise.toml`
 (`{{config_root}}`-relative), so parallel agents in separate worktrees never collide; override either by
 exporting the same name before calling `mise`.
 

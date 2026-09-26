@@ -3,12 +3,15 @@
 The sync engine for **Toverse**: keeps `ThingsProvider` and PocketBase in agreement across devices. Read the root
 `CLAUDE.md` first.
 
-**Status: B5a (pure modules) done.** `types.ts`, `mappers.ts`, `wire.ts`, `outbox.ts`, `batch.ts`, `budget.ts`,
-`overlay.ts` and `storage/{types,memory,indexedDb}.ts` exist, each with unit tests, alongside `pb-types.ts`. None
-of it is wired up yet — no engine, no realtime, no resync, no auth, no React. That's **B5b** (engine +
-integration), followed by **B7** (sync panel) — see `SYNC_DESIGN.md` §16. If you're implementing one of those
-tasks, this file and `src/sync/README.md` are yours to update to match the code you write; don't leave them
-describing a design that no longer matches reality.
+**Status: B5b done.** `engine.ts`, `inbound.ts`, `resync.ts`, `tagMerge.ts`, `auth.ts`, `persist.ts`,
+`status.ts`, `SyncedApp.tsx`, the `VITE_SYNC` switch, and the minimal sync panel + per-record sync issue
+UI (`panel/`, `SyncIssueIndicator`, `SyncIssueDialog`) are all built and wired into the app, alongside the
+B5a pure modules (`types.ts`, `mappers.ts`, `wire.ts`, `outbox.ts`, `batch.ts`, `budget.ts`, `overlay.ts`,
+`storage/`). `test/pbServer.ts` + `test/sync.int.test.ts` cover the engine against a real PocketBase. What's
+left is **B7** (the sync panel's Recovery, Recently deleted and Log sections, §14's full table) and **B6**
+(a real login screen, replacing the dev auto-login). If you're implementing one of those, this file and
+`src/sync/README.md` are yours to update to match the code you write — don't leave them describing a design
+that no longer matches reality.
 
 ## Read `SYNC_DESIGN.md` first
 
@@ -47,23 +50,32 @@ It is the source of truth for this directory; where it disagrees with `DATA_MODE
 - **MUST** keep a drag syncing as exactly one record update (§8.5) — never expand a reorder into per-item writes.
 - **NEVER** hand-edit `pb-types.ts`. Regenerate with `mise run typegen`; `mise run check` fails on drift.
 - **MUST NOT** touch `src/state` beyond the contract in §15: `ThingsSync`, `LocalChangeEvent`, `onLocalChange`,
-  `syncRef`, and the small planned addition `onDataChange?(data, origin)`. Everything else in `src/state` is
-  someone else's contract — extend it there, in a data-model-change commit (see below), not by reaching in from
-  `src/sync`.
+  `syncRef`, `onDataChange`. Everything else in `src/state` is someone else's contract — extend it there, in a
+  data-model-change commit (see below), not by reaching in from `src/sync`.
+- **MUST** run one `authRefresh()` before quarantining a `permanent` error (nested 400/403/404 with nothing
+  else to branch on). PocketBase's auth-loading middleware doesn't hard-401 a stale/revoked token on an
+  ordinary collection route — it just proceeds unauthenticated — so a token another device invalidated (a
+  password change, §13) makes this device's _own_ write fail exactly like a genuinely foreign record would.
+  `authRefresh()` _does_ 401 a stale token outright, so it's the only reliable way to tell the two apart:
+  `authRequired` leaves the unit queued and surfaces sign-in; only a still-authenticated request proceeds to
+  isolation/quarantine. See `engine.ts`'s `handleSendError`'s `permanent` case.
+- **MUST** feed a nested 429's `subRequestIndex` back into `RateBudget.recordRateLimited` (`budget.ts`,
+  called from `engine.ts`'s `learnFromRateLimit`) before retrying, so the next batch is sized to what the
+  server actually allowed instead of resending the identical oversized batch forever. See §8.4/§11.
 
 ## Commands
 
-| Command            | When                                                                                                      |
-| ------------------ | --------------------------------------------------------------------------------------------------------- |
-| `mise run check`   | Before reporting any task in this directory done — typecheck, tests, format, backend tests, typegen drift |
-| `npm test`         | Unit tests (Vitest) for the pure modules, plus the `test/*.int.test.ts` integration suite                 |
-| `mise run typegen` | After any backend schema change (new migration) — regenerates `pb-types.ts`                               |
+| Command            | When                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `mise run check`   | Before reporting any task in this directory done — typecheck, tests, format, backend tests, typegen drift    |
+| `npm test`         | Unit tests (Vitest) for the pure modules, plus `test/*.int.test.ts` against a real PocketBase (~1 min total) |
+| `mise run typegen` | After any backend schema change (new migration) — regenerates `pb-types.ts`                                  |
 
-Integration tests (`test/pbServer.ts`, planned in B5b) build the backend binary once per run and start it on a
-random free port with a temp `PB_DATA_DIR`, so they can run concurrently with `mise run dev`/`mise run backend`
-and with other agents' worktrees without colliding. They create their own users through the superuser API —
-never against the committed dev seed — and each test gets fresh engines with in-memory `KeyValueStore`s so two
-engines can stand in for two devices.
+Integration tests (`test/pbServer.ts`) build the backend binary once per run (cached by a hash of `backend/`'s
+Go sources) and start it on a random free port with a temp `PB_DATA_DIR`, so they run fine alongside
+`mise run dev`/`mise run backend` and other agents' worktrees without colliding. They create their own users
+through the superuser API — never against the committed dev seed — and each test gets fresh engines with
+in-memory `KeyValueStore`s (`test/harness.ts`'s `Device`) so two engines can stand in for two devices.
 
 ## PocketBase behaviors that will surprise you
 
@@ -81,6 +93,9 @@ Pinned by `backend/sync_behavior_test.go` (B4 spike) — a PocketBase upgrade th
 - **A 404 means "denied or missing," never specifically "deleted."** Because deletes are tombstones (§6), a real
   delete never produces a 404 from another device's queued write — a 404 always means something the writer isn't
   allowed to see or that genuinely never existed.
+- **A stale/revoked token doesn't 401 on an ordinary collection route.** The auth-loading middleware silently
+  proceeds unauthenticated, so the write just gets denied by the collection rule (400 create, 404 update) —
+  indistinguishable from a foreign record unless you run `authRefresh()` first (see the hard rule above).
 - **Realtime events can arrive before the batch response that caused them.** Never treat "haven't gotten the
   response yet" as "hasn't happened yet" — this is exactly what the overlay (§9) exists to make safe.
 

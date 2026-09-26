@@ -111,6 +111,19 @@ Facts the design rests on. Server facts are pinned by Go tests in `backend/api_r
   returns **400** with empty `data` (B3).
 - Auth tokens last **5 days** (PocketBase's default for auth collections).
 
+**Auth vs. ordinary routes**
+
+- **A revoked or stale token does _not_ 401 on an ordinary collection route.** PocketBase's default
+  auth-loading middleware doesn't hard-fail an invalid/expired token — it just proceeds unauthenticated —
+  so a write made with such a token is denied by the collection rule instead: **400** for a create, **404**
+  for an update/delete, indistinguishable from a genuinely foreign record (pinned by an integration test
+  added in B5b step 6).
+- **`authRefresh()` does 401** on a stale/revoked token — it's the one call that reliably tells "my own
+  write, stuck behind a dead session" apart from "someone else's record". The engine therefore runs one
+  `authRefresh()` before quarantining a `permanent` error ([§11](#11-errors-and-retry), [§13](#13-auth-lifecycle)):
+  `authRequired` leaves the unit queued and surfaces sign-in; a still-valid token proceeds to
+  isolation/quarantine as before.
+
 **Platform**
 
 - iOS suspends the web view in the background: SSE dies silently and timers stop.
@@ -408,6 +421,15 @@ is safe because the store's `Change` ordering only matters for creates, which st
 The budget only paces; the server's 429 is the backstop. A bulk action simply drains over a few minutes, with the
 sync panel showing its progress.
 
+**Learning from a rate limit (added in B5b step 6):** the client's buckets above assume the production
+`*:create`/`/api/` limits; when the real server limit is lower (an admin change, or a test), a nested 429
+tells us — via `classifyError`'s `subRequestIndex` — exactly how many sub-requests of that kind actually got
+through before the real limit kicked in. `RateBudget.recordRateLimited(kind, collection, actuallySent)`
+clamps that bucket down to `actuallySent` (`TokenBucket.clampAvailable`, never touching capacity/refill so it
+self-corrects back up over the following seconds), so the next `planBatch` call sizes itself to reality
+instead of resending the identical oversized batch and looping on 429 forever. A no-op for an outer 429
+(the shared `/api/batch` limit, not a per-collection one).
+
 ### 8.5 Ordering keys (D9)
 
 - `order` is a lexicographic fractional-index string, compared with plain `<`/`>`, never `localeCompare`. A drag
@@ -519,15 +541,15 @@ server, or differ from it, and exports the slot as JSON. Re-uploading from a slo
 
 Classify from the **nested** sub-request response when the outer status is 400 with `data.requests`.
 
-| Response                                                           | Meaning                                             | Action                                                                                                                                                                                         |
-| ------------------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| network error, timeout, 5xx                                        | transient                                           | retry the same batch: 1 s → 2 s → 4 s … 60 s cap, full jitter, forever. `offline` while `navigator.onLine` is false or realtime is down                                                        |
-| 429 (outer or nested)                                              | rate limited                                        | back off per §8.4, retry the same batch                                                                                                                                                        |
-| 401 (outer)                                                        | token expired or revoked                            | one `authRefresh()`; on success retry, on failure `authRequired` (§13). The outbox is kept                                                                                                     |
-| nested 400 `validation_not_unique` on `tags.name`                  | same tag name created on two devices                | the tag-merge flow (§12), then resend                                                                                                                                                          |
-| nested 400 (other validation), nested 403 or 404                   | permanent: invalid, not permitted, or never existed | **isolate:** if the batch held more than one unit, resend them one unit per batch to find the failing one. **Quarantine** that unit (D3), refetch its record ids through the overlay, continue |
-| outer 400 without `data.requests` (batch disabled, body too large) | configuration problem                               | if the body was too large, split and retry; otherwise `paused` with the error shown                                                                                                            |
-| outer 403                                                          | not permitted at all                                | `paused`, error shown                                                                                                                                                                          |
+| Response                                                           | Meaning                                                                                                                                        | Action                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| network error, timeout, 5xx                                        | transient                                                                                                                                      | retry the same batch: 1 s → 2 s → 4 s … 60 s cap, full jitter, forever. `offline` while `navigator.onLine` is false or realtime is down                                                                                                                                                                                                              |
+| 429 (outer or nested)                                              | rate limited                                                                                                                                   | back off per §8.4, retry the same batch                                                                                                                                                                                                                                                                                                              |
+| 401 (outer)                                                        | token expired or revoked                                                                                                                       | one `authRefresh()`; on success retry, on failure `authRequired` (§13). The outbox is kept                                                                                                                                                                                                                                                           |
+| nested 400 `validation_not_unique` on `tags.name`                  | same tag name created on two devices                                                                                                           | the tag-merge flow (§12), then resend                                                                                                                                                                                                                                                                                                                |
+| nested 400 (other validation), nested 403 or 404                   | permanent: invalid, not permitted, or never existed _— or a revoked/stale token silently denied by the rule (§3's "Auth vs. ordinary routes")_ | one `authRefresh()` first: on `authRequired`, leave the unit queued and surface sign-in (§13) instead of quarantining someone's own write. Otherwise, **isolate:** if the batch held more than one unit, resend them one unit per batch to find the failing one. **Quarantine** that unit (D3), refetch its record ids through the overlay, continue |
+| outer 400 without `data.requests` (batch disabled, body too large) | configuration problem                                                                                                                          | if the body was too large, split and retry; otherwise `paused` with the error shown                                                                                                                                                                                                                                                                  |
+| outer 403                                                          | not permitted at all                                                                                                                           | `paused`, error shown                                                                                                                                                                                                                                                                                                                                |
 
 - A retried batch is rebuilt from the outbox, so units enqueued meanwhile may join it.
 - **A lost response after a commit** (timeout or dropped connection once the transaction committed) makes the
@@ -566,7 +588,10 @@ tombstone.
   locally, and B6 shows the login screen. Signing in as the **same** user resumes; a **different** user gets its
   own namespace.
 - **Password changed on another device:** realtime auth is dropped server-side; the next request gets a 401 →
-  `authRequired`.
+  `authRequired`. A _batch_ write with the same stale token doesn't get a 401 at all (§3's "Auth vs. ordinary
+  routes") — it's denied by the collection rule like a foreign record would be, so the engine runs one
+  `authRefresh()` before treating a `permanent` error as genuine ([§11](#11-errors-and-retry)); only that
+  distinguishes "my own write, stuck behind a dead session" from "quarantine this".
 - **Logout (D8):** clear the token only. **Log out and erase** also deletes the user's namespace; if the outbox
   or quarantine isn't empty, it warns first and offers **Export**.
 
@@ -604,7 +629,7 @@ stateDiagram-v2
 
 Local edits are accepted in **every** state; only sending waits.
 
-**`useSyncStatus()`** (B7) exposes, from a `SyncContext` provided by `SyncedApp`:
+**`useSyncStatus()`** exposes, from a `SyncContext` provided by `SyncedApp`:
 
 ```ts
 interface SyncStatus {
@@ -628,16 +653,22 @@ interface SyncStatus {
 }
 ```
 
-**Sync panel** (B7; opened from the dev menu for now, the owner will place it in the real UI later):
+The full snapshot the engine exposes (`SyncSnapshot`, read by `useSyncSnapshot()`) also carries `outbox:
+OutboxUnit[]`, `inFlightSeqs: number[]` (which of those `outbox` seqs are currently on the wire — added in
+B5b step 7 so the panel's "Waiting to upload" section can tell "in flight" from "queued" apart), `quarantine:
+QuarantineEntry[]`, `recovery: RecoverySlot[]`, and `log: SyncLogEntry[]`.
 
-| Section           | Shows                                                                                     | Actions                       |
-| ----------------- | ----------------------------------------------------------------------------------------- | ----------------------------- |
-| Status            | phase, last synced, next retry, last error, cursors                                       | Resync now                    |
-| Waiting to upload | each outbox unit: action type, age, records and fields, attempts, in flight or queued     | Retry now                     |
-| Quarantined       | each unit with its error (status, code, message, failing record)                          | Retry · Discard · Export JSON |
-| Recently deleted  | tombstones from the last 24 h: purged tasks and projects, deleted tags (D14, §6.1)        | Undo                          |
-| Recovery          | each slot: when, why, counts; records in the slot missing from or different on the server | Export JSON · Discard         |
-| Log               | the last 200 engine events (in memory), like the SyncLog story                            | Copy                          |
+**Sync panel** (Status/Waiting-to-upload/Quarantined built in B5b step 7; opened from the dev menu for now,
+the owner will place it in the real UI later; Recovery/Recently-deleted/Log are B7):
+
+| Section                          | Shows                                                                                     | Actions                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------- |
+| Status                           | phase, last synced, next retry, last error, cursors                                       | Resync now                    |
+| Waiting to upload                | each outbox unit: action type, age, records and fields, attempts, in flight or queued     | Retry now                     |
+| Quarantined                      | each unit with its error (status, code, message, failing record)                          | Retry · Discard · Export JSON |
+| Recently deleted _(planned, B7)_ | tombstones from the last 24 h: purged tasks and projects, deleted tags (D14, §6.1)        | Undo                          |
+| Recovery _(planned, B7)_         | each slot: when, why, counts; records in the slot missing from or different on the server | Export JSON · Discard         |
+| Log _(planned, B7)_              | the last 200 engine events (in memory), like the SyncLog story                            | Copy                          |
 
 ### 14.1 Per-record sync issue indicator
 
@@ -721,7 +752,8 @@ export interface KeyValueStore {
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 
-**B5b checkpoint (2026-09-26):** steps 1–7 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
+**B5b checkpoint (2026-09-26):** steps 1–8 are done. **B5b is complete**, pending the owner's own two-tab
+check against `mise run dev` and the merge. Steps 1–7 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
 `aa59946`, `6f5fdeb`, and the two commits ending in this one). Step 5 (app wiring) is complete: `status.ts`
 (`SyncContext`, `useSyncStatus`, `useSyncSnapshot`, `useRecordSyncIssues`, `useSyncActions`), `SyncedApp.tsx`
 (opens the last user's cache from `IndexedDbStore` immediately, dev auto-login, constructs and starts a
@@ -798,7 +830,11 @@ Step 7 (sync issue UI, §14.1, two commits — panel, then indicator + dialog) i
   `SyncSnapshot` noted above, since nothing previously exposed the outbox's in-flight set outside the
   engine.
 
-Next is step 8 (docs: `src/sync/README.md`/`CLAUDE.md`, ROADMAP status).
+Step 8 (docs, this commit) is complete: `src/sync/README.md` and `CLAUDE.md` rewritten to describe the
+code as built (module map, engine public API, React hooks, sync issue UI, running the integration tests,
+recipes), and this file's §3/§8.4/§11/§13/§14 updated with the rate-limit-learning and auth-vs-ordinary-route
+facts step 6 pinned. `ROADMAP.md`'s Status/Suggested-order updated to move B5b to Done and point Next at
+B7/B6.
 
 Open follow-ups from review: an unmigratable outbox is quarantined with a synthetic `seq: -1` entry holding
 the raw value (B7 must display it); `toDayField` is duplicated in `scripts/export-fixtures.ts` and
