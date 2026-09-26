@@ -92,8 +92,17 @@ Facts the design rests on. Server facts are pinned by Go tests in `backend/api_r
 **Realtime** (SSE, `apis/realtime.go`)
 
 - On connect the server sends `PB_CONNECT` with a `clientId`. Subscriptions aren't kept across reconnects; the JS
-  SDK resubmits them itself after `PB_CONNECT` and reconnects with backoff forever. **Recheck this against the SDK
-  version B5 pins**: the spike read v0.26.5 from another project.
+  SDK resubmits them itself after `PB_CONNECT` and reconnects with backoff forever — **but only once it's had at
+  least one successful connect.** Rechecked against the pinned SDK (v0.28.1, `node_modules/pocketbase`):
+  `RealtimeService.connectErrorHandler`'s give-up condition is `!this.clientId && !this.reconnectAttempts` — a
+  connect failure on the very first attempt (`clientId` never set, `reconnectAttempts` still 0 — exactly what a
+  cold start against an unreachable server produces) rejects every pending `subscribe()` call and never retries
+  on its own; only a failure _after_ a prior success, or after the SDK's own retry counter has already moved off
+  0, gets its short (200 ms – 2 s) built-in reconnect schedule. Fixed in the engine, not the SDK: `inbound.ts`'s
+  `start()` never rejects (a failed attempt cleans up and resolves `false`), and `engine.ts`'s
+  `connectRealtime`/`scheduleRealtimeRetry` retry it on the transient backoff schedule (§8.4/§11's 1 s → 60 s
+  cap, full jitter) whenever the SDK itself won't — see the B5b checkpoint below and `src/sync/CLAUDE.md`'s
+  PocketBase-behaviors list.
 - The server closes a connection after **5 minutes idle** or **30 minutes** total. Proxies can close it sooner.
   Missed events are **not replayed**.
 - Events are broadcast **after the transaction commits**, in sub-request order, and can reach a subscriber
@@ -823,7 +832,20 @@ never fired, since the host's network never actually went down — only the back
 the engine a **fresh** first connect attempt, which succeeded immediately: `PB_CONNECT` fired, the outbox
 flushed, and the task's `name` on the server showed the queued edit's new value, with the store file's `outbox`
 key back to empty. This reconnect-after-a-truly-first-failure gap predates A5 (it's `inbound.ts`/the SDK's own
-retry policy, not the storage layer) and is flagged separately, not fixed as part of this task.
+retry policy, not the storage layer) and was flagged separately, not fixed as part of this task.
+
+**Fixed in B5b's realtime-retry follow-up:** `inbound.ts`'s `start()` no longer rejects on a failed subscribe —
+it cleans up (unsubscribing anything that did register, plus a broad `pb.realtime.unsubscribe()` to clear the
+stray listener the SDK itself leaves behind on a rejected `connect()`) and resolves `false`. `engine.ts`'s new
+`connectRealtime`/`scheduleRealtimeRetry` retry that on the transient backoff schedule (§8.4/§11, 1 s → 60 s cap,
+full jitter), moving to `offline` while it does, and `retryRealtimeNow` short-circuits the wait on `online` or
+becoming visible. Outbox flushing no longer waits on a successful realtime connect either — `start()` kicks a
+flush attempt directly when the outbox is non-empty, and `attemptSend` no longer gates on the `offline` phase, so
+a queued edit keeps retrying over plain HTTP the whole time realtime is down. Covered by `engine.test.ts`'s
+"realtime retry" suite (fake timers: backoff schedule, no double subscription, `online`/visibility short-circuit,
+`stop()` cancels the retry), `inbound.test.ts` (cleanup after a failed/partial subscribe, no leaked listeners on
+a retried success), and `test/realtimeRetry.int.test.ts` (a real PocketBase server killed before `engine.start()`
+and restarted later, with no `online` event and no engine restart).
 
 **Deviations from this file as originally written:** the queued "offline edit" in the verification above was
 injected directly into the store file rather than made by clicking through the native app, because no

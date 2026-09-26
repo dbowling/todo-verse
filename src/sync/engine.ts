@@ -164,6 +164,17 @@ export class SyncEngine {
   private resync: ResyncScheduler | null = null;
   private authSchedule: AuthSchedule | null = null;
 
+  /** Realtime's own retry loop (B5b's follow-up fix): set while `connectRealtime()` is awaiting one
+   * subscribe attempt, so `retryRealtimeNow()` (and a stray second call to `connectRealtime` itself) never
+   * starts a second one concurrently — see the "no double subscription" note on `retryRealtimeNow`. */
+  private connectingRealtime = false;
+  /** Non-null exactly while a realtime retry is scheduled and hasn't fired yet — `retryRealtimeNow()` uses
+   * this (not the engine phase) to decide whether there's anything to short-circuit: once a subscribe
+   * succeeds this is cleared and `online`/visible events go back to only triggering a resync, leaving the
+   * SDK's own reconnect (which keeps working forever once it's connected once) alone. */
+  private realtimeRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private realtimeRetryAttempts = 0;
+
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private firstQueuedAt: number | null = null;
   private sending = false;
@@ -210,7 +221,7 @@ export class SyncEngine {
     const removeOnline = (options.addOnlineListener ?? noopListener)(() => this.handleOnline());
     const removeOffline = (options.addOfflineListener ?? noopListener)(() => this.handleOffline());
     const removeVisibility = (options.addVisibilityListener ?? noopListener)(() =>
-      this.resync?.trigger('resume')
+      this.handleVisible()
     );
     const removePagehide = (options.addPagehideListener ?? noopListener)(() =>
       this.flushCacheNow()
@@ -285,12 +296,24 @@ export class SyncEngine {
       applyRecord: (collection, record) => this.applyInboundRecord(collection, record),
       onConnect: () => {
         this.addLog('PB_CONNECT');
+        this.realtimeRetryAttempts = 0;
+        if (this.realtimeRetryTimer) {
+          this.clearTimeoutFn(this.realtimeRetryTimer);
+          this.realtimeRetryTimer = null;
+        }
         this.resync?.trigger('connect');
       }
     });
 
     this.setPhase('connecting');
-    await this.inbound.start();
+    // Kick a flush attempt directly rather than relying solely on a successful realtime connect triggering
+    // a resync that then flushes (§10.1's `PB_CONNECT` trigger, `resync.ts`'s `flushOutbox`) — that's how a
+    // pre-existing outbox normally gets sent on startup, but if realtime never connects (see
+    // `connectRealtime` below) nothing would ever call it. A server that's unreachable over realtime but
+    // still answers ordinary HTTP should still let a queued edit through on its own backoff.
+    if (this.outbox.size > 0) this.scheduleFlush(true);
+
+    await this.connectRealtime(generation);
     if (generation !== this.generation) {
       // A stop() landed while the realtime subscriptions were still being set up — tear them back down
       // rather than leaving a superseded engine instance's sockets open.
@@ -304,6 +327,11 @@ export class SyncEngine {
     this.generation++;
     this.stopped = true;
     this.resync?.stop();
+    if (this.realtimeRetryTimer) {
+      this.clearTimeoutFn(this.realtimeRetryTimer);
+      this.realtimeRetryTimer = null;
+    }
+    this.realtimeRetryAttempts = 0;
     await this.inbound?.stop();
     this.authSchedule?.stop();
     if (this.flushTimer) this.clearTimeoutFn(this.flushTimer);
@@ -503,6 +531,7 @@ export class SyncEngine {
 
   private handleOnline(): void {
     if (this.phase === 'offline') this.setPhase('connecting');
+    this.retryRealtimeNow();
     this.resync?.trigger('online');
     if (this.outbox?.size > 0) this.scheduleFlush(true);
   }
@@ -511,6 +540,82 @@ export class SyncEngine {
     if (this.phase !== 'signedOut' && this.phase !== 'authRequired') {
       this.setPhase('offline');
     }
+  }
+
+  /** `visibilitychange` → visible (§10.1's "visible after ≥ 30 s hidden" — the listener itself decides
+   * that threshold; this just reacts). Same idea as `handleOnline`: nudge a stalled realtime retry, on top
+   * of the existing resync trigger. */
+  private handleVisible(): void {
+    this.retryRealtimeNow();
+    this.resync?.trigger('resume');
+  }
+
+  // -- Internal: realtime connect + retry (B5b follow-up) ------------------
+
+  /** Attempts one realtime subscribe (`inbound.start()`, never rejects — see `inbound.ts`). On success,
+   * clears any pending retry and resets the attempt counter, so a later disconnect starts its backoff back
+   * at the first step. On failure, schedules a retry (`scheduleRealtimeRetry`). Guarded by
+   * `connectingRealtime` and the `generation` passed in, so a stale timer from a superseded engine
+   * `start()`/`stop()` cycle can't run a subscribe attempt after the fact. */
+  private async connectRealtime(generation: number): Promise<void> {
+    if (this.connectingRealtime) return;
+    if (!this.inbound || this.stopped || generation !== this.generation) return;
+    this.connectingRealtime = true;
+    let ok: boolean;
+    try {
+      ok = await this.inbound.start();
+    } finally {
+      this.connectingRealtime = false;
+    }
+    if (this.stopped || generation !== this.generation) return;
+    if (ok) {
+      this.realtimeRetryAttempts = 0;
+      if (this.realtimeRetryTimer) {
+        this.clearTimeoutFn(this.realtimeRetryTimer);
+        this.realtimeRetryTimer = null;
+      }
+      // Mirrors `handleOnline`'s `offline -> connecting` step (§14's diagram) for a retry that succeeds on
+      // its own, rather than leaving the phase at `offline` until the debounced resync's `onStart` moves it
+      // to `syncing` a beat later. A no-op the first time through (phase is already `connecting`).
+      if (this.phase === 'offline') this.setPhase('connecting');
+      return;
+    }
+    this.scheduleRealtimeRetry(generation);
+  }
+
+  /** The initial connect (or any later disconnect the SDK itself won't retry, `inbound.ts`'s module
+   * comment) failed: move to `offline` (§14's `connecting --> offline: connect fails`) and retry the
+   * subscription on the same transient backoff schedule a failed send uses (§8.4/§11's 1 s → 60 s cap,
+   * full jitter) — `backoffDelay('transient', …)`. Deliberately does *not* touch `attemptSend`'s gating:
+   * that no longer blocks on `offline` (see its comment) so a queued edit keeps flushing over plain HTTP
+   * the whole time realtime is down. */
+  private scheduleRealtimeRetry(generation: number): void {
+    if (this.stopped || generation !== this.generation) return;
+    this.setPhase('offline');
+    this.addLog('realtime subscribe failed; retrying');
+    const delay = backoffDelay('transient', this.realtimeRetryAttempts, this.random);
+    this.realtimeRetryAttempts++;
+    this.nextRetryAt = new Date(this.clock.now() + delay).toISOString();
+    if (this.realtimeRetryTimer) this.clearTimeoutFn(this.realtimeRetryTimer);
+    this.realtimeRetryTimer = this.setTimeoutFn(() => {
+      this.realtimeRetryTimer = null;
+      void this.connectRealtime(generation);
+    }, delay);
+    this.emit();
+  }
+
+  /** `online`/becoming-visible: if a realtime retry is currently waiting out its backoff, jump straight to
+   * trying now instead of the rest of the delay. A no-op once realtime is connected (`realtimeRetryTimer`
+   * is only non-null between a failed attempt and its retry) — that's the "don't double-subscribe if the
+   * SDK's own reconnect kicks in later" rule: once we're connected, the SDK's own `RealtimeService` keeps
+   * itself alive forever on its own short reconnect intervals, and nothing here should compete with that by
+   * calling `subscribe()` again. */
+  private retryRealtimeNow(): void {
+    if (this.stopped || !this.inbound) return;
+    if (this.realtimeRetryTimer === null) return;
+    this.clearTimeoutFn(this.realtimeRetryTimer);
+    this.realtimeRetryTimer = null;
+    void this.connectRealtime(this.generation);
   }
 
   // -- Internal: inbound / resync -----------------------------------------
@@ -603,8 +708,11 @@ export class SyncEngine {
       if (this.phase === 'flushing') this.setPhase('idle');
       return;
     }
-    if (this.phase === 'authRequired' || this.phase === 'paused' || this.phase === 'offline')
-      return;
+    // Deliberately doesn't gate on `offline`: that phase now also covers "realtime subscribe failed but
+    // HTTP might still work" (`scheduleRealtimeRetry`), and a queued edit should keep trying to flush over
+    // plain HTTP the whole time realtime is down, not wait for it to reconnect. A genuinely offline attempt
+    // just fails fast into `classifyError`'s `network` case below, same as it always has.
+    if (this.phase === 'authRequired' || this.phase === 'paused') return;
 
     const plan = planBatch(this.outbox.units(), {
       maxRequests: MAX_REQUESTS_PER_BATCH,

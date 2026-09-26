@@ -104,6 +104,16 @@ Pinned by `backend/sync_behavior_test.go` (B4 spike) — a PocketBase upgrade th
   indistinguishable from a foreign record unless you run `authRefresh()` first (see the hard rule above).
 - **Realtime events can arrive before the batch response that caused them.** Never treat "haven't gotten the
   response yet" as "hasn't happened yet" — this is exactly what the overlay (§9) exists to make safe.
+- **The JS SDK's own realtime reconnect only kicks in after at least one successful connect.**
+  `RealtimeService.connectErrorHandler` gives up for good (rejects every pending `subscribe()`, no retry
+  scheduled) when `!clientId && !reconnectAttempts` — exactly the state of a first-ever connect attempt, so a
+  cold start against an unreachable server never recovers on its own, not even once the server comes back
+  (confirmed against the pinned SDK, v0.28.1). Fixed at the engine layer, not the SDK: `inbound.ts`'s `start()`
+  never rejects (a failed attempt cleans up — including a broad `pb.realtime.unsubscribe()`, since a rejected
+  `subscribe()` still leaves a stray listener registered inside the SDK — and resolves `false`), and
+  `engine.ts`'s `connectRealtime`/`scheduleRealtimeRetry` retry it on the transient backoff schedule
+  (§8.4/§11) whenever this happens, going `offline` in the meantime. Outbox flushing doesn't wait on a
+  successful realtime connect either — see `engine.ts`'s `start()`.
 
 ## Data-model changes
 

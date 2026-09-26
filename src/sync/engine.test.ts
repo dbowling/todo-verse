@@ -86,20 +86,36 @@ function createFakePb() {
   let batchHandler: BatchHandler = async requests =>
     requests.map(req => echoRecord(req, '2026-02-01 12:00:00.000Z'));
   const authRefresh = vi.fn(async () => {});
+  // Realtime subscribe/unsubscribe instrumentation (B5b's realtime-retry fix): `realtimeUp` toggles whether
+  // the *next* `subscribe()` calls (PB_CONNECT and every collection) succeed or reject, simulating a
+  // server that's unreachable for realtime specifically. `subscribeAttempts` counts full `start()`-style
+  // attempts (one PB_CONNECT subscribe each) so a test can assert exactly how many times the engine tried,
+  // and `unsubscribeAllCalls` confirms a failed attempt cleans up via `pb.realtime.unsubscribe()`.
+  let realtimeUp = true;
+  let subscribeAttempts = 0;
+  let unsubscribeAllCalls = 0;
 
   const pb = {
     authStore: { clear: vi.fn(), token: 't', isValid: true },
     realtime: {
       subscribe: async (_topic: string, cb: (e: { clientId: string }) => void) => {
+        subscribeAttempts++;
+        if (!realtimeUp) throw new Error('connection refused');
         connectCb = cb;
         return async () => {
           connectCb = null;
         };
+      },
+      unsubscribe: async () => {
+        unsubscribeAllCalls++;
+        connectCb = null;
+        collectionCbs.clear();
       }
     },
     collection(name: string) {
       return {
         subscribe: async (_topic: string, cb: (e: { record: unknown }) => void) => {
+          if (!realtimeUp) throw new Error('connection refused');
           collectionCbs.set(name, cb);
           return async () => {
             collectionCbs.delete(name);
@@ -155,6 +171,18 @@ function createFakePb() {
     },
     setFull(collection: string, records: unknown[]) {
       fullData[collection] = records;
+    },
+    setRealtimeUp(up: boolean) {
+      realtimeUp = up;
+    },
+    get subscribeAttempts() {
+      return subscribeAttempts;
+    },
+    get unsubscribeAllCalls() {
+      return unsubscribeAllCalls;
+    },
+    isSubscribed() {
+      return connectCb !== null;
     }
   };
 }
@@ -521,6 +549,139 @@ describe('SyncEngine: recently deleted (B7.3)', () => {
 
     await vi.advanceTimersByTimeAsync(500); // flush debounce
     expect(engine.getSnapshot().outbox).toHaveLength(0);
+  });
+});
+
+describe('SyncEngine: realtime retry (B5b follow-up)', () => {
+  // The bug (SYNC_DESIGN.md §3/§14, `src/sync/CLAUDE.md`'s PocketBase-behaviors list): the PocketBase JS
+  // SDK's `RealtimeService.connectErrorHandler` only schedules its own reconnect once it's had at least one
+  // successful connect — a first-ever connect failure rejects and gives up for good. These tests drive the
+  // fake pb's `subscribe()` to fail exactly that way and assert the engine — not the SDK — retries.
+
+  it('a first-connect failure goes offline and retries with the transient backoff schedule until it succeeds', async () => {
+    const { engine, fake } = createEngine({ random: () => 0 });
+    fake.setRealtimeUp(false);
+
+    await engine.start();
+    expect(engine.getSnapshot().status.phase).toBe('offline');
+    expect(fake.subscribeAttempts).toBe(1);
+    expect(fake.unsubscribeAllCalls).toBe(1); // cleaned up after the failed attempt
+
+    // Still down: advancing through a couple of backoff windows retries, but keeps failing.
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fake.subscribeAttempts).toBeGreaterThan(1);
+    expect(engine.getSnapshot().status.phase).toBe('offline');
+
+    // The server comes back: the next scheduled retry succeeds.
+    fake.setRealtimeUp(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    fake.fireConnect();
+    await vi.advanceTimersByTimeAsync(1000); // resync debounce
+
+    expect(engine.getSnapshot().status.phase).toBe('idle');
+  });
+
+  it('does not double-subscribe: once connected, no further retry attempts happen', async () => {
+    const { engine, fake } = createEngine({ random: () => 0 });
+    await engine.start();
+    fake.fireConnect();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(engine.getSnapshot().status.phase).toBe('idle');
+
+    const attemptsAfterConnect = fake.subscribeAttempts;
+    expect(attemptsAfterConnect).toBe(1);
+
+    // Time passing, `online` firing again, etc. shouldn't trigger a second subscribe once connected.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fake.subscribeAttempts).toBe(attemptsAfterConnect);
+  });
+
+  it('queued edits flush over plain HTTP while realtime is still down', async () => {
+    // The actual reported bug: outbox flush shouldn't be gated on a successful realtime connect.
+    const { engine, fake } = createEngine({ random: () => 0 });
+    fake.setRealtimeUp(false);
+
+    await engine.start();
+    await engine.onLocalChange(localChange('t1'));
+    await vi.advanceTimersByTimeAsync(1000); // flush debounce/max wait
+
+    expect(engine.getSnapshot().outbox).toHaveLength(0);
+    expect(engine.getSnapshot().status.phase).toBe('offline'); // realtime is still down
+  });
+
+  it('a pre-existing outbox flushes on startup even though realtime never connects', async () => {
+    const store = new MemoryStore();
+    {
+      const { engine, fake } = createEngine({ store, random: () => 0 });
+      fake.setRealtimeUp(false);
+      await engine.start();
+      await engine.onLocalChange(localChange('t1'));
+      await vi.advanceTimersByTimeAsync(10);
+      await engine.stop();
+    }
+
+    const { engine, fake } = createEngine({ store, random: () => 0 });
+    fake.setRealtimeUp(false);
+    await engine.start();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(engine.getSnapshot().outbox).toHaveLength(0);
+  });
+
+  it('`online` retries immediately instead of waiting out the backoff window', async () => {
+    let onlineHandler: (() => void) | undefined;
+    const { engine, fake } = createEngine({
+      random: () => 1, // full 60s-capped delay on attempt 0 without the online nudge
+      addOnlineListener: fn => {
+        onlineHandler = fn;
+        return () => {};
+      }
+    });
+    fake.setRealtimeUp(false);
+    await engine.start();
+    expect(fake.subscribeAttempts).toBe(1);
+
+    fake.setRealtimeUp(true);
+    onlineHandler?.();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(fake.subscribeAttempts).toBe(2);
+    fake.fireConnect();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(engine.getSnapshot().status.phase).toBe('idle');
+  });
+
+  it('becoming visible retries immediately instead of waiting out the backoff window', async () => {
+    let visibleHandler: (() => void) | undefined;
+    const { engine, fake } = createEngine({
+      random: () => 1,
+      addVisibilityListener: fn => {
+        visibleHandler = fn;
+        return () => {};
+      }
+    });
+    fake.setRealtimeUp(false);
+    await engine.start();
+    expect(fake.subscribeAttempts).toBe(1);
+
+    fake.setRealtimeUp(true);
+    visibleHandler?.();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(fake.subscribeAttempts).toBe(2);
+  });
+
+  it('stop() cancels a pending realtime retry — no further subscribe attempts happen afterwards', async () => {
+    const { engine, fake } = createEngine({ random: () => 0 });
+    fake.setRealtimeUp(false);
+    await engine.start();
+    expect(fake.subscribeAttempts).toBe(1);
+
+    await engine.stop();
+    const attemptsAtStop = fake.subscribeAttempts;
+    await vi.advanceTimersByTimeAsync(120_000);
+
+    expect(fake.subscribeAttempts).toBe(attemptsAtStop);
   });
 });
 

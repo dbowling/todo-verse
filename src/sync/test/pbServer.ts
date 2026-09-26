@@ -165,6 +165,14 @@ export interface PbServer {
    * the server backwards in time the way restoring a `pb_data` backup does. Resolves once the restarted
    * server passes its health check. */
   restoreDataDir(snapshotDir: string): Promise<void>;
+  /** Kills the server process, leaving its `--dir` and port untouched — for a test that needs the server
+   * genuinely unreachable for a while (B5b's realtime-retry scenario: an engine starting while the backend
+   * is down) and then brought back exactly as it was, unlike `stop()` which also deletes `--dir`. Resolves
+   * once the process has exited. Safe to call more than once. */
+  kill(): Promise<void>;
+  /** Restarts the server process on the same port against the same `--dir` after `kill()`. Resolves once
+   * it passes its health check again. */
+  restart(): Promise<void>;
 }
 
 /**
@@ -286,6 +294,15 @@ export async function startPbServer(): Promise<PbServer> {
     await waitForHealth(url);
   }
 
+  async function kill(): Promise<void> {
+    await killAndWait();
+  }
+
+  async function restart(): Promise<void> {
+    spawnServe();
+    await waitForHealth(url);
+  }
+
   return {
     url,
     dir,
@@ -294,6 +311,8 @@ export async function startPbServer(): Promise<PbServer> {
     superuserClient,
     stop,
     snapshotDataDir,
-    restoreDataDir
+    restoreDataDir,
+    kill,
+    restart
   };
 }
