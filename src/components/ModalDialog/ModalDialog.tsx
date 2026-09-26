@@ -1,35 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import clsx from 'clsx';
+import { m } from 'motion/react';
+import type { Variants } from 'motion/react';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useLayout } from '../../hooks/useLayout';
+import { durations, easings, fade } from '../../motion';
 import { Sheet } from '../Sheet';
 
 // Ported from `../app/components/modal-dialog.js` + `../app/templates/components/modal-dialog.hbs`.
 // `ember-elsewhere`'s `to-elsewhere name="modal"` is replaced by rendering this via `createPortal`
 // into `document.body` (the store's `useModal()` + `AppContainer` do the actual "elsewhere" wiring;
 // this component only needs to portal itself).
+//
+// Track M (M4): the hand-rolled `waitForAnimations`/`is-transitioning-*` exit is replaced by
+// `AnimatePresence` (owned by `AppContainer`, since that's what conditionally mounts this
+// component) + `motion`. `c-dialog` is an `m.div` with the shared `fade` preset; `c-dialog__inner`
+// is an `m.div` with a locally-built variant matching the old `drop-fade-below` keyframes (`y: -20`
+// isn't one of the shared presets, so it's assembled from `durations`/`easings` instead).
 
-function waitForAnimations(el: HTMLElement | null): Promise<void> {
-  return new Promise(resolve => {
-    if (!el) {
-      resolve();
-      return;
-    }
-
-    window.requestAnimationFrame(() => {
-      const { animationName, animationPlayState } = window.getComputedStyle(el);
-
-      if (animationName === 'none' && animationPlayState !== 'running') {
-        resolve();
-        return;
-      }
-
-      el.addEventListener('animationend', () => resolve(), { once: true });
-    });
-  });
-}
+/** Matches the ported `drop-fade-below` CSS keyframes (`src/styles/base/animation.css`). */
+const dropFadeBelow: Variants = {
+  initial: { opacity: 0, y: -20 },
+  animate: { opacity: 1, y: 0, transition: { duration: durations.base, ease: easings.easeOut } },
+  exit: { opacity: 0, y: -20, transition: { duration: durations.base, ease: easings.easeIn } }
+};
 
 export interface ModalDialogProps {
   title: ReactNode;
@@ -41,37 +35,15 @@ export interface ModalDialogProps {
 
 export function ModalDialog({ title, closeTitle, close, children }: ModalDialogProps) {
   const { compact } = useLayout();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [isTransitioningIn, setIsTransitioningIn] = useState(true);
-  const [isTransitioningOut, setIsTransitioningOut] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    waitForAnimations(rootRef.current).then(() => {
-      if (!cancelled) {
-        setIsTransitioningIn(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function closeDialog() {
-    setIsTransitioningOut(true);
-
-    waitForAnimations(rootRef.current).then(() => {
-      setIsTransitioningOut(false);
-      close();
-    });
+    close();
   }
 
   useKeyboard({ Escape: () => closeDialog() }, { enabled: !compact });
 
   function handleRootClick(event: MouseEvent<HTMLDivElement>) {
-    if (event.target === rootRef.current) {
+    if (event.currentTarget === event.target) {
       closeDialog();
     }
   }
@@ -86,16 +58,21 @@ export function ModalDialog({ title, closeTitle, close, children }: ModalDialogP
   }
 
   return createPortal(
-    <div
-      ref={rootRef}
-      className={clsx(
-        'c-dialog',
-        isTransitioningIn && 'is-transitioning-in',
-        isTransitioningOut && 'is-transitioning-out'
-      )}
+    <m.div
+      className="c-dialog"
+      variants={fade}
+      initial="initial"
+      animate="animate"
+      exit="exit"
       onClick={handleRootClick}
     >
-      <div className="c-dialog__inner js-dialog-body">
+      <m.div
+        className="c-dialog__inner js-dialog-body"
+        variants={dropFadeBelow}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+      >
         <div className="c-dialog__header">
           <div className="c-dialog__buttons-wrap" />
 
@@ -111,8 +88,8 @@ export function ModalDialog({ title, closeTitle, close, children }: ModalDialogP
         <div className="c-dialog__body">{children}</div>
 
         <div className="c-dialog__footer" />
-      </div>
-    </div>,
+      </m.div>
+    </m.div>,
     document.body
   );
 }

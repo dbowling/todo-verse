@@ -151,7 +151,10 @@ See [`backend/CLAUDE.md`](backend/CLAUDE.md) for commands, dev credentials, and 
 
 ## License
 
-Toverse is derived from Ivan Votti's Things clone (an Ember app, 2018), which is MIT licensed. Its copyright
-and permission notice are in [`LICENSE`](LICENSE) and must stay with every copy or substantial portion of
-this software, including built apps: the Tauri bundle ships `LICENSE` as a resource (`bundle.resources` in
-`src-tauri/tauri.conf.json`).
+Copyright (c) 2026 Dan Bowling. All rights reserved. Toverse is proprietary; see [`LICENSE`](LICENSE).
+
+It is derived from Ivan Votti's Things clone (an Ember app, 2018), which is MIT licensed. Those portions stay
+under the MIT License, and their copyright and permission notice is in
+[`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt). It must stay with every copy of the software, including
+built apps: the Tauri bundle ships `LICENSE` and `THIRD_PARTY_NOTICES.txt` as resources
+(`bundle.resources` in `src-tauri/tauri.conf.json`).

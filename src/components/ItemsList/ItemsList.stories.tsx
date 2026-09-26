@@ -3,6 +3,7 @@ import { expect, fireEvent, fn, waitFor } from 'storybook/test';
 import type { Item } from '../../models/types';
 import { projects, sampleData, tasks } from '../../fixtures/sampleData';
 import { sortByOrder } from '../../models/order';
+import { isProcessed } from '../../models/selectors';
 import { useThings } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsList } from './ItemsList';
@@ -51,6 +52,105 @@ export const Empty: Story = {
 
 export const ReadOnlyLogbook: Story = {
   args: { items: logbookItems, isSortable: false }
+};
+
+// UX_IMPROVEMENTS.md M1: completing a task removes it from an active-items list (`isProcessed`
+// filters it out, mirroring the real views), and `ItemsList`/`SortableItem`'s `AnimatePresence` +
+// `collapse` animate the row out rather than making it vanish on the same frame. Animations are
+// skipped in this Vitest project (`src/test/motion-setup.ts`), but the exit still unmounts a frame
+// later, hence `waitFor`. Runs before the drag stories below: dnd-kit's `MouseSensor` adds a
+// capturing, document-level `click` blocker for ~50ms after a drag ends (`core.cjs.development.js`'s
+// `AbstractPointerSensor.handleStart`/`detach`), which would otherwise swallow this checkbox click.
+// M9's completion linger (`completionLingerMs`, `ItemsTask.toggleCheckbox`) delays the actual
+// `markItemsAs` write, so the removal `waitFor` below needs more than the 1000ms default timeout.
+function CompletableItemsDemo() {
+  const { data } = useThings();
+  const items = sortByOrder(
+    data.tasks.filter(
+      task => (task.id === 'tskstandup00000' || task.id === 'tsktaxdocs00000') && !isProcessed(task)
+    )
+  );
+
+  return (
+    <div className="c-folder">
+      <ItemsList items={items} />
+    </div>
+  );
+}
+
+export const CompletingRowAnimatesOut: Story = {
+  render: () => <CompletableItemsDemo />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-item-id="tskstandup00000"]')).toBeInTheDocument()
+    );
+
+    const row = canvasElement.querySelector('[data-item-id="tskstandup00000"]') as HTMLElement;
+    const checkbox = row.querySelector('.js-checkbox') as HTMLElement;
+    fireEvent.click(checkbox);
+
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelector('[data-item-id="tskstandup00000"]')
+        ).not.toBeInTheDocument(),
+      { timeout: 2000 }
+    );
+    // The other row is unaffected.
+    expect(canvasElement.querySelector('[data-item-id="tsktaxdocs00000"]')).toBeInTheDocument();
+  }
+};
+
+// UX_IMPROVEMENTS.md M9: completing a to-do (not un-completing) lingers for `completionLingerMs`
+// before `markItemsAs` actually fires and the M1 exit removes the row — the checkbox looks checked
+// immediately, but the write (and so the exit) is delayed.
+export const CompletionLingersThenAnimatesOut: Story = {
+  render: () => <CompletableItemsDemo />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-item-id="tskstandup00000"]')).toBeInTheDocument()
+    );
+
+    const row = canvasElement.querySelector('[data-item-id="tskstandup00000"]') as HTMLElement;
+    const checkbox = row.querySelector('.js-checkbox') as HTMLElement;
+    fireEvent.click(checkbox);
+
+    // Checked and still present right after the click — the write hasn't landed yet.
+    expect(checkbox).toHaveClass('is-checked');
+    expect(canvasElement.querySelector('[data-item-id="tskstandup00000"]')).toBeInTheDocument();
+
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelector('[data-item-id="tskstandup00000"]')
+        ).not.toBeInTheDocument(),
+      { timeout: 2000 }
+    );
+    // The other row is unaffected.
+    expect(canvasElement.querySelector('[data-item-id="tsktaxdocs00000"]')).toBeInTheDocument();
+  }
+};
+
+// A second checkbox click during the linger cancels the pending completion: unchecked, nothing
+// written, row stays put past the linger window.
+export const SecondClickCancelsCompletionLinger: Story = {
+  render: () => <CompletableItemsDemo />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-item-id="tskstandup00000"]')).toBeInTheDocument()
+    );
+
+    const row = canvasElement.querySelector('[data-item-id="tskstandup00000"]') as HTMLElement;
+    const checkbox = row.querySelector('.js-checkbox') as HTMLElement;
+    fireEvent.click(checkbox);
+    expect(checkbox).toHaveClass('is-checked');
+
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toHaveClass('is-checked');
+
+    await new Promise(resolve => setTimeout(resolve, 700));
+    expect(canvasElement.querySelector('[data-item-id="tskstandup00000"]')).toBeInTheDocument();
+  }
 };
 
 // `MOBILE_SPEC.md` §5.4: `ItemsList` uses `useSortableSensors()` (`MouseSensor` + `TouchSensor`) in place

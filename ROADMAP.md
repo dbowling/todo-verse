@@ -27,8 +27,8 @@ This roadmap builds on the existing documents. Read them before starting any tas
 
 | State                         | Tasks                                                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4, W2, B5a                                                |
-| ▶️ Next                       | **B5b** (steps 1–3 of 8 done, paused; see SYNC_DESIGN §16) → **B7** / **B6**                             |
+| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4, W2, B5a, Track M (M0–M11)                              |
+| ▶️ Next                       | **B5b** (steps 1–5 of 8 done; see SYNC_DESIGN §16) → **B7** / **B6**                                     |
 | ⏸ Deferred                    | **A2** (iOS build), **B8** (deployment), **V2-GC** (tombstone GC). See [Deferred tasks](#deferred-tasks) |
 | ⛔ Blocked by a deferred task | I1, I2 (by A2 and B8)                                                                                    |
 
@@ -151,6 +151,10 @@ schema never drifts from the client and sync (B5) can be picked up without a rec
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | W1  | **Browser persistence.** `src/persistence/`: a storage interface with a localStorage implementation, saving the whole `ThingsData` snapshot after each local change (via `onLocalChange`) and loading it at startup (falling back to the fixtures). The snapshot carries a `schemaVersion`; an ordered list of client migrations upgrades older snapshots. Dates survive the JSON round trip. A dev-only menu resets to the fixtures and exports/imports JSON. Storybook stays in-memory | Sonnet | A4         | Edits survive a reload in `mise run dev`; round-trip, migration and corrupt-snapshot tests pass; `mise run check` passes      |
 | W2  | **Tombstones** (SYNC_DESIGN §6). Go migration: `purgedAt` on tasks and projects, `deletedAt` on tags, the partial tag-name index, `deleteRule = null` on all three. Update B3 tests and the spike tests that hard-delete through the API, add rule tests (a client delete is refused; a deleted tag's name can be reused). `mise run typegen`. DATA_MODEL §3.4, §5                                                                                                                       | Sonnet | B4         | Rule tests pass (a client delete is refused; a deleted tag's name can be reused); typegen is current; `mise run check` passes |
+
+## Track M: Motion
+
+Conservative motion polish with [`motion`](https://motion.dev) (formerly Framer Motion). Tasks M0–M11 as specified in [UX_IMPROVEMENTS.md](UX_IMPROVEMENTS.md). Coordinated by Opus with Sonnet implementers. Done: M0–M10 shipped and reviewed (M11); see UX_IMPROVEMENTS.md for the task specs.
 
 ## Integration
 

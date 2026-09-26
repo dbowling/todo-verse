@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PersistedApp } from './persistence';
+import { MotionProvider } from './motion';
 import { SyncedApp } from './sync/SyncedApp';
 import './styles/index.css';
 import './styles/app-root.css';
@@ -16,6 +17,8 @@ const Root = import.meta.env.VITE_SYNC === 'local' ? PersistedApp : SyncedApp;
 
 createRoot(rootElement).render(
   <StrictMode>
-    <Root />
+    <MotionProvider>
+      <Root />
+    </MotionProvider>
   </StrictMode>
 );

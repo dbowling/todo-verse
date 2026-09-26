@@ -1,12 +1,18 @@
 import { useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import { projectView } from '../../models/selectors';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
+import { collapse } from '../../motion';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
 import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/project.hbs` + `../app/controllers/project.js` + `../app/routes/project.js`.
+// `ember-animated`'s expand/collapse transition on the "Show later items"/"Show logged items"
+// disclosures is replaced by `AnimatePresence` + the shared `collapse` variants
+// (UX_IMPROVEMENTS.md, M7); the nested `ItemsList`s keep `initial={false}` (M1) so their rows don't
+// also animate in when a disclosure reveals them.
 export interface ProjectViewProps {
   projectId: string;
 }
@@ -48,16 +54,24 @@ export function ProjectView({ projectId }: ProjectViewProps) {
             </div>
           )}
 
-          {areLaterItemsShown && (
-            <div className="c-folder__group">
-              <ItemsList
-                items={sortByOrder(upcomingTasks)}
-                isSortable={false}
-                selectBetween={selectBetween}
-              />
-              <ItemsList items={sortByOrder(somedayTasks)} selectBetween={selectBetween} />
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {areLaterItemsShown && (
+              <m.div
+                className="c-folder__group"
+                variants={collapse}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+              >
+                <ItemsList
+                  items={sortByOrder(upcomingTasks)}
+                  isSortable={false}
+                  selectBetween={selectBetween}
+                />
+                <ItemsList items={sortByOrder(somedayTasks)} selectBetween={selectBetween} />
+              </m.div>
+            )}
+          </AnimatePresence>
 
           {pv.hasLogbook && (
             <div className="c-folder__buttons">
@@ -70,15 +84,23 @@ export function ProjectView({ projectId }: ProjectViewProps) {
             </div>
           )}
 
-          {areLoggedItemsShown && (
-            <div className="c-folder__group">
-              <ItemsList
-                items={sortByOrder(logbookTasks)}
-                isSortable={false}
-                selectBetween={selectBetween}
-              />
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {areLoggedItemsShown && (
+              <m.div
+                className="c-folder__group"
+                variants={collapse}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+              >
+                <ItemsList
+                  items={sortByOrder(logbookTasks)}
+                  isSortable={false}
+                  selectBetween={selectBetween}
+                />
+              </m.div>
+            )}
+          </AnimatePresence>
         </>
       )}
     </AppMain>

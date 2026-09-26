@@ -3,7 +3,9 @@ import { useEffect, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { m, useIsPresent } from 'motion/react';
 import type { Subtask } from '../../models/types';
+import { collapse } from '../../motion';
 import { Icon } from '../Icon';
 import { TextInput } from '../TextInput';
 
@@ -12,6 +14,16 @@ import { TextInput } from '../TextInput';
 // `ember-sortable`'s `{{#sortable-item ... handle=".js-handle"}}` is replaced by `@dnd-kit/sortable`'s
 // `useSortable` — the drag listeners are only applied to the `.js-handle` element, matching the Ember
 // `handle` option, while `setNodeRef`/the transform style apply to the item root.
+//
+// M6 (`UX_IMPROVEMENTS.md`): the root becomes an `m.div` animating the shared `collapse` preset
+// (height/opacity) on add/remove via `SubtasksList`'s `AnimatePresence`. `subtasks.css` scopes several
+// child rules with a `>` combinator off this same root (`.is-completed > &`, `.is-editing > &`), so
+// unlike `ItemsList`'s `SortableItem` (a separate wrapper around `.c-item`) there's no room for an
+// *additional* inner wrapper without either breaking those selectors or duplicating them — the root
+// itself carries both `useSortable`'s ref/transform style and the `collapse` variants instead. `collapse`
+// only animates `height`/`opacity`/`overflow`, never `transform`/`x`/`y`/`scale`, so this still honors
+// "never animate transforms on dnd-kit elements": motion and dnd-kit drive disjoint style properties on
+// the same node.
 
 function isCaretAtStart(input: HTMLInputElement): boolean {
   return input.selectionStart === 0 && input.selectionEnd === 0;
@@ -54,6 +66,7 @@ export function SubtasksItem({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id
   });
+  const isPresent = useIsPresent();
 
   function setRefs(node: HTMLDivElement | null) {
     rootRef.current = node;
@@ -103,12 +116,25 @@ export function SubtasksItem({
     }
   }
 
-  const style = { transform: CSS.Transform.toString(transform), transition };
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    pointerEvents: isPresent ? undefined : ('none' as const)
+  };
 
   return (
-    <div
+    <m.div
       ref={setRefs}
       style={style}
+      variants={collapse}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      // Exiting rows (deleted subtask) must not be clickable or reachable by Tab while the exit
+      // animation plays — `inert` (React 19) drops focusability/keyboard nav and pointer interaction
+      // for the whole subtree; `pointerEvents: none` above backs it up for environments (jsdom) that
+      // don't implement `inert`'s hit-testing behavior.
+      inert={!isPresent}
       className={clsx(
         'c-subtasks__item',
         item.isCompleted && 'is-completed',
@@ -142,7 +168,7 @@ export function SubtasksItem({
       >
         <Icon name="handle" />
       </div>
-    </div>
+    </m.div>
   );
 }
 

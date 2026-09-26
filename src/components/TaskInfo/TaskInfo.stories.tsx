@@ -68,3 +68,9 @@ export const Canceled: Story = {
 export const EmptyPlaceholder: Story = {
   args: { task: emptyTask }
 };
+
+// UX_IMPROVEMENTS.md M9: `ItemsTask` overrides the checkbox's checked appearance while a completion
+// is lingering, before the task's own status has actually changed.
+export const PendingComplete: Story = {
+  args: { task: todayTaskWithDeadline, checked: true }
+};

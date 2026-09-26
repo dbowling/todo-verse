@@ -1,6 +1,7 @@
 {
   "name": "things-clone",
   "private": true,
+  "license": "UNLICENSED",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
@@ -26,6 +27,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "fractional-indexing": "^4.0.0",
+    "motion": "^13.4.4",
     "pocketbase": "0.28.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

@@ -9,7 +9,6 @@
   overflow-y: auto;
   outline: 0;
   background: #fff;
-  animation: fade-in 150ms ease-out;
 }
 
 .c-fs-dialog__inner {

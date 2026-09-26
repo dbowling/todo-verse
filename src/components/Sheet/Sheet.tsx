@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { m } from 'motion/react';
+import type { Variants } from 'motion/react';
 import clsx from 'clsx';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { durations, easings, fade } from '../../motion';
 
 // New in batch a (`MOBILE_SPEC.md` §3, "Shared building blocks"). A bottom sheet: portal, scrim, an
 // optional title row with a Done/Cancel button, pinned to the bottom, `max-height: 85dvh`, rounded top
@@ -10,6 +13,18 @@ import { useKeyboard } from '../../hooks/useKeyboard';
 // No drag-to-dismiss in v1. Mirrors `ModalDialog`'s props (`title`/`closeTitle`/`close`/`children`) so
 // `ModalDialog` can render one of these on compact (see `ModalDialog.tsx`), and so `ResponsivePopover`
 // can render one for its compact presentation.
+//
+// Track M (M3): the scrim and inner panel are `m.div`s with `exit` variants; this component doesn't
+// own `open`/`AnimatePresence` itself — whichever caller conditionally mounts a `Sheet` (`ModalDialog`,
+// `ResponsivePopover`, `ProjectForm`'s "More" menu) wraps that condition in `AnimatePresence`, and this
+// component just needs to render animatable elements so that exit works. Ported `ember-animated`
+// slide-up/fade transitions are replaced by these variants instead of the CSS `animation:` this used to
+// have.
+const sheetSlide: Variants = {
+  initial: { y: '100%' },
+  animate: { y: 0, transition: { duration: durations.base, ease: easings.easeOut } },
+  exit: { y: '100%', transition: { duration: durations.base, ease: easings.easeIn } }
+};
 
 export interface SheetProps {
   title?: ReactNode;
@@ -85,21 +100,29 @@ export function Sheet({ title, closeTitle, close, children, className, innerRef 
   }
 
   return createPortal(
-    <div
+    <m.div
       ref={rootRef}
       // `js-items-actions`: the outside-click handlers in TaskForm/AppMain ignore taps inside a sheet
       // (MOBILE_SPEC.md §5.3), the same way they ignore the desktop dropdowns.
       className={clsx('c-sheet', 'js-items-actions', className)}
       onClick={handleRootClick}
       onKeyDown={handleKeyDown}
+      variants={fade}
+      initial="initial"
+      animate="animate"
+      exit="exit"
     >
-      <div
+      <m.div
         ref={setBodyRef}
         className="c-sheet__inner"
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : undefined}
         tabIndex={-1}
+        variants={sheetSlide}
+        initial="initial"
+        animate="animate"
+        exit="exit"
       >
         {title !== undefined && (
           <div className="c-sheet__header">
@@ -112,8 +135,8 @@ export function Sheet({ title, closeTitle, close, children, className, innerRef 
         )}
 
         <div className="c-sheet__body">{children}</div>
-      </div>
-    </div>,
+      </m.div>
+    </m.div>,
     document.body
   );
 }
