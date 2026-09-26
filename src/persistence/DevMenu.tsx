@@ -3,7 +3,10 @@ import type { ChangeEvent } from 'react';
 import { sampleData } from '../fixtures/sampleData';
 import { useModal, useThings } from '../state';
 import type { ThingsData } from '../models/types';
+import { downloadJson } from '../sync/panel/download';
+import { EraseWarningDialog } from '../sync/panel/EraseWarningDialog';
 import { SyncPanel } from '../sync/panel/SyncPanel';
+import { useSyncActions, useSyncSnapshot } from '../sync/status';
 import { buildSnapshotJson, parseSnapshotJson } from './transfer';
 
 export interface DevMenuProps {
@@ -27,7 +30,9 @@ export interface DevMenuProps {
  * Storybook, which renders stories directly against `ThingsProvider` and never imports either root. */
 export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
   const { data, sync } = useThings();
-  const { openModal } = useModal();
+  const { openModal, closeModal } = useModal();
+  const syncActions = useSyncActions();
+  const syncSnapshot = useSyncSnapshot();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -35,6 +40,43 @@ export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
   const handleOpenSyncPanel = () => {
     openModal({ title: 'Sync', body: <SyncPanel /> });
     setOpen(false);
+  };
+
+  const handleLogout = () => {
+    setOpen(false);
+    void syncActions.logout();
+  };
+
+  // B6.3 / SYNC_DESIGN.md §13/D8: warns first — with an Export JSON escape hatch — when there's anything
+  // unsent or failed that erasing would lose for good; erases straight away otherwise.
+  const handleLogoutAndErase = () => {
+    setOpen(false);
+    const outboxCount = syncSnapshot?.outbox.length ?? 0;
+    const quarantineCount = syncSnapshot?.quarantine.length ?? 0;
+    if (outboxCount === 0 && quarantineCount === 0) {
+      void syncActions.logoutAndErase();
+      return;
+    }
+    openModal({
+      title: 'Log out and erase',
+      body: (
+        <EraseWarningDialog
+          outboxCount={outboxCount}
+          quarantineCount={quarantineCount}
+          onExport={() =>
+            downloadJson(`toverse-unsent-${new Date().toISOString().slice(0, 10)}.json`, {
+              outbox: syncSnapshot?.outbox ?? [],
+              quarantine: syncSnapshot?.quarantine ?? []
+            })
+          }
+          onCancel={closeModal}
+          onErase={() => {
+            closeModal();
+            void syncActions.logoutAndErase();
+          }}
+        />
+      )
+    });
   };
 
   const handleReset = () => {
@@ -104,6 +146,16 @@ export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
           {mode === 'pocketbase' && (
             <button type="button" className="c-dev-menu__action" onClick={handleOpenSyncPanel}>
               Sync panel
+            </button>
+          )}
+          {mode === 'pocketbase' && (
+            <button type="button" className="c-dev-menu__action" onClick={handleLogout}>
+              Log out
+            </button>
+          )}
+          {mode === 'pocketbase' && (
+            <button type="button" className="c-dev-menu__action" onClick={handleLogoutAndErase}>
+              Log out and erase
             </button>
           )}
           {mode === 'local' && (

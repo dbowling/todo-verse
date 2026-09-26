@@ -286,3 +286,25 @@
   color: rgba(0, 0, 0, 0.5);
   font-size: rem(13px);
 }
+
+/* B6.3: the "Log out and erase" warning, shown when the outbox/quarantine isn't empty (§13/D8). */
+.c-erase-warning__message {
+  margin: 0 0 rem(12px);
+  font-size: rem(13px);
+  color: var(--base-text-color);
+}
+
+.c-erase-warning__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: rem(6px);
+}
+
+.c-erase-warning__erase {
+  border-color: rgba(199, 42, 42, 0.4);
+  color: #c72a2a;
+
+  &:hover {
+    background: rgba(199, 42, 42, 0.08);
+  }
+}
