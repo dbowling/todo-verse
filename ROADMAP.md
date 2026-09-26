@@ -27,8 +27,7 @@ This roadmap builds on the existing documents. Read them before starting any tas
 
 | State                         | Tasks                                                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4                                                         |
-| 🎞 In progress                 | **Track M** (motion, M0–M11, see [UX_IMPROVEMENTS.md](UX_IMPROVEMENTS.md))                               |
+| ✅ Done                       | P0.1–P0.6, A1, B1, B2, B3, A3 (spec), A4, W1, B4, Track M (M0–M11)                                       |
 | ▶️ Next                       | **W2** (tombstones), then **B5a** → **B5b** → **B7** / **B6**                                            |
 | ⏸ Deferred                    | **A2** (iOS build), **B8** (deployment), **V2-GC** (tombstone GC). See [Deferred tasks](#deferred-tasks) |
 | ⛔ Blocked by a deferred task | I1, I2 (by A2 and B8)                                                                                    |
@@ -155,7 +154,7 @@ schema never drifts from the client and sync (B5) can be picked up without a rec
 
 ## Track M: Motion
 
-Conservative motion polish with [`motion`](https://motion.dev) (formerly Framer Motion). Tasks M0–M11 as specified in [UX_IMPROVEMENTS.md](UX_IMPROVEMENTS.md). Coordinated by Opus with Sonnet implementers.
+Conservative motion polish with [`motion`](https://motion.dev) (formerly Framer Motion). Tasks M0–M11 as specified in [UX_IMPROVEMENTS.md](UX_IMPROVEMENTS.md). Coordinated by Opus with Sonnet implementers. Done: M0–M10 shipped and reviewed (M11); see UX_IMPROVEMENTS.md for the task specs.
 
 ## Integration
 

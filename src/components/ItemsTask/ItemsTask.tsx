@@ -76,6 +76,15 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
   const taskEditor = useTaskEditor();
 
   const editing = taskEditor.isEditing(task.id);
+  // Each editing session gets its own `TaskForm` key. Reopening the editor while the previous form is
+  // still animating out would otherwise make `AnimatePresence` revive that same instance, whose
+  // mount-only effects (focusing the title input, which Escape relies on) wouldn't run again.
+  const editSessionRef = useRef(0);
+  const wasEditingRef = useRef(editing);
+  if (editing && !wasEditingRef.current) {
+    editSessionRef.current += 1;
+  }
+  wasEditingRef.current = editing;
   const selected = itemSelector.isSelected(task.id);
   const someday = isSomeday(task) || isTaskShownInProjectSomeday(task, now);
   const isProjectShown = typeof view === 'string' && ['logbook', 'trash', 'today'].includes(view);
@@ -262,7 +271,7 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
     >
       <AnimatePresence initial={false}>
         {editing ? (
-          <EditorSwapSide key="form">
+          <EditorSwapSide key={`form-${editSessionRef.current}`}>
             <TaskForm placeholder={placeholder} stopEditing={stopEditing} />
           </EditorSwapSide>
         ) : (
