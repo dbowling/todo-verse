@@ -5,6 +5,7 @@ import type {
   Collection,
   OutboxUnit,
   QuarantineEntry,
+  RecentlyDeletedEntry,
   RecoverySlot,
   SyncError,
   WireChange
@@ -65,5 +66,17 @@ export function makeRecoverySlot(overrides: Partial<RecoverySlot> = {}): Recover
     serverCounts: overrides.serverCounts ?? { tasks: 3, projects: 1, tags: 2 },
     knownCounts: overrides.knownCounts ?? { tasks: 5, projects: 2, tags: 2 },
     bannerDismissed: overrides.bannerDismissed
+  };
+}
+
+export function makeRecentlyDeletedEntry(
+  overrides: Partial<RecentlyDeletedEntry> = {}
+): RecentlyDeletedEntry {
+  return {
+    collection: overrides.collection ?? 'tasks',
+    id: overrides.id ?? 'tsktaxdocs00000',
+    name: overrides.name ?? 'Renamed task',
+    when: overrides.when ?? new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+    projectId: overrides.projectId
   };
 }

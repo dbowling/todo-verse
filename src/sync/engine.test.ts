@@ -482,6 +482,48 @@ describe('SyncEngine: recovery (B7.2)', () => {
   });
 });
 
+describe('SyncEngine: recently deleted (B7.3)', () => {
+  it('listRecentlyDeleted returns the server’s tombstoned records', async () => {
+    const { engine, fake } = createEngine();
+    fake.setFull('tasks', [
+      { id: 't1', name: 'Old task', purgedAt: '2026-02-01 10:00:00.000Z', project: '' }
+    ]);
+    await engine.start();
+
+    const entries = await engine.listRecentlyDeleted(new Date('2026-02-02T00:00:00.000Z'));
+
+    expect(entries).toEqual([
+      {
+        collection: 'tasks',
+        id: 't1',
+        name: 'Old task',
+        when: '2026-02-01 10:00:00.000Z',
+        projectId: null
+      }
+    ]);
+  });
+
+  it('undoDelete enqueues an UNDO_DELETE unit that clears the tombstone field and flushes it', async () => {
+    const { engine, fake } = createEngine();
+    await engine.start();
+    fake.setBatchHandler(async requests =>
+      requests.map(req => echoRecord(req, '2026-02-02 00:00:00.000Z'))
+    );
+
+    await engine.undoDelete('tags', 'g1');
+
+    expect(engine.getSnapshot().outbox).toEqual([
+      expect.objectContaining({
+        actionType: 'UNDO_DELETE',
+        changes: [{ collection: 'tags', op: 'update', id: 'g1', fields: { deletedAt: '' } }]
+      })
+    ]);
+
+    await vi.advanceTimersByTimeAsync(500); // flush debounce
+    expect(engine.getSnapshot().outbox).toHaveLength(0);
+  });
+});
+
 describe('default timers', () => {
   it('calls setTimeout/clearTimeout unbound, as browsers require', () => {
     // Browsers throw "Illegal invocation" when `setTimeout` runs with a `this` other than the global; Node

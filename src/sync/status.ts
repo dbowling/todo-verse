@@ -5,7 +5,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { SyncEngine, SyncSnapshot, SyncStatus } from './engine';
-import type { Collection, QuarantineEntry } from './types';
+import type { Collection, QuarantineEntry, RecentlyDeletedEntry } from './types';
 
 export const SyncContext = createContext<SyncEngine | null>(null);
 
@@ -53,6 +53,13 @@ export interface SyncActions {
   discardRecoverySlot(id: string): void;
   /** B7.2: dismisses the one-time rollback banner for one slot, persisted per slot. */
   dismissRecoveryBanner(id: string): void;
+  /** B7.3 (§6.1/D14): tombstones from the last 24 h, fetched live from the server. Resolves `[]` outside a
+   * `SyncContext`. */
+  listRecentlyDeleted(): Promise<RecentlyDeletedEntry[]>;
+  /** B7.3: undoes one recent delete — a local write through the outbox that clears the tombstone field,
+   * including §6.1's cascading rules. Resolves once the write is durably queued; a rejection (e.g. a
+   * reused tag name) shows up later as a quarantine entry, not as a thrown error here. */
+  undoDelete(collection: Collection, id: string): Promise<void>;
 }
 
 const NOOP_ACTIONS: SyncActions = {
@@ -61,7 +68,9 @@ const NOOP_ACTIONS: SyncActions = {
   resyncNow: () => {},
   retryNow: () => {},
   discardRecoverySlot: () => {},
-  dismissRecoveryBanner: () => {}
+  dismissRecoveryBanner: () => {},
+  listRecentlyDeleted: async () => [],
+  undoDelete: async () => {}
 };
 
 /** The sync panel's / the per-record dialog's actions (§14, §14.1), no-ops outside a `SyncContext` so a
@@ -76,7 +85,9 @@ export function useSyncActions(): SyncActions {
       resyncNow: () => engine.resyncNow(),
       retryNow: () => engine.retryNow(),
       discardRecoverySlot: id => void engine.discardRecoverySlot(id),
-      dismissRecoveryBanner: id => void engine.dismissRecoveryBanner(id)
+      dismissRecoveryBanner: id => void engine.dismissRecoveryBanner(id),
+      listRecentlyDeleted: () => engine.listRecentlyDeleted(new Date()),
+      undoDelete: (collection, id) => engine.undoDelete(collection, id)
     };
   }, [engine]);
 }

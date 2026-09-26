@@ -29,6 +29,7 @@ import {
   type ResyncOutcome,
   type ResyncScheduler
 } from './resync';
+import { buildUndoChanges, listRecentlyDeleted } from './recentlyDeleted';
 import { resolveTagConflict } from './tagMerge';
 import type { KeyValueStore } from './storage/types';
 import { toWireChanges } from './wire';
@@ -40,6 +41,7 @@ import type {
   MetaState,
   OutboxUnit,
   QuarantineEntry,
+  RecentlyDeletedEntry,
   RecoverySlot,
   ServerRecord,
   SyncError
@@ -381,6 +383,27 @@ export class SyncEngine {
   async dismissRecoveryBanner(id: string): Promise<void> {
     this.recovery = await this.recoveryStore.markBannerDismissed(id);
     this.emit();
+  }
+
+  /** B7.3 (§6.1/D14): tombstones from the last 24 h, fetched live from the server — these never enter
+   * `ThingsData` (§6), so there's nothing to read locally. */
+  async listRecentlyDeleted(now: Date): Promise<RecentlyDeletedEntry[]> {
+    return listRecentlyDeleted(this.pb, now);
+  }
+
+  /** B7.3: undoes one recent delete. This is a local write — the tombstone field is cleared through the
+   * outbox like any other edit — but it doesn't come from a reducer action (tombstone fields never enter
+   * `ThingsData`, so there's no `onLocalChange` to hook), hence this dedicated engine method rather than
+   * something dispatched through `ThingsProvider`. `buildUndoChanges` implements §6.1's cascading rules
+   * (a project undo also restores the tasks purged with it; a task undo also restores its still-purged
+   * project); a tag undo whose name was reused fails server-side and surfaces as an ordinary quarantine
+   * entry, same as any other rejected write — nothing here needs to special-case it. */
+  async undoDelete(collection: Collection, id: string): Promise<void> {
+    const changes = await buildUndoChanges(this.pb, collection, id);
+    if (changes.length === 0) return;
+    await this.outbox.enqueue('UNDO_DELETE', changes, this.now());
+    this.emit();
+    this.scheduleFlush(true);
   }
 
   subscribe(listener: () => void): () => void {

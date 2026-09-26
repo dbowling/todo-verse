@@ -5,7 +5,7 @@
 // rather than by re-reading engine state, since this fake never actually mutates its snapshot.
 
 import type { SyncEngine, SyncSnapshot, SyncStatus } from '../engine';
-import type { OutboxUnit, QuarantineEntry, RecoverySlot } from '../types';
+import type { OutboxUnit, QuarantineEntry, RecentlyDeletedEntry, RecoverySlot } from '../types';
 
 const DEFAULT_STATUS: SyncStatus = {
   phase: 'idle',
@@ -29,6 +29,16 @@ export interface FakeSyncEngineOptions {
   onRetryNow?(): void;
   onDiscardRecoverySlot?(id: string): void;
   onDismissRecoveryBanner?(id: string): void;
+  /** B7.3: a fixed list to resolve for `listRecentlyDeleted()`. */
+  recentlyDeleted?: RecentlyDeletedEntry[];
+  onUndoDelete?(collection: string, id: string): void;
+  /** When set, `undoDelete` rejects with this message instead of resolving — a story for the (rare, e.g.
+   * a local storage write failure) case where the write can't even be queued, distinct from a queued undo
+   * the *server* later rejects (which shows up as an ordinary quarantine entry, not a thrown error). */
+  undoDeleteError?: string;
+  /** When true, `undoDelete` never resolves — a story showing the "Undoing…" state deterministically,
+   * without racing a promise that resolves on its own. */
+  undoDeleteNeverResolves?: boolean;
 }
 
 /** Builds a fixed snapshot from `options` (nothing here reacts to the engine's own actions — a story
@@ -62,7 +72,13 @@ export function createFakeSyncEngine(options: FakeSyncEngineOptions = {}): SyncE
     resyncNow: () => options.onResyncNow?.(),
     retryNow: () => options.onRetryNow?.(),
     discardRecoverySlot: (id: string) => options.onDiscardRecoverySlot?.(id),
-    dismissRecoveryBanner: (id: string) => options.onDismissRecoveryBanner?.(id)
+    dismissRecoveryBanner: (id: string) => options.onDismissRecoveryBanner?.(id),
+    listRecentlyDeleted: async () => options.recentlyDeleted ?? [],
+    undoDelete: async (collection: string, id: string) => {
+      options.onUndoDelete?.(collection, id);
+      if (options.undoDeleteNeverResolves) return new Promise<void>(() => {});
+      if (options.undoDeleteError) throw new Error(options.undoDeleteError);
+    }
   };
 
   return fakeEngine as unknown as SyncEngine;

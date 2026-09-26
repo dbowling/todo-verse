@@ -663,4 +663,68 @@ describe('sync integration (real PocketBase)', () => {
     },
     TEST_TIMEOUT
   );
+
+  it(
+    '14. undo (§6.1, B7.3): Empty Trash on a project with tasks, then Undo, restores everything on a second device',
+    async () => {
+      const user = await server.createUser('undo');
+      const pbA = await server.clientAs(user);
+      const pbB = await server.clientAs(user);
+      const a = new Device({ pb: pbA, userId: user.id, engine: FAST_ENGINE });
+      const b = new Device({ pb: pbB, userId: user.id, engine: FAST_ENGINE });
+      await a.start();
+      await b.start();
+
+      const projectId = a.actions.createProject();
+      const taskId = a.actions.createTask();
+      a.actions.moveTasksToProject(taskId, projectId);
+
+      await waitFor(
+        () =>
+          b.data.projects.some(p => p.id === projectId) &&
+          b.data.tasks.find(t => t.id === taskId)?.projectId === projectId,
+        { message: 'B never saw the project and its task' }
+      );
+
+      // Empty Trash: the project and the task purged with it share one `purgedAt` (§6, "one timestamp per
+      // unit"), which is what lets Undo restore both together.
+      a.actions.deleteItems(projectId);
+      await waitFor(() => a.data.projects.find(p => p.id === projectId)?.isDeleted === true);
+      a.actions.destroyDeletedItems();
+
+      await waitFor(
+        () =>
+          !b.data.projects.some(p => p.id === projectId) &&
+          !b.data.tasks.some(t => t.id === taskId),
+        { message: 'B never dropped the purged project and task' }
+      );
+
+      const admin = await server.superuserClient();
+      const purgedProject = await admin.collection('projects').getOne(projectId);
+      const purgedTask = await admin.collection('tasks').getOne(taskId);
+      expect(purgedProject.purgedAt).not.toBe('');
+      expect(purgedTask.purgedAt).toBe(purgedProject.purgedAt); // one timestamp per unit (§6)
+
+      // Undo on A, restoring the project — which also restores the task purged with it (§6.1).
+      await a.engine.undoDelete('projects', projectId);
+
+      await waitFor(
+        () =>
+          b.data.projects.some(p => p.id === projectId) &&
+          b.data.tasks.find(t => t.id === taskId)?.projectId === projectId,
+        { timeoutMs: 8000, message: 'B never saw the project and its task come back' }
+      );
+      expect(a.data.projects.some(p => p.id === projectId)).toBe(true);
+      expect(a.data.tasks.find(t => t.id === taskId)?.projectId).toBe(projectId);
+
+      const restoredProject = await admin.collection('projects').getOne(projectId);
+      const restoredTask = await admin.collection('tasks').getOne(taskId);
+      expect(restoredProject.purgedAt).toBe('');
+      expect(restoredTask.purgedAt).toBe('');
+
+      await a.stop();
+      await b.stop();
+    },
+    TEST_TIMEOUT
+  );
 });

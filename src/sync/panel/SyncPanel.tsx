@@ -5,6 +5,7 @@ import { useSyncSnapshot, useSyncActions } from '../status';
 import { ConfirmDiscardButton } from './ConfirmDiscardButton';
 import { formatFieldValue, formatWhen } from './format';
 import { describeAction, describeChangedRecords } from './labels';
+import { RecentlyDeletedSection } from './RecentlyDeletedSection';
 import { diffRecoverySlot } from './recoveryDiff';
 import type { OutboxUnit, QuarantineEntry, RecoverySlot } from '../types';
 import type { ThingsData } from '../../models/types';
@@ -209,6 +210,8 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
           </ul>
         )}
       </section>
+
+      <RecentlyDeletedSection />
 
       <section className="c-sync-panel__section" data-test-sync-panel-recovery>
         <h3 className="c-sync-panel__title">Recovery ({recovery.length})</h3>
