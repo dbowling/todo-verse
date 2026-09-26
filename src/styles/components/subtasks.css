@@ -6,7 +6,9 @@
   display: flex;
   align-items: center;
   border-radius: rem(4px);
-  transition: all 0.1s ease-out;
+  /* Only `background` (the `is-editing` tint): `motion` drives this element's height/opacity (M6), and a
+     CSS `transition: all` would lag behind its per-frame writes. dnd-kit sets its own inline `transition`. */
+  transition: background 0.1s ease-out;
   background: #fff;
 
   &.is-editing {

@@ -74,6 +74,7 @@ export default defineConfig({
         ],
         test: {
           name: 'storybook',
+          setupFiles: [path.join(dirname, 'src/test/motion-setup.ts')],
           browser: {
             enabled: true,
             headless: true,

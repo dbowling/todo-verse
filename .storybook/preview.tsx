@@ -1,6 +1,7 @@
 import type { Preview } from '@storybook/react-vite';
 import type { ThingsData, View } from '../src/models/types';
 import { ThingsProvider } from '../src/state';
+import { MotionProvider } from '../src/motion';
 import '../src/styles/index.css';
 
 export interface ThingsStoryParameters {
@@ -55,9 +56,11 @@ const preview: Preview = {
       const { initialData, initialView } = things ?? {};
 
       return (
-        <ThingsProvider initialData={initialData} initialView={initialView}>
-          <Story />
-        </ThingsProvider>
+        <MotionProvider>
+          <ThingsProvider initialData={initialData} initialView={initialView}>
+            <Story />
+          </ThingsProvider>
+        </MotionProvider>
       );
     }
   ]

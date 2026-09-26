@@ -1,7 +1,10 @@
 .c-item {
   margin: 0 rem(-9px);
   cursor: default;
-  transition: all 150ms ease-out;
+  /* 180ms to match `src/motion/tokens.ts`'s `durations.base`, so the padding/margin/box-shadow
+     transition here finishes together with the height animation on the TaskInfo/TaskForm swap
+     (UX_IMPROVEMENTS.md M5). */
+  transition: all 180ms ease-out;
   border-radius: rem(5px);
 
   &:active {

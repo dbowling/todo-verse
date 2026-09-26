@@ -15,6 +15,7 @@ import {
   useFloating,
   useInteractions
 } from '@floating-ui/react';
+import { AnimatePresence } from 'motion/react';
 import type { Project, Status, Tag, When } from '../../models/types';
 import { effectiveWhen, isAnytime, isProcessed, projectActiveTasks } from '../../models/selectors';
 import { useThings } from '../../state';
@@ -264,174 +265,179 @@ export function ProjectForm({
             />
           </div>
 
-          {isMoreOpen &&
-            (() => {
-              // MOBILE_SPEC.md §5.7: on compact this menu becomes a `Sheet`, and its nested When/Deadline
-              // menus replace the sheet content (with a back button in the header) instead of stacking a
-              // second sheet — so the three-way body below is shared between both presentations, and only
-              // the chrome around it (a plain dropdown vs. a `Sheet` whose title/close button track which
-              // level is showing) differs.
-              const menuBody = isDeadlineSubmenuOpen ? (
-                <DeadlineOptions
-                  value={project.deadline}
-                  setDeadline={date => {
-                    setProjectDeadline(date);
-                    setIsMoreOpen(false);
-                    resetDropdown();
-                  }}
-                />
-              ) : isWhenSubmenuOpen ? (
-                <WhenOptions
-                  selectedDate={project.upcomingAt}
-                  setWhen={(when, date) => {
-                    setProjectWhen(when, date);
-                    setIsMoreOpen(false);
-                    resetDropdown();
-                  }}
-                />
-              ) : (
-                <div className="c-dropdown__section">
-                  {processed ? (
-                    <div
-                      className="c-dropdown__item"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        markProjectAsNew();
-                      }}
-                    >
-                      <Icon name="uncompleted-project" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Mark as uncompleted</div>
-                    </div>
-                  ) : (
-                    <div
-                      className="c-dropdown__item"
-                      ref={completePopoverFloating.refs.setReference}
-                      {...(hasActiveTasks ? completePopoverInteractions.getReferenceProps() : {})}
-                      onClick={handleMarkAsCompletedClick}
-                    >
-                      <Icon name="completed-project" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Mark as completed</div>
-
-                      <ResponsivePopover
-                        open={isCompletePopoverOpen && hasActiveTasks}
-                        onOpenChange={setIsCompletePopoverOpen}
-                        anchor={{
-                          refs: completePopoverFloating.refs,
-                          floatingStyles: completePopoverFloating.floatingStyles,
-                          getFloatingProps: completePopoverInteractions.getFloatingProps
+          <AnimatePresence>
+            {isMoreOpen &&
+              (() => {
+                // MOBILE_SPEC.md §5.7: on compact this menu becomes a `Sheet`, and its nested When/Deadline
+                // menus replace the sheet content (with a back button in the header) instead of stacking a
+                // second sheet — so the three-way body below is shared between both presentations, and only
+                // the chrome around it (a plain dropdown vs. a `Sheet` whose title/close button track which
+                // level is showing) differs.
+                const menuBody = isDeadlineSubmenuOpen ? (
+                  <DeadlineOptions
+                    value={project.deadline}
+                    setDeadline={date => {
+                      setProjectDeadline(date);
+                      setIsMoreOpen(false);
+                      resetDropdown();
+                    }}
+                  />
+                ) : isWhenSubmenuOpen ? (
+                  <WhenOptions
+                    selectedDate={project.upcomingAt}
+                    setWhen={(when, date) => {
+                      setProjectWhen(when, date);
+                      setIsMoreOpen(false);
+                      resetDropdown();
+                    }}
+                  />
+                ) : (
+                  <div className="c-dropdown__section">
+                    {processed ? (
+                      <div
+                        className="c-dropdown__item"
+                        onClick={() => {
+                          setIsMoreOpen(false);
+                          markProjectAsNew();
                         }}
                       >
-                        <div className="c-popover__inner">
-                          <div className="c-popover__title">
-                            This project contains {activeTasksCount} incomplete to-do
-                            {activeTasksCount === 1 ? '' : 's'}.
-                            <br />
-                            What would you like to do with {activeTasksCount === 1 ? 'it' : 'them'}?
+                        <Icon name="uncompleted-project" className="c-dropdown__item-icon" />
+                        <div className="c-dropdown__item-text">Mark as uncompleted</div>
+                      </div>
+                    ) : (
+                      <div
+                        className="c-dropdown__item"
+                        ref={completePopoverFloating.refs.setReference}
+                        {...(hasActiveTasks ? completePopoverInteractions.getReferenceProps() : {})}
+                        onClick={handleMarkAsCompletedClick}
+                      >
+                        <Icon name="completed-project" className="c-dropdown__item-icon" />
+                        <div className="c-dropdown__item-text">Mark as completed</div>
+
+                        <ResponsivePopover
+                          open={isCompletePopoverOpen && hasActiveTasks}
+                          onOpenChange={setIsCompletePopoverOpen}
+                          anchor={{
+                            refs: completePopoverFloating.refs,
+                            floatingStyles: completePopoverFloating.floatingStyles,
+                            getFloatingProps: completePopoverInteractions.getFloatingProps
+                          }}
+                        >
+                          <div className="c-popover__inner">
+                            <div className="c-popover__title">
+                              This project contains {activeTasksCount} incomplete to-do
+                              {activeTasksCount === 1 ? '' : 's'}.
+                              <br />
+                              What would you like to do with{' '}
+                              {activeTasksCount === 1 ? 'it' : 'them'}?
+                            </div>
+
+                            <div
+                              className="c-popover__option"
+                              onClick={() => {
+                                setIsMoreOpen(false);
+                                resetDropdown();
+                                markProjectAsCompleted('completed');
+                              }}
+                            >
+                              Mark as Completed
+                            </div>
+
+                            <div
+                              className="c-popover__option"
+                              onClick={() => {
+                                setIsMoreOpen(false);
+                                resetDropdown();
+                                markProjectAsCompleted('canceled');
+                              }}
+                            >
+                              Mark as Cancelled
+                            </div>
                           </div>
+                        </ResponsivePopover>
+                      </div>
+                    )}
 
-                          <div
-                            className="c-popover__option"
-                            onClick={() => {
-                              setIsMoreOpen(false);
-                              resetDropdown();
-                              markProjectAsCompleted('completed');
-                            }}
-                          >
-                            Mark as Completed
-                          </div>
-
-                          <div
-                            className="c-popover__option"
-                            onClick={() => {
-                              setIsMoreOpen(false);
-                              resetDropdown();
-                              markProjectAsCompleted('canceled');
-                            }}
-                          >
-                            Mark as Cancelled
-                          </div>
-                        </div>
-                      </ResponsivePopover>
-                    </div>
-                  )}
-
-                  <div
-                    className="c-dropdown__item c-actions-bar__dropdown-item"
-                    onClick={() => setIsWhenSubmenuOpen(open => !open)}
-                  >
-                    <Icon name="upcoming" className="c-dropdown__item-icon" />
-                    <div className="c-dropdown__item-text">When</div>
-                  </div>
-
-                  <div
-                    className="c-dropdown__item c-actions-bar__dropdown-item"
-                    onClick={() => setIsDeadlineSubmenuOpen(open => !open)}
-                  >
-                    <Icon name="flag" className="c-dropdown__item-icon" />
-                    <div className="c-dropdown__item-text">Add deadline</div>
-                  </div>
-
-                  {project.isDeleted ? (
                     <div
-                      className="c-dropdown__item"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        undeleteProject();
-                      }}
+                      className="c-dropdown__item c-actions-bar__dropdown-item"
+                      onClick={() => setIsWhenSubmenuOpen(open => !open)}
                     >
-                      <Icon name="redo" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Recover deleted project</div>
+                      <Icon name="upcoming" className="c-dropdown__item-icon" />
+                      <div className="c-dropdown__item-text">When</div>
                     </div>
-                  ) : (
+
                     <div
-                      className="c-dropdown__item"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        deleteProject();
-                      }}
+                      className="c-dropdown__item c-actions-bar__dropdown-item"
+                      onClick={() => setIsDeadlineSubmenuOpen(open => !open)}
                     >
-                      <Icon name="delete" className="c-dropdown__item-icon" />
-                      <div className="c-dropdown__item-text">Delete project</div>
+                      <Icon name="flag" className="c-dropdown__item-icon" />
+                      <div className="c-dropdown__item-text">Add deadline</div>
                     </div>
-                  )}
-                </div>
-              );
 
-              const isSubmenu = isDeadlineSubmenuOpen || isWhenSubmenuOpen;
-
-              if (compact) {
-                return (
-                  <Sheet
-                    title={isDeadlineSubmenuOpen ? 'Deadline' : isWhenSubmenuOpen ? 'When' : 'More'}
-                    closeTitle={isSubmenu ? 'Back' : 'Done'}
-                    close={() => {
-                      if (isSubmenu) {
-                        resetDropdown();
-                      } else {
-                        setIsMoreOpen(false);
-                        resetDropdown();
-                      }
-                    }}
-                    innerRef={moreFloating.refs.setFloating}
-                  >
-                    <div className="c-dropdown__content-inner">{menuBody}</div>
-                  </Sheet>
+                    {project.isDeleted ? (
+                      <div
+                        className="c-dropdown__item"
+                        onClick={() => {
+                          setIsMoreOpen(false);
+                          undeleteProject();
+                        }}
+                      >
+                        <Icon name="redo" className="c-dropdown__item-icon" />
+                        <div className="c-dropdown__item-text">Recover deleted project</div>
+                      </div>
+                    ) : (
+                      <div
+                        className="c-dropdown__item"
+                        onClick={() => {
+                          setIsMoreOpen(false);
+                          deleteProject();
+                        }}
+                      >
+                        <Icon name="delete" className="c-dropdown__item-icon" />
+                        <div className="c-dropdown__item-text">Delete project</div>
+                      </div>
+                    )}
+                  </div>
                 );
-              }
 
-              return (
-                <FloatingPortal>
-                  <div
-                    ref={moreFloating.refs.setFloating}
-                    style={moreFloating.floatingStyles}
-                    className="c-dropdown__content"
-                    {...moreInteractions.getFloatingProps()}
-                  >
-                    <div className="c-dropdown__content-inner">{menuBody}</div>
-                  </div>
-                </FloatingPortal>
-              );
-            })()}
+                const isSubmenu = isDeadlineSubmenuOpen || isWhenSubmenuOpen;
+
+                if (compact) {
+                  return (
+                    <Sheet
+                      title={
+                        isDeadlineSubmenuOpen ? 'Deadline' : isWhenSubmenuOpen ? 'When' : 'More'
+                      }
+                      closeTitle={isSubmenu ? 'Back' : 'Done'}
+                      close={() => {
+                        if (isSubmenu) {
+                          resetDropdown();
+                        } else {
+                          setIsMoreOpen(false);
+                          resetDropdown();
+                        }
+                      }}
+                      innerRef={moreFloating.refs.setFloating}
+                    >
+                      <div className="c-dropdown__content-inner">{menuBody}</div>
+                    </Sheet>
+                  );
+                }
+
+                return (
+                  <FloatingPortal>
+                    <div
+                      ref={moreFloating.refs.setFloating}
+                      style={moreFloating.floatingStyles}
+                      className="c-dropdown__content"
+                      {...moreInteractions.getFloatingProps()}
+                    >
+                      <div className="c-dropdown__content-inner">{menuBody}</div>
+                    </div>
+                  </FloatingPortal>
+                );
+              })()}
+          </AnimatePresence>
         </div>
       </div>
 

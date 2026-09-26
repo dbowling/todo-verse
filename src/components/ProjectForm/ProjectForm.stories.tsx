@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, waitFor, within } from 'storybook/test';
 import type { Project } from '../../models/types';
 import {
   sampleCompletedProject,
@@ -97,11 +97,13 @@ export const MoreMenuCompact: Story = {
     tap(trigger);
 
     const dialog = await body.findByRole('dialog');
-    // Let the `drop-fade-above` entrance animation finish before measuring (it starts translated).
-    await Promise.all(dialog.getAnimations().map(animation => animation.finished));
-    // A bottom sheet: its bottom edge sits flush with the viewport's bottom edge.
+    // A bottom sheet: its bottom edge sits flush with the viewport's bottom edge. The sheet slides up
+    // from `translateY(100%)` (Sheet.tsx's `sheetSlide` variant), so wait for that entrance to settle
+    // before measuring, rather than assuming it's already applied.
     const view = canvasElement.ownerDocument.defaultView!;
-    expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0);
+    await waitFor(() =>
+      expect(dialog.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0)
+    );
     expect(await body.findByText('More')).toBeInTheDocument();
 
     const whenItem = await body.findByText('When');

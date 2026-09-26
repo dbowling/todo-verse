@@ -23,9 +23,21 @@ export interface TaskInfoProps {
   isProjectShown?: boolean;
   /** `{{action @toggleCheckbox}}` */
   toggleCheckbox: () => void;
+  /**
+   * Overrides the checkbox's checked appearance while `ItemsTask` is lingering on a just-clicked
+   * completion (UX_IMPROVEMENTS.md M9): the task's real status hasn't changed yet, but the checkbox
+   * must already look checked.
+   */
+  checked?: boolean;
 }
 
-export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: TaskInfoProps) {
+export function TaskInfo({
+  task,
+  placeholder,
+  isProjectShown,
+  toggleCheckbox,
+  checked
+}: TaskInfoProps) {
   const { data, now } = useThings();
   const project = getProject(data, task.projectId);
   const tags = task.tagIds
@@ -33,15 +45,18 @@ export function TaskInfo({ task, placeholder, isProjectShown, toggleCheckbox }: 
     .filter((tag): tag is Tag => Boolean(tag));
 
   const processed = isProcessed(task);
+  const isChecked = checked ?? processed;
 
   return (
     <div className="c-item__line">
       <div
-        className={clsx('c-checkbox js-checkbox', processed && 'is-checked')}
+        className={clsx('c-checkbox js-checkbox', isChecked && 'is-checked')}
         onClick={toggleCheckbox}
       >
-        {isCompleted(task) && <Icon name="checkbox-mark" className="c-checkbox__icon" />}
-        {isCanceled(task) && (
+        {(checked ?? isCompleted(task)) && (
+          <Icon name="checkbox-mark" className="c-checkbox__icon" />
+        )}
+        {checked === undefined && isCanceled(task) && (
           <Icon name="cancel" className="c-checkbox__icon c-checkbox__icon--cancel" />
         )}
       </div>

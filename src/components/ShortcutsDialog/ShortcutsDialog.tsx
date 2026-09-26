@@ -1,7 +1,13 @@
+import { m } from 'motion/react';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { fade } from '../../motion';
 
 // Ported from `../app/components/shortcuts-dialog.js` + `../app/templates/components/shortcuts-dialog.hbs`.
 // Rendered inline by the caller (not via a portal), matching how `app-container.hbs` invokes it.
+//
+// Track M (M4): the plain CSS `fade-in` (which only ever animated the enter, never an exit) is
+// replaced by `motion`'s `fade` preset; `AppContainer` owns the `AnimatePresence` since it's what
+// conditionally mounts this component.
 
 export interface ShortcutsDialogProps {
   /** `{{action @close}}` */
@@ -12,7 +18,14 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
   useKeyboard({ Escape: () => close() });
 
   return (
-    <div className="c-fs-dialog" data-test-shortcuts>
+    <m.div
+      className="c-fs-dialog"
+      variants={fade}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      data-test-shortcuts
+    >
       <div className="c-fs-dialog__inner">
         <div className="c-fs-dialog__body">
           <div className="c-fs-dialog__header">
@@ -122,7 +135,7 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
           </div>
         </div>
       </div>
-    </div>
+    </m.div>
   );
 }
 

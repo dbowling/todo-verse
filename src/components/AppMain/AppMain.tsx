@@ -1,5 +1,7 @@
 import { useRef, type ReactNode } from 'react';
+import { AnimatePresence, m, type Variants } from 'motion/react';
 import type { Project, Tag, ThingsData, View } from '../../models/types';
+import { durations, easings } from '../../motion';
 import {
   isTagShownInAnytime,
   isTagShownInInbox,
@@ -28,7 +30,9 @@ import { ListPlaceholder, type PlaceholderFolder } from '../ListPlaceholder';
 // to talk to `items-task`/`items-project` is unnecessary here: those components already call
 // `itemSelector` directly, so this component drives selection the same way, reading `.js-item` elements'
 // `data-item-id` (added to `ItemsTask`/`ItemsProject` for this purpose) to know DOM order <-> item id.
-// `ember-animated`'s `fade` transition on the placeholder swap is dropped per the conversion spec.
+// `ember-animated`'s `fade` transition on the placeholder swap is ported with `motion` (UX_IMPROVEMENTS.md
+// M8): `AnimatePresence mode="wait"` crossfades between the content and `ListPlaceholder`, keyed on
+// `hasContent`, so the last list row's M1 exit finishes before the placeholder fades in.
 
 function tagsForView(view: View, data: ThingsData, now: Date): Tag[] {
   if (typeof view !== 'string') {
@@ -60,6 +64,15 @@ function tagsForProject(project: Project, data: ThingsData, now: Date): Tag[] {
   return data.tags.filter(tag => tagIds.has(tag.id));
 }
 
+// `fade` (`src/motion`) at `durations.fast` instead of its default `durations.base`: the empty-state
+// crossfade is quicker than most enter/exit animations, so the transition is overridden here rather than
+// inlining a new duration (UX_IMPROVEMENTS.md M8, Principles §2).
+const emptyStateFade: Variants = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: durations.fast, ease: easings.easeOut } },
+  exit: { opacity: 0, transition: { duration: durations.fast, ease: easings.easeIn } }
+};
+
 export interface AppMainProps {
   folder: PlaceholderFolder;
   project?: Project | null;
@@ -81,7 +94,11 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
   const tags = project ? tagsForProject(project, data, now) : tagsForView(view, data, now);
 
   function getAllItemElements(): HTMLElement[] {
-    return Array.from(document.querySelectorAll<HTMLElement>('.js-item'));
+    // Excludes rows `ItemsList`'s `SortableItem` is animating out (`data-exiting`, UX_IMPROVEMENTS.md
+    // M1): they're still in the DOM mid-exit-animation but must not be reachable by arrow-key selection.
+    return Array.from(document.querySelectorAll<HTMLElement>('.js-item')).filter(
+      element => !element.closest('[data-exiting]')
+    );
   }
 
   function selectOnlyElement(element?: HTMLElement) {
@@ -265,7 +282,34 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
         {tags.length > 0 && <TagsFilter tags={tags} />}
       </div>
 
-      {hasContent ? children(selectBetween) : <ListPlaceholder folder={folder} />}
+      <AnimatePresence mode="wait" initial={false}>
+        {hasContent ? (
+          <m.div
+            key="content"
+            // Pass-through flex container: `.c-folder` is `display: flex; flex-flow: column`, and
+            // `ListPlaceholder`'s `.c-placeholder` relies on `flex: 1` to center itself in the
+            // remaining space, so this wrapper keeps that layout intact on both sides of the crossfade.
+            style={{ display: 'flex', flexDirection: 'column', flex: 1 }}
+            variants={emptyStateFade}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+          >
+            {children(selectBetween)}
+          </m.div>
+        ) : (
+          <m.div
+            key="placeholder"
+            style={{ display: 'flex', flexDirection: 'column', flex: 1 }}
+            variants={emptyStateFade}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+          >
+            <ListPlaceholder folder={folder} />
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

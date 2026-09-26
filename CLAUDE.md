@@ -32,8 +32,8 @@ deploy/                       Caddyfile, systemd unit, backup script (deferred, 
 
 Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan and task status), `CONVERSION_SPEC.md` (component
 conventions), `DATA_MODEL.md` (entities, business rules, PocketBase schema, sync strategy), `MOBILE_SPEC.md` (compact
-layout and touch behavior, drives A4), `SYNC_DESIGN.md` (sync engine design, B4), `src/sync/README.md` (how sync
-works, start here).
+layout and touch behavior, drives A4), `UX_IMPROVEMENTS.md` (motion UX plan, Track M), `SYNC_DESIGN.md` (sync engine
+design, B4), `src/sync/README.md` (how sync works, start here).
 
 ## Commands
 

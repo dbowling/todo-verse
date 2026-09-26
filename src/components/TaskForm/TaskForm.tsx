@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent as ReactFocusEvent, MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
+import { useIsPresent } from 'motion/react';
 import {
   flip,
   offset,
@@ -48,7 +49,19 @@ export interface TaskFormProps {
 export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormProps) {
   const { data, view, actions, now } = useThings();
   const taskEditor = useTaskEditor();
-  const task = taskEditor.task;
+  // M5 (UX_IMPROVEMENTS.md): `ItemsTask` keeps this form mounted while it animates out, after the
+  // editor's draft has been cleared (or handed to another task). Keep rendering the last draft this
+  // form edited so the row can collapse smoothly; the exiting form is `inert` and ignores outside
+  // clicks (below), so nothing acts on that stale draft. Outside an `AnimatePresence`, `isPresent` is
+  // always `true`.
+  const isPresent = useIsPresent();
+  const isPresentRef = useRef(isPresent);
+  isPresentRef.current = isPresent;
+  const lastTaskRef = useRef(taskEditor.task);
+  if (isPresent && taskEditor.task) {
+    lastTaskRef.current = taskEditor.task;
+  }
+  const task = isPresent ? taskEditor.task : lastTaskRef.current;
   const { compact } = useLayout();
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -91,6 +104,9 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   ]);
 
   const outsideClickRef = useOutsideClick<HTMLDivElement>(event => {
+    if (!isPresentRef.current) {
+      return;
+    }
     const target = event.target as HTMLElement;
     const isItemsActions = Array.from(document.querySelectorAll('.js-items-actions')).some(el =>
       el.contains(target)
