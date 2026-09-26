@@ -1,0 +1,104 @@
+/* No Ember original — new for Toverse's B6 (`src/components/LoginScreen/`). A full-screen centered form,
+   built from the app's existing tokens (`settings.css`'s `rem()`/font/color variables, `--touch-target`)
+   rather than a new visual language, per CONVERSION_SPEC.md's "no new visual language" rule (MOBILE_SPEC
+   §1.4) extended here to B6. */
+
+.c-login-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: rem(24px);
+  background: var(--base-background-color);
+}
+
+.c-login-screen__form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: rem(320px);
+}
+
+.c-login-screen__title {
+  margin: 0 0 rem(28px);
+  font-size: rem(28px);
+  font-weight: var(--semi-bold);
+  text-align: center;
+  color: var(--base-text-color);
+}
+
+.c-login-screen__field {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: rem(16px);
+}
+
+.c-login-screen__label {
+  margin-bottom: rem(6px);
+  font-size: rem(13px);
+  font-weight: var(--semi-bold);
+  color: #888;
+}
+
+.c-login-screen__input {
+  height: var(--touch-target);
+  padding: 0 rem(12px);
+  border: 1px solid #ddd;
+  border-radius: rem(6px);
+  font-size: rem(15px);
+  font-family: var(--base-font-family);
+  color: var(--base-text-color);
+  background: #fff;
+
+  &:focus {
+    outline: none;
+    border-color: hsla(216, 83%, 60%, 1);
+    box-shadow: 0 0 0 rem(2px) hsla(216, 83%, 60%, 0.2);
+  }
+
+  &:disabled {
+    background: #f7f7f7;
+    color: #aaa;
+  }
+}
+
+.c-login-screen__error {
+  margin: 0 0 rem(16px);
+  font-size: rem(13px);
+  color: #c0392b;
+}
+
+.c-login-screen__submit {
+  height: var(--touch-target);
+  border: 0;
+  border-radius: rem(6px);
+  background: hsla(216, 83%, 60%, 1);
+  color: #fff;
+  font-size: rem(15px);
+  font-weight: var(--semi-bold);
+  cursor: pointer;
+  transition: background 0.15s ease-out;
+
+  &:hover:not(:disabled) {
+    background: hsla(216, 83%, 52%, 1);
+  }
+
+  &:disabled {
+    background: hsla(216, 20%, 70%, 1);
+    cursor: default;
+  }
+}
+
+/* Blocking overlay atop the still-mounted app (SYNC_DESIGN.md §13's `authRequired` phase, B6): same form,
+   but layered above everything else instead of being the only thing on the page. */
+.c-login-screen--overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-index-fs-dialog);
+  background: var(--base-background-color);
+}

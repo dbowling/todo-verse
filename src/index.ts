@@ -35,6 +35,7 @@ export * from './components/ItemsList';
 export * from './components/ItemsProject';
 export * from './components/ItemsTask';
 export * from './components/ListPlaceholder';
+export * from './components/LoginScreen';
 export * from './components/ModalDialog';
 export * from './components/MoveOptions';
 export * from './components/ProgressPie';

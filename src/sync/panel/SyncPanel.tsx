@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { useThings } from '../../state';
 import { useSyncSnapshot, useSyncActions } from '../status';
 import { ConfirmDiscardButton } from './ConfirmDiscardButton';
+import { downloadJson } from './download';
 import { formatFieldValue, formatWhen } from './format';
 import { describeAction, describeChangedRecords } from './labels';
 import { LogSection } from './LogSection';
@@ -16,17 +17,6 @@ const RECOVERY_REASON_LABELS: Record<RecoverySlot['reason'], string> = {
   'cursor-regressed': "The server's newest change went missing",
   manual: 'Manual snapshot'
 };
-
-function downloadJson(filename: string, value: unknown) {
-  const json = JSON.stringify(value, null, 2);
-  const blob = new Blob([json], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 // The minimal sync panel (SYNC_DESIGN.md §14/§15, built in B5b step 7): Status, Waiting to upload and
 // Quarantined. B7 adds Recovery, Recently deleted and Log (§14's full table) as further sections below
