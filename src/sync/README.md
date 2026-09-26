@@ -1,6 +1,7 @@
 # `src/sync` — sync layer
 
-> **Status: B6 done.** Everything below is current code, including B6's login screen and session handling.
+> **Status: A5 (macOS) done.** Everything below is current code, including B6's login screen/session handling
+> and A5's Tauri-backed storage on macOS (iOS's half of A5 waits on the deferred `A2`).
 > The full design, decisions and test plan live in [`SYNC_DESIGN.md`](../../SYNC_DESIGN.md); this is a
 > shorter, task-oriented tour that links there for depth.
 
@@ -56,7 +57,7 @@ flowchart LR
   end
 
   subgraph Storage["Browser / device storage"]
-    KV[("KeyValueStore<br/>IndexedDB now, Tauri store in A5<br/>keys: cache, outbox, meta,<br/>quarantine, recovery")]
+    KV[("KeyValueStore<br/>IndexedDB (browser) or Tauri store (A5, macOS)<br/>keys: cache, outbox, meta,<br/>quarantine, recovery")]
     AS[("SDK auth store (token)")]
     LS[("localStorage snapshot (W1)<br/>local mode only, VITE_SYNC=local")]
   end
@@ -265,7 +266,30 @@ rendered them.
   erase warns first (`EraseWarningDialog`, `src/sync/panel/`) when the outbox or quarantine isn't empty,
   with Export JSON (outbox + quarantine) and Cancel/Erase anyway; with nothing pending it erases immediately.
 
-## 8. Sync issue UI and the sync panel (D16, §14.1)
+## 8. Storage platform selection (A5, macOS)
+
+`src/sync/storage/factory.ts`'s `createStorage()` is the one place that picks a platform's `KeyValueStore` and
+auth store, called once by `SyncedApp` before it constructs the PocketBase client:
+
+- **Inside the Tauri shell** (`isTauri()` from `@tauri-apps/api/core` returns `true`): `TauriStore`
+  (`storage/tauriStore.ts`) wraps `@tauri-apps/plugin-store`'s `Store`, opened with `autoSave: false` so this
+  layer — not the plugin's own debounce — controls exactly when a write is durable; `set`/`delete` `await
+store.save()` before resolving, the same "resolves once durable" contract `IndexedDbStore` upholds (§4 rule 3).
+  `src/sync/tauriAuthStore.ts`'s `createTauriAuthStore` builds a PocketBase `AsyncAuthStore` over the same store
+  file, under one non-namespaced key (`toverse.auth` — there's exactly one signed-in session per device, unlike
+  the per-user `syncKey`s in §7 below) so the token survives quitting the app; it restores a previously-saved
+  token/record _synchronously relative to the async function's own resolution_ (not raced against
+  `AsyncAuthStore`'s own internal save queue) so `SyncedApp.boot()` can read `pb.authStore.record?.id`
+  immediately after `createStorage()` resolves, without a network round-trip.
+- **In a plain browser tab**: `IndexedDbStore` + the SDK's default `LocalAuthStore` — unchanged from before A5.
+- One store file, `sync.json`, in the app's data directory holds every signed-in user's namespaced keys plus
+  `toverse.auth` and `toverse.sync.lastUser` — see `src-tauri/CLAUDE.md`'s "Storage (A5)" section for exactly
+  where that file lives and how to inspect or clear it.
+- `storeContract.ts`'s shared behavior suite (§9's module map) runs against `TauriStore` too
+  (`storage/tauriStore.test.ts`, mocking `@tauri-apps/plugin-store` — there's no real Tauri runtime in Vitest),
+  alongside a test that `set`/`delete` don't resolve before the mocked `save()` does.
+
+## 9. Sync issue UI and the sync panel (D16, §14.1)
 
 - **`SyncIssueIndicator`** (`src/components/SyncIssueIndicator`) — a yellow caution icon in a task/project
   row (`TaskInfo`, `ItemsProject`) and the project header (`ProjectForm`) when `useRecordSyncIssues` returns
@@ -301,7 +325,7 @@ rendered them.
   `SyncContext.Provider`, with `src/sync/test/syncFixtures.ts` building `OutboxUnit`/`QuarantineEntry`/
   `RecoverySlot`/`RecentlyDeletedEntry`/log fixtures.
 
-## 9. Module map
+## 10. Module map
 
 | Module                             | Purpose                                                                                                                                                                                             |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -327,7 +351,11 @@ rendered them.
 | `SyncedApp.tsx`                    | the PocketBase-mode root (counterpart of `PersistedApp`): boots from the last user's cache, dev auto-login or `LoginScreen`, an `authRequired` login overlay (B6), constructs and starts the engine |
 | `storage/types.ts`                 | `KeyValueStore` interface, `syncKey`/`LAST_USER_KEY`                                                                                                                                                |
 | `storage/indexedDb.ts`             | browser implementation                                                                                                                                                                              |
+| `storage/tauriStore.ts`            | A5: `tauri-plugin-store`-backed implementation, one file (`sync.json`) in the app data dir                                                                                                          |
 | `storage/memory.ts`                | test implementation                                                                                                                                                                                 |
+| `storage/storeContract.ts`         | the shared `KeyValueStore` behavior suite, run against all three implementations above                                                                                                              |
+| `storage/factory.ts`               | A5: `createStorage()` — `isTauri()`-based platform selection (§8)                                                                                                                                   |
+| `tauriAuthStore.ts`                | A5: `createTauriAuthStore` — a PocketBase `AsyncAuthStore` backed by `storage/tauriStore.ts` (§8)                                                                                                   |
 | `panel/SyncPanel.tsx`              | the full sync panel UI and stories (§14, §14.1): Status, Waiting to upload, Quarantined, Recently deleted, Recovery, Log                                                                            |
 | `panel/EraseWarningDialog.tsx`     | B6.3: the "Log out and erase" warning (unsent/failed counts, Export JSON, Cancel/Erase anyway)                                                                                                      |
 | `panel/download.ts`                | shared "download a JSON file" helper, used by the panel's Export JSON actions and `EraseWarningDialog`'s                                                                                            |
@@ -343,7 +371,7 @@ rendered them.
 | `test/syncFixtures.ts`             | `OutboxUnit`/`QuarantineEntry`/`SyncError` fixture builders, paired with `fakeEngine.ts`                                                                                                            |
 | `test/*.int.test.ts`               | integration tests against `pbServer.ts` (`smoke.int.test.ts`, `sync.int.test.ts`'s §17.2 scenarios plus B7.3's Undo scenario)                                                                       |
 
-## 10. Running the integration tests
+## 11. Running the integration tests
 
 `test/*.int.test.ts` are part of `npm test`/`mise run check` — no separate command. The first run in a
 checkout builds the Go backend binary (a few seconds); after that, `pbServer.ts` reuses the cached build
@@ -353,7 +381,7 @@ backend` and other agents' worktrees without colliding, and creates its own user
 — never against the committed dev seed. The whole suite (unit + integration) takes about a minute; the
 integration scenarios are the long pole, at roughly 30–40 s.
 
-## 11. Recipes
+## 12. Recipes
 
 - **Watch sync happen:** run `mise run dev`, open the app in two browser tabs side by side, edit a task in
   one and watch it appear in the other within a second or two.
@@ -371,7 +399,7 @@ integration scenarios are the long pole, at roughly 30–40 s.
   deleted** section, and click Undo — the project (and the tasks purged with it) come back, live, on every
   open device.
 
-## 12. Invariants
+## 13. Invariants
 
 - `order` is a lexicographic fractional-index string, compared with plain `<`/`>` — **never** `localeCompare`
   ([DATA_MODEL §3.3](../../DATA_MODEL.md#33-ordering)).

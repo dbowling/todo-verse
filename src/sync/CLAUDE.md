@@ -3,7 +3,7 @@
 The sync engine for **Toverse**: keeps `ThingsProvider` and PocketBase in agreement across devices. Read the root
 `CLAUDE.md` first.
 
-**Status: B6 done.** `engine.ts`, `inbound.ts`, `resync.ts`, `recentlyDeleted.ts`, `tagMerge.ts`, `auth.ts`,
+**Status: A5 (macOS) done.** `engine.ts`, `inbound.ts`, `resync.ts`, `recentlyDeleted.ts`, `tagMerge.ts`, `auth.ts`,
 `persist.ts`, `status.ts`, `SyncedApp.tsx`, the `VITE_SYNC` switch, and the full sync panel + per-record sync
 issue UI (`panel/`, `SyncIssueIndicator`, `SyncIssueDialog`, `RollbackBanner`) are all built and wired into
 the app, alongside the B5a pure modules (`types.ts`, `mappers.ts`, `wire.ts`, `outbox.ts`, `batch.ts`,
@@ -12,10 +12,12 @@ cover the engine against a real PocketBase, including B7.3's Undo scenario and B
 B6 replaced the dev auto-login with a real login screen (`src/components/LoginScreen`) and session handling
 (`SyncEngine.logout`/`logoutAndErase`/`resumeAfterSignIn`, `SyncedApp`'s `authRequired` overlay, §13/D8) —
 dev auto-login still runs first in dev builds, falling through to the login screen if it isn't configured or
-fails. The roadmap's next task is **A5** (Tauri-backed storage, `KeyValueStore` on `tauri-plugin-store`); read
-`src/sync/README.md` §7 before touching login/session, and note that A5's own `KeyValueStore` implementation
-needs to work with these methods unchanged (they only touch `store.keys`/`store.delete`, already part of the
-interface).
+fails. A5 added the Tauri-backed `KeyValueStore` (`storage/tauriStore.ts`, on `tauri-plugin-store`) and a
+matching PocketBase auth store (`tauriAuthStore.ts`), selected by `storage/factory.ts`'s `createStorage()` —
+read `src/sync/README.md` §8 for how platform selection works, and `src-tauri/CLAUDE.md`'s "Storage (A5)"
+section for where the store file lives and how to inspect/clear it. This was the macOS half only — A5's iOS
+half waits on the deferred `A2` (no iOS Tauri target exists yet to verify against). The roadmap's next task is
+**Integration** (see `ROADMAP.md`).
 
 ## Read `SYNC_DESIGN.md` first
 

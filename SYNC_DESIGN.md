@@ -780,6 +780,59 @@ export interface KeyValueStore {
 | **B5b** | `engine`, `inbound`, `resync`, `tagMerge`, `auth` (dev auto-login), `SyncedApp`, `VITE_SYNC` switch, `onDataChange`. Integration tests with `test/pbServer.ts`. `src/sync/README.md` and `CLAUDE.md` updated to match the code                                                                                                                         | Sonnet | B5a        |
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | **B6**  | **Done.** Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                      | Sonnet | B5b        |
+| **A5**  | **Done on macOS** (ROADMAP.md; iOS half waits on the deferred A2). Tauri-backed `KeyValueStore` (`tauri-plugin-store`) and a matching PocketBase auth store, selected over the browser fallback by platform (§15)                                                                                                                                      | Sonnet | B6         |
+
+**A5 checkpoint (2026-09-26): done on macOS.** Two commits (`A5.1`–`A5.2`), each ending with `mise run check`
+passing, plus a verification pass before the docs commit:
+
+1. **Storage + auth store + factory:** `src/sync/storage/tauriStore.ts`'s `TauriStore` wraps
+   `@tauri-apps/plugin-store`'s `Store` (`2.4.5`, matching the `tauri-plugin-store` Rust crate), opened with
+   `autoSave: false` so `set`/`delete` `await store.save()` before resolving — the same "resolves once durable"
+   contract `IndexedDbStore` upholds (§4 rule 3), verified by `storeContract.ts`'s shared suite run against it
+   (mocking `@tauri-apps/plugin-store`, since there's no real Tauri runtime in Vitest) plus a dedicated test that
+   `set`/`delete` don't resolve before a controllable mocked `save()` does. `src/sync/tauriAuthStore.ts`'s
+   `createTauriAuthStore` builds a PocketBase `AsyncAuthStore` over the same store under one non-namespaced key
+   (`toverse.auth`), restoring a previously-saved token/record synchronously relative to the function's own
+   resolution — not raced against `AsyncAuthStore`'s own internal save queue — so the caller can read
+   `authStore.record?.id` immediately once it resolves. `src/sync/storage/factory.ts`'s `createStorage()` is the
+   one seam that picks Tauri vs. browser storage, via `isTauri()` (`@tauri-apps/api/core`); `SyncedApp.tsx` calls
+   it once at startup (its `pbRef`/`storeRef` had to become nullable-until-resolved, since this is now async where
+   it was previously synchronous).
+2. **Wiring + capabilities:** `tauri-plugin-store` registered in `src-tauri/src/lib.rs`'s `Builder`;
+   `src-tauri/capabilities/default.json` grants only the six permissions `TauriStore` calls (`allow-load`/`-get`/
+   `-set`/`-delete`/`-keys`/`-save`), not the plugin's full default set. `app.security.csp` needed no change —
+   it's still `null` (`src-tauri/CLAUDE.md`'s pre-existing `TODO(I1)`), so there was no policy to add a
+   `connect-src` entry to, and the webview already reaches `http://127.0.0.1:8090` (confirmed live, below).
+
+**Verified against a real app** (`mise run reset`, `mise run backend`, then `npm run tauri dev` — the macOS app,
+not a browser): the app authenticated (dev auto-login) and synced all seeded data into
+`~/Library/Application Support/com.danbowling.toverse/sync.json` (`cache`/`meta`/`outbox` keys, `toverse.auth`,
+`toverse.sync.lastUser`). With the backend killed, a queued edit was injected into the store's `outbox` key in
+the exact `OutboxUnit`/`StoredOutbox` shape `outbox.ts` expects (standing in for a UI-driven edit, since no
+desktop-automation tool was available in this session to click inside the native window — see the deviation
+note below); the app was then fully quit (killed by PID) and relaunched with the backend still down: the token
+and record were present in `pb.authStore` without any network call (`devAutoLogin`'s `authWithPassword` itself
+failed, visibly, with the backend down) and the queued unit was still in the outbox file, confirming both
+durability contracts survive a real quit/relaunch. Bringing the backend back up and giving the _same_ app
+instance several minutes did **not** flush the edit — traced to a pre-existing (pre-A5) behavior in
+PocketBase JS SDK's `RealtimeService.connectErrorHandler`: it only schedules a reconnect after at least one
+successful connect; a first-ever connect failure (exactly what a cold start against a down backend produces)
+rejects and gives up for good, and nothing here re-triggers it short of a real browser `online` event (which
+never fired, since the host's network never actually went down — only the backend process did) or a manual
+"Resync now"/re-subscribe. Quitting and relaunching the app a second time, now with the backend reachable, gave
+the engine a **fresh** first connect attempt, which succeeded immediately: `PB_CONNECT` fired, the outbox
+flushed, and the task's `name` on the server showed the queued edit's new value, with the store file's `outbox`
+key back to empty. This reconnect-after-a-truly-first-failure gap predates A5 (it's `inbound.ts`/the SDK's own
+retry policy, not the storage layer) and is flagged separately, not fixed as part of this task.
+
+**Deviations from this file as originally written:** the queued "offline edit" in the verification above was
+injected directly into the store file rather than made by clicking through the native app, because no
+desktop-automation or native-window-screenshot tool was available in this session — SYNC_DESIGN.md's own
+verification note anticipates this ("verify via the store file contents and the backend's records" when a
+screenshot tool isn't available). The injected unit exercises the identical `Outbox.open`/flush code path a
+real UI edit would (same `StoredOutbox`/`OutboxUnit` shape `outbox.ts` persists), so the durability and flush
+behavior verified is the same either way; only the _origin_ of the edit (direct file write vs. a UI click) was
+substituted.
 
 **B5b checkpoint (2026-09-25):** steps 1–8 are done. **B5b is complete**, pending the owner's own two-tab
 check against `mise run dev` and the merge. Steps 1–7 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
