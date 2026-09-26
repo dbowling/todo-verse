@@ -265,11 +265,12 @@ sequenceDiagram
   fixtures in this mode; the data arrives from the server like any other.
 - `mise run reset` wipes and reseeds PocketBase. Open devices see the server move backwards, save a recovery slot
   and take the fresh seed ([§10.3](#103-rollback-detection-and-recovery)). That's expected in dev.
-- Until B6 adds a login screen, dev builds sign in automatically with `VITE_DEV_EMAIL` / `VITE_DEV_PASSWORD` from
-  `.env.development` (the same local-only credential `mise run seed` creates). The auto-login is compiled only
-  behind `import.meta.env.DEV`.
+- Dev builds still sign in automatically with `VITE_DEV_EMAIL` / `VITE_DEV_PASSWORD` from `.env.development`
+  (the same local-only credential `mise run seed` creates), compiled only behind `import.meta.env.DEV` —
+  without those two vars set, or if auto-login fails, B6's `LoginScreen` shows instead (production builds
+  never auto-login, so they always see it until signed in).
 - The dev menu's **Reset to sample data** and JSON **Import** stay local-mode only. In PocketBase mode, the dev
-  menu shows **Sync panel** and **Export JSON**.
+  menu shows **Sync panel**, **Export JSON**, **Log out** and **Log out and erase** (B6.3).
 
 ## 6. Tombstones: every delete is soft
 
@@ -578,22 +579,35 @@ tombstone.
 
 ## 13. Auth lifecycle
 
-- **Sign-in:** `authWithPassword` (B6's login screen; the dev auto-login until then, §5). The SDK's auth store
-  keeps the token (`LocalAuthStore` in the browser; A5 swaps in a Tauri-backed `AsyncAuthStore`).
+**B6 done.** `LoginScreen` (`src/components/LoginScreen`) is the real sign-in form; dev auto-login (§5) still
+runs first in dev builds and falls through to it when unconfigured or failing. Production builds never
+auto-login.
+
+- **Sign-in:** `authWithPassword` (B6's `LoginScreen`; dev auto-login runs first in dev builds, §5). The
+  SDK's auth store keeps the token (`LocalAuthStore` in the browser; A5 swaps in a Tauri-backed
+  `AsyncAuthStore`).
 - **Start:** if the auth store has a record, open that user's cache immediately, even offline or with an expired
-  token, then connect.
+  token, then connect. `SyncedApp` shows `LoginScreen` full-screen only when _no_ user is known at all (no
+  auth-store record and no remembered last-user id) — otherwise it mounts the session and lets the engine's
+  own state machine decide whether a login prompt is needed.
 - **Refresh:** `authRefresh()` on start, on resume, and every 12 h while open, whenever the token expires within
   2 days (tokens last 5). The `*:auth` limit is 10/min, which this never approaches.
 - **Refresh fails, or a 401 persists:** state `authRequired`. The outbox and cache are kept, writes keep queueing
-  locally, and B6 shows the login screen. Signing in as the **same** user resumes; a **different** user gets its
-  own namespace.
+  locally, and `SyncedApp` shows `LoginScreen` as a blocking **overlay** on top of the still-mounted app — not
+  a route change, and nothing about the cache/outbox/`ThingsProvider` tree is torn down. Signing in as the
+  **same** user calls `SyncEngine.resumeAfterSignIn()` (re-runs `start()`, resuming the outbox in place); a
+  **different** user is handed up to `SyncedApp`, which loads their own cache and remounts the session
+  (`key={userId}`) for its own namespace (D8) — the previous user's data stays on the device, untouched.
 - **Password changed on another device:** realtime auth is dropped server-side; the next request gets a 401 →
   `authRequired`. A _batch_ write with the same stale token doesn't get a 401 at all (§3's "Auth vs. ordinary
   routes") — it's denied by the collection rule like a foreign record would be, so the engine runs one
   `authRefresh()` before treating a `permanent` error as genuine ([§11](#11-errors-and-retry)); only that
   distinguishes "my own write, stuck behind a dead session" from "quarantine this".
-- **Logout (D8):** clear the token only. **Log out and erase** also deletes the user's namespace; if the outbox
-  or quarantine isn't empty, it warns first and offers **Export**.
+- **Logout (D8):** `SyncEngine.logout()` clears the token only — the outbox, cache, meta, quarantine and
+  recovery slots are all kept — and relabels the resting phase `authRequired` so the same overlay shows.
+  **Log out and erase** (`SyncEngine.logoutAndErase()`) also deletes the user's whole `toverse.sync.v1.<userId>.*`
+  namespace; if the outbox or quarantine isn't empty, the dev menu (where both actions live for now, §16)
+  warns first with `EraseWarningDialog` and offers **Export JSON** (outbox + quarantine) before erasing.
 
 ## 14. Engine state machine and status
 
@@ -765,7 +779,7 @@ export interface KeyValueStore {
 | **B5a** | Pure modules with unit tests: `storage/`, `mappers`, `wire`, `outbox`, `batch`, `budget`, `overlay`                                                                                                                                                                                                                                                    | Sonnet | W2         |
 | **B5b** | `engine`, `inbound`, `resync`, `tagMerge`, `auth` (dev auto-login), `SyncedApp`, `VITE_SYNC` switch, `onDataChange`. Integration tests with `test/pbServer.ts`. `src/sync/README.md` and `CLAUDE.md` updated to match the code                                                                                                                         | Sonnet | B5a        |
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
-| B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
+| **B6**  | **Done.** Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                      | Sonnet | B5b        |
 
 **B5b checkpoint (2026-09-25):** steps 1–8 are done. **B5b is complete**, pending the owner's own two-tab
 check against `mise run dev` and the merge. Steps 1–7 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
@@ -895,6 +909,50 @@ Deviations from this file as originally written: none functionally — a tag und
 (§6.1's third bullet) needed no special-casing at all, because it doesn't set `name` in its `WireChange`, so
 `classifyError`'s `tagConflict` path (which looks for a _pending_ `name` to merge) finds none and falls
 through to the ordinary quarantine path unchanged; the panel's existing Quarantined section already shows it.
+
+**B6 checkpoint (2026-09-26): done.** Four commits (`B6.1`–`B6.4`), each ending with `mise run check` passing:
+
+1. **`LoginScreen`** (`src/components/LoginScreen`): a full-screen (or, with its `overlay` prop, a blocking
+   overlay) email + password form — Toverse name, inline error, busy state, Enter-to-submit (the browser's
+   own form submission, no keydown handler needed), autofocus, and `autocomplete="username"`/
+   `"current-password"`. Built from the app's existing CSS tokens (`login-screen.css`), no new visual
+   language. `SyncPanel`'s `downloadJson` moved to a shared `panel/download.ts` for step 3 to reuse. Stories:
+   Default, Error, Busy, `EnterSubmits` (a play test using `userEvent.keyboard`, since a bare `fireEvent
+.keyDown` doesn't trigger a real browser's native form-submit-on-Enter the way `userEvent.type` does),
+   Compact.
+2. **Session state machine:** `SyncEngine` gains `logout()`, `logoutAndErase()` and `resumeAfterSignIn()`
+   (§13/D8) — `logout`/`logoutAndErase` both tear down like `stop()` then relabel the resting phase
+   `authRequired` (a deliberate simplification of the state-diagram's separate `signedOut` node: the same
+   login prompt is correct whether the session ended on purpose or its token just expired), and
+   `resumeAfterSignIn` re-runs `start()`. `SyncedApp` is rewritten: it renders `LoginScreen` full-screen only
+   when no user is known at all; once a session is mounted, `SyncedInner` watches its own engine's phase via
+   `useSyncExternalStore` (it provides `SyncContext`, so it can't also consume it via `useSyncStatus()` in
+   the same subtree) and shows `LoginScreen overlay` whenever the phase is `authRequired`, without unmounting
+   `ThingsProvider`/`ThingsApp`. Signing in as the same user calls `resumeAfterSignIn`; a different user is
+   handed up to `SyncedApp`, which loads their own cache and remounts the session (`key={userId}`) for their
+   own namespace. `useSyncActions()` gains `logout`/`logoutAndErase`. New `test/session.int.test.ts` (3
+   integration tests against a real PocketBase): logout keeps the cache/outbox and `resumeAfterSignIn`
+   flushes them back in as the same user; logout and erase deletes the whole per-user namespace; a
+   different user gets its own separate namespace. Scenario 11b in `sync.int.test.ts` (B5b) already covered
+   the "organic" path into `authRequired` from a revoked token, so this file doesn't repeat it.
+3. **Log out / Log out and erase:** both live in `DevMenu`'s PocketBase mode for now, next to Sync panel —
+   the owner will place them in the real UI later. Log out calls `engine.logout()` directly. Log out and
+   erase warns first with a new `EraseWarningDialog` (`src/sync/panel/`) when the outbox or quarantine isn't
+   empty — counts, Export JSON (outbox + quarantine), Cancel/Erase anyway — and erases immediately otherwise.
+   `EraseWarningDialog` has full button-click story coverage in isolation; `DevMenu`'s own stories cover the
+   "nothing pending" and "something pending, dialog shows with the right counts" paths. One thing worth
+   flagging for later stories touching `useModal()`'s single shared modal slot: a "warn → cancel → reopen →
+   confirm" story written as one multi-step interaction raced `ModalDialog`'s `AnimatePresence`-driven exit
+   (the closed dialog hadn't fully unmounted before the reopen), so that story stops after the dialog first
+   appears rather than actually reopening it — the Export/Cancel/Erase button behaviors themselves are
+   already proven by `EraseWarningDialog`'s own isolated stories.
+4. **Docs (this commit):** this file's §13/§16, `src/sync/README.md` (new §7 "Login and session handling",
+   renumbering everything after it) and `CLAUDE.md`, and `ROADMAP.md` updated to match.
+
+Deviations from this file as originally written: `logout()`/`logoutAndErase()` land on the engine's existing
+`authRequired` phase rather than introducing the state diagram's separate `signedOut` resting state — see
+point 2 above; functionally nothing in §13/D8 changes, since `authRequired` already means exactly "no valid
+session, keep everything queued, show the login prompt".
 
 **B5b steps.** Each step ends with `mise run check` passing and its own commit (`... (B5b.N)`), so work can
 resume from the last commit:

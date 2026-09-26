@@ -1,8 +1,8 @@
 # `src/sync` — sync layer
 
-> **Status: B7 done.** Everything below is current code. Only B6's login screen remains (the dev auto-login
-> stands in until then). The full design, decisions and test plan live in
-> [`SYNC_DESIGN.md`](../../SYNC_DESIGN.md); this is a shorter, task-oriented tour that links there for depth.
+> **Status: B6 done.** Everything below is current code, including B6's login screen and session handling.
+> The full design, decisions and test plan live in [`SYNC_DESIGN.md`](../../SYNC_DESIGN.md); this is a
+> shorter, task-oriented tour that links there for depth.
 
 ## 1. What sync does
 
@@ -160,11 +160,11 @@ Full detail: [SYNC_DESIGN §10](../../SYNC_DESIGN.md#10-resync-and-rollback-dete
 
 ## 4. Modes
 
-| Mode           | Started with                              | Data comes from                                                                                  | Persists to                                                   |
-| -------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| **Storybook**  | `npm run storybook`, `npm test`           | `src/fixtures/sampleData.ts`, in memory (`.storybook/preview.tsx`)                               | nothing                                                       |
-| **Local**      | `npm run dev` with `VITE_SYNC=local`      | the W1 snapshot in `localStorage`, falling back to the fixtures (`PersistedApp`)                 | `localStorage` key `toverse.snapshot`                         |
-| **PocketBase** | `mise run dev` (also plain `npm run dev`) | PocketBase, through the engine (`SyncedApp`), after dev auto-login (B6 adds a real login screen) | PocketBase, plus the per-user cache/outbox in `KeyValueStore` |
+| Mode           | Started with                              | Data comes from                                                                                           | Persists to                                                   |
+| -------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **Storybook**  | `npm run storybook`, `npm test`           | `src/fixtures/sampleData.ts`, in memory (`.storybook/preview.tsx`)                                        | nothing                                                       |
+| **Local**      | `npm run dev` with `VITE_SYNC=local`      | the W1 snapshot in `localStorage`, falling back to the fixtures (`PersistedApp`)                          | `localStorage` key `toverse.snapshot`                         |
+| **PocketBase** | `mise run dev` (also plain `npm run dev`) | PocketBase, through the engine (`SyncedApp`), after dev auto-login or a real sign-in (B6's `LoginScreen`) | PocketBase, plus the per-user cache/outbox in `KeyValueStore` |
 
 `src/main.tsx` picks the root from `VITE_SYNC` (`.env.development` sets `pocketbase`; override to `local` in
 a gitignored `.env.local` to fall back to W1's localStorage-only mode without a backend). See
@@ -185,9 +185,11 @@ a gitignored `.env.local` to fall back to W1's localStorage-only mode without a 
   cursor jump backwards: the engine treats this exactly like a rollback ([SYNC_DESIGN §10.3](../../SYNC_DESIGN.md#103-rollback-detection-and-recovery))
   — it saves a **recovery slot** with the device's previous cache and outbox, then takes the fresh seed (server
   wins). That's expected in dev, not a bug.
-- Until B6 ships a login screen, dev builds sign in automatically with `VITE_DEV_EMAIL`/`VITE_DEV_PASSWORD` from
-  `.env.development` (the same local-only credential `mise run seed` creates), compiled only behind
-  `import.meta.env.DEV` (`auth.ts`'s `devAutoLogin`).
+- Dev builds still sign in automatically with `VITE_DEV_EMAIL`/`VITE_DEV_PASSWORD` from `.env.development`
+  (the same local-only credential `mise run seed` creates), compiled only behind `import.meta.env.DEV`
+  (`auth.ts`'s `devAutoLogin`) — so `mise run dev` keeps working unattended. Production builds never
+  auto-login, and any dev build without those two env vars set (or where auto-login fails) falls through to
+  B6's real `LoginScreen`, same as production.
 
 ## 6. The engine's public API
 
@@ -210,6 +212,16 @@ Constructed once per signed-in session (`SyncedApp` builds and starts one `SyncE
   through the outbox (this doesn't come from a reducer action, so it can't go through `onLocalChange`),
   including the cascading rules: undoing a project also restores the tasks purged with it; undoing a task
   whose project is still purged also restores the project.
+- `logout()` (B6, §13/D8) — clears only the token; the outbox, cache, meta, quarantine and recovery slots
+  are untouched. Tears everything down like `stop()`, then relabels the resting phase `authRequired` so the
+  same login prompt shows whether the session ended on purpose or its token just expired.
+- `logoutAndErase()` (B6, §13/D8) — also deletes this user's whole `toverse.sync.v1.<userId>.*` namespace.
+  Callers (the dev menu) are responsible for warning first and offering an export when the outbox or
+  quarantine isn't empty — this always erases unconditionally once called.
+- `resumeAfterSignIn()` (B6, §13) — re-runs `start()` after signing back in as the **same** user (post
+  `logout()`, or after the session fell into `authRequired` on its own from an expired/revoked token),
+  resuming the untouched outbox in place. A **different** user gets their own namespace and their own
+  engine instance instead — `SyncedApp` remounts rather than calling this (see §7 below).
 - `subscribe(listener)` / `getSnapshot()` — the `useSyncExternalStore` seam `status.ts`'s hooks are built on.
 
 ### React hooks (`status.ts`)
@@ -227,9 +239,33 @@ rendered them.
   memoized row's equality check).
 - `useSyncActions(): SyncActions` —
   `retryQuarantined`/`discardQuarantined`/`resyncNow`/`retryNow`/`discardRecoverySlot`/
-  `dismissRecoveryBanner`/`listRecentlyDeleted`/`undoDelete`, no-ops outside a `SyncContext`.
+  `dismissRecoveryBanner`/`listRecentlyDeleted`/`undoDelete`/`logout`/`logoutAndErase`, no-ops outside a
+  `SyncContext`.
 
-## 7. Sync issue UI and the sync panel (D16, §14.1)
+## 7. Login and session handling (B6, §13/D8)
+
+- **`LoginScreen`** (`src/components/LoginScreen`) — a full-screen (or, with its `overlay` prop, a blocking
+  overlay) email + password form: Toverse name, inline error, busy state, Enter-to-submit, autofocus, and
+  the right `autocomplete` attributes. No signup and no password reset (ROADMAP's "Signups: only the owner"
+  decision — accounts are created in the PocketBase admin UI).
+- **`SyncedApp`** renders `LoginScreen` full-screen whenever no user is known at all (no auth-store record,
+  no remembered `LAST_USER_KEY`, dev auto-login didn't run or failed). Signing in there calls
+  `pb.collection('users').authWithPassword`, loads that user's cache, and mounts `SyncedInner` for them.
+- Once a session is mounted, `SyncedInner` watches its own engine's phase (`useSyncExternalStore`, not
+  `useSyncStatus()` — it's what _provides_ `SyncContext`, so it can't also consume it in the same subtree)
+  and shows `LoginScreen overlay` on top of the still-mounted `ThingsApp` whenever the phase is
+  `authRequired` — an expired/revoked token (§13's "Refresh fails... state authRequired"), or an explicit
+  "Log out". Nothing is discarded: the cache and outbox live in `KeyValueStore`, untouched by phase changes.
+- Signing in through that overlay as the **same** user calls `engine.resumeAfterSignIn()`, which re-runs
+  `start()` and resumes the (unmodified) outbox in place. A **different** user is handed up to `SyncedApp`,
+  which loads their own cache and remounts `SyncedInner` (`key={userId}`) for them — their own namespace,
+  untouched by the previous user's data staying on the device (D8).
+- **Log out / Log out and erase** (B6.3) live in `DevMenu`'s PocketBase mode for now, next to Sync panel —
+  the owner will place them in the real UI later. Log out calls `engine.logout()` directly. Log out and
+  erase warns first (`EraseWarningDialog`, `src/sync/panel/`) when the outbox or quarantine isn't empty,
+  with Export JSON (outbox + quarantine) and Cancel/Erase anyway; with nothing pending it erases immediately.
+
+## 8. Sync issue UI and the sync panel (D16, §14.1)
 
 - **`SyncIssueIndicator`** (`src/components/SyncIssueIndicator`) — a yellow caution icon in a task/project
   row (`TaskInfo`, `ItemsProject`) and the project header (`ProjectForm`) when `useRecordSyncIssues` returns
@@ -265,47 +301,49 @@ rendered them.
   `SyncContext.Provider`, with `src/sync/test/syncFixtures.ts` building `OutboxUnit`/`QuarantineEntry`/
   `RecoverySlot`/`RecentlyDeletedEntry`/log fixtures.
 
-## 8. Module map
+## 9. Module map
 
-| Module                             | Purpose                                                                                                                                          |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `README.md`                        | this file                                                                                                                                        |
-| `CLAUDE.md`                        | area guide for agents working in this directory                                                                                                  |
-| `pb-types.ts`                      | generated by `mise run typegen`, never hand-edited                                                                                               |
-| `types.ts`                         | shared types: `WireChange`, `OutboxUnit`, `MetaState`, `SyncError`, etc. (§7, §11)                                                               |
-| `client.ts`                        | the PocketBase SDK instance: `VITE_PB_URL`, `autoCancellation(false)`, injectable auth store                                                     |
-| `mappers.ts`                       | record ⇄ client (DATA_MODEL §5.3–5.4), tombstone detection                                                                                       |
-| `wire.ts`                          | `Change[]` → `WireChange[]` (field mapping + tombstone translation)                                                                              |
-| `outbox.ts`                        | `OutboxUnit` persistence, pending map, tag-merge / create-as-update rewrites, in-flight tracking                                                 |
-| `batch.ts`                         | coalesce, order, split; build the SDK batch; parse/classify responses                                                                            |
-| `budget.ts`                        | token buckets and backoff with jitter; learns a lower per-collection limit from a nested 429 (§8.4, §11)                                         |
-| `overlay.ts`                       | `pendingFields`, `applyServerRecord`, `replaceAll` overlay                                                                                       |
-| `inbound.ts`                       | realtime subscriptions (one `subscribe('*')` per collection), `PB_CONNECT`, resync-aware event buffering                                         |
-| `resync.ts`                        | triggers, probe, delta, full, rollback detection, recovery slots                                                                                 |
-| `recentlyDeleted.ts`               | B7.3: `listRecentlyDeleted` (live server query), `buildUndoChanges` (§6.1's cascading undo rules)                                                |
-| `tagMerge.ts`                      | duplicate tag name resolution ([§12](../../SYNC_DESIGN.md#12-duplicate-tag-names)) — the outbox-rewrite half lives in `outbox.ts`'s `rewriteTag` |
-| `auth.ts`                          | refresh schedule, one-shot 401 handling, dev auto-login                                                                                          |
-| `engine.ts`                        | `SyncEngine`: the state machine, the flush loop, wires every module together                                                                     |
-| `persist.ts`                       | persisted engine state (§7): `MetaStore`, `CacheStore`, `RecoveryStore` — meta/cursors, the merged-data cache, rollback recovery slots           |
-| `status.ts`                        | `SyncContext` and the React hooks: `useSyncSnapshot`, `useSyncStatus`, `useRecordSyncIssues`, `useSyncActions`                                   |
-| `SyncedApp.tsx`                    | the PocketBase-mode root (counterpart of `PersistedApp`): boots from the last user's cache, dev auto-login, constructs and starts the engine     |
-| `storage/types.ts`                 | `KeyValueStore` interface, `syncKey`/`LAST_USER_KEY`                                                                                             |
-| `storage/indexedDb.ts`             | browser implementation                                                                                                                           |
-| `storage/memory.ts`                | test implementation                                                                                                                              |
-| `panel/SyncPanel.tsx`              | the full sync panel UI and stories (§14, §14.1): Status, Waiting to upload, Quarantined, Recently deleted, Recovery, Log                         |
-| `panel/labels.ts`                  | B7.1: `describeAction`/`recordName`/`describeChangedRecords` — readable action phrases and record names                                          |
-| `panel/recoveryDiff.ts`            | B7.2: `diffRecoverySlot` — pure diff of a recovery slot's data against the current `ThingsData`                                                  |
-| `panel/RecentlyDeletedSection.tsx` | B7.3: fetches and renders the last 24h of tombstones, with Undo                                                                                  |
-| `panel/LogSection.tsx`             | B7.4: the engine's last 200 log entries, with Copy                                                                                               |
-| `panel/ConfirmDiscardButton.tsx`   | shared "discard needs confirmation" button (panel + `SyncIssueDialog`)                                                                           |
-| `panel/format.ts`                  | shared display formatting: relative/absolute timestamps, readable field values                                                                   |
-| `test/pbServer.ts`                 | starts a real PocketBase on a random free port for integration tests (builds the backend binary once, cached by a hash of its Go sources)        |
-| `test/harness.ts`                  | `Device` — a headless stand-in for `ThingsProvider` that drives a real `SyncEngine`; `waitFor` for polling convergence in real time              |
-| `test/fakeEngine.ts`               | `createFakeSyncEngine` — a fixed-snapshot `SyncEngine` stand-in for stories/dialog tests, never a real engine                                    |
-| `test/syncFixtures.ts`             | `OutboxUnit`/`QuarantineEntry`/`SyncError` fixture builders, paired with `fakeEngine.ts`                                                         |
-| `test/*.int.test.ts`               | integration tests against `pbServer.ts` (`smoke.int.test.ts`, `sync.int.test.ts`'s §17.2 scenarios plus B7.3's Undo scenario)                    |
+| Module                             | Purpose                                                                                                                                                                                             |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `README.md`                        | this file                                                                                                                                                                                           |
+| `CLAUDE.md`                        | area guide for agents working in this directory                                                                                                                                                     |
+| `pb-types.ts`                      | generated by `mise run typegen`, never hand-edited                                                                                                                                                  |
+| `types.ts`                         | shared types: `WireChange`, `OutboxUnit`, `MetaState`, `SyncError`, etc. (§7, §11)                                                                                                                  |
+| `client.ts`                        | the PocketBase SDK instance: `VITE_PB_URL`, `autoCancellation(false)`, injectable auth store                                                                                                        |
+| `mappers.ts`                       | record ⇄ client (DATA_MODEL §5.3–5.4), tombstone detection                                                                                                                                          |
+| `wire.ts`                          | `Change[]` → `WireChange[]` (field mapping + tombstone translation)                                                                                                                                 |
+| `outbox.ts`                        | `OutboxUnit` persistence, pending map, tag-merge / create-as-update rewrites, in-flight tracking                                                                                                    |
+| `batch.ts`                         | coalesce, order, split; build the SDK batch; parse/classify responses                                                                                                                               |
+| `budget.ts`                        | token buckets and backoff with jitter; learns a lower per-collection limit from a nested 429 (§8.4, §11)                                                                                            |
+| `overlay.ts`                       | `pendingFields`, `applyServerRecord`, `replaceAll` overlay                                                                                                                                          |
+| `inbound.ts`                       | realtime subscriptions (one `subscribe('*')` per collection), `PB_CONNECT`, resync-aware event buffering                                                                                            |
+| `resync.ts`                        | triggers, probe, delta, full, rollback detection, recovery slots                                                                                                                                    |
+| `recentlyDeleted.ts`               | B7.3: `listRecentlyDeleted` (live server query), `buildUndoChanges` (§6.1's cascading undo rules)                                                                                                   |
+| `tagMerge.ts`                      | duplicate tag name resolution ([§12](../../SYNC_DESIGN.md#12-duplicate-tag-names)) — the outbox-rewrite half lives in `outbox.ts`'s `rewriteTag`                                                    |
+| `auth.ts`                          | refresh schedule, one-shot 401 handling, dev auto-login                                                                                                                                             |
+| `engine.ts`                        | `SyncEngine`: the state machine, the flush loop, wires every module together; B6 adds `logout`/`logoutAndErase`/`resumeAfterSignIn`                                                                 |
+| `persist.ts`                       | persisted engine state (§7): `MetaStore`, `CacheStore`, `RecoveryStore` — meta/cursors, the merged-data cache, rollback recovery slots                                                              |
+| `status.ts`                        | `SyncContext` and the React hooks: `useSyncSnapshot`, `useSyncStatus`, `useRecordSyncIssues`, `useSyncActions`                                                                                      |
+| `SyncedApp.tsx`                    | the PocketBase-mode root (counterpart of `PersistedApp`): boots from the last user's cache, dev auto-login or `LoginScreen`, an `authRequired` login overlay (B6), constructs and starts the engine |
+| `storage/types.ts`                 | `KeyValueStore` interface, `syncKey`/`LAST_USER_KEY`                                                                                                                                                |
+| `storage/indexedDb.ts`             | browser implementation                                                                                                                                                                              |
+| `storage/memory.ts`                | test implementation                                                                                                                                                                                 |
+| `panel/SyncPanel.tsx`              | the full sync panel UI and stories (§14, §14.1): Status, Waiting to upload, Quarantined, Recently deleted, Recovery, Log                                                                            |
+| `panel/EraseWarningDialog.tsx`     | B6.3: the "Log out and erase" warning (unsent/failed counts, Export JSON, Cancel/Erase anyway)                                                                                                      |
+| `panel/download.ts`                | shared "download a JSON file" helper, used by the panel's Export JSON actions and `EraseWarningDialog`'s                                                                                            |
+| `panel/labels.ts`                  | B7.1: `describeAction`/`recordName`/`describeChangedRecords` — readable action phrases and record names                                                                                             |
+| `panel/recoveryDiff.ts`            | B7.2: `diffRecoverySlot` — pure diff of a recovery slot's data against the current `ThingsData`                                                                                                     |
+| `panel/RecentlyDeletedSection.tsx` | B7.3: fetches and renders the last 24h of tombstones, with Undo                                                                                                                                     |
+| `panel/LogSection.tsx`             | B7.4: the engine's last 200 log entries, with Copy                                                                                                                                                  |
+| `panel/ConfirmDiscardButton.tsx`   | shared "discard needs confirmation" button (panel + `SyncIssueDialog`)                                                                                                                              |
+| `panel/format.ts`                  | shared display formatting: relative/absolute timestamps, readable field values                                                                                                                      |
+| `test/pbServer.ts`                 | starts a real PocketBase on a random free port for integration tests (builds the backend binary once, cached by a hash of its Go sources)                                                           |
+| `test/harness.ts`                  | `Device` — a headless stand-in for `ThingsProvider` that drives a real `SyncEngine`; `waitFor` for polling convergence in real time                                                                 |
+| `test/fakeEngine.ts`               | `createFakeSyncEngine` — a fixed-snapshot `SyncEngine` stand-in for stories/dialog tests, never a real engine                                                                                       |
+| `test/syncFixtures.ts`             | `OutboxUnit`/`QuarantineEntry`/`SyncError` fixture builders, paired with `fakeEngine.ts`                                                                                                            |
+| `test/*.int.test.ts`               | integration tests against `pbServer.ts` (`smoke.int.test.ts`, `sync.int.test.ts`'s §17.2 scenarios plus B7.3's Undo scenario)                                                                       |
 
-## 9. Running the integration tests
+## 10. Running the integration tests
 
 `test/*.int.test.ts` are part of `npm test`/`mise run check` — no separate command. The first run in a
 checkout builds the Go backend binary (a few seconds); after that, `pbServer.ts` reuses the cached build
@@ -315,7 +353,7 @@ backend` and other agents' worktrees without colliding, and creates its own user
 — never against the committed dev seed. The whole suite (unit + integration) takes about a minute; the
 integration scenarios are the long pole, at roughly 30–40 s.
 
-## 10. Recipes
+## 11. Recipes
 
 - **Watch sync happen:** run `mise run dev`, open the app in two browser tabs side by side, edit a task in
   one and watch it appear in the other within a second or two.
@@ -333,7 +371,7 @@ integration scenarios are the long pole, at roughly 30–40 s.
   deleted** section, and click Undo — the project (and the tasks purged with it) come back, live, on every
   open device.
 
-## 11. Invariants
+## 12. Invariants
 
 - `order` is a lexicographic fractional-index string, compared with plain `<`/`>` — **never** `localeCompare`
   ([DATA_MODEL §3.3](../../DATA_MODEL.md#33-ordering)).
