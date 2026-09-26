@@ -752,7 +752,7 @@ export interface KeyValueStore {
 | **B7**  | `useSyncStatus`, the sync panel and its stories (including Recently deleted with Undo, §6.1), the dev-menu link                                                                                                                                                                                                                                        | Sonnet | B5b        |
 | B6      | Login screen and session handling, replacing the dev auto-login; "Log out" and "Log out and erase" (D8)                                                                                                                                                                                                                                                | Sonnet | B5b        |
 
-**B5b checkpoint (2026-09-26):** steps 1–8 are done. **B5b is complete**, pending the owner's own two-tab
+**B5b checkpoint (2026-09-25):** steps 1–8 are done. **B5b is complete**, pending the owner's own two-tab
 check against `mise run dev` and the merge. Steps 1–7 are done (`964067b`, `7df68d1`, `7ebaa14`, `00ead1e`, `d129164`,
 `aa59946`, `6f5fdeb`, and the two commits ending in this one). Step 5 (app wiring) is complete: `status.ts`
 (`SyncContext`, `useSyncStatus`, `useSyncSnapshot`, `useRecordSyncIssues`, `useSyncActions`), `SyncedApp.tsx`
