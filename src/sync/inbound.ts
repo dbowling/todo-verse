@@ -42,7 +42,10 @@ export function createInbound(deps: InboundDeps): InboundController {
   let paused = false;
   let stopped = false;
   const buffer: RawEvent[] = [];
-  const unsubs: Array<() => void> = [];
+  // Kept as the SDK's own `() => Promise<void>` (never fire-and-forget-wrapped): `stop()` awaits every one
+  // of these before resolving, so a subsequent `start()` never races an unsubscribe still in flight — the
+  // SDK only closes/frees the underlying SSE connection once its unsubscribe round-trip completes.
+  const unsubs: Array<() => Promise<void>> = [];
 
   function applyOne(event: RawEvent): void {
     if (stopped) return;
@@ -77,9 +80,9 @@ export function createInbound(deps: InboundDeps): InboundController {
       }
     );
     if (stopped) {
-      void connectUnsub();
+      await connectUnsub();
     } else {
-      unsubs.push(() => void connectUnsub());
+      unsubs.push(connectUnsub);
     }
 
     for (const collection of COLLECTIONS) {
@@ -89,9 +92,9 @@ export function createInbound(deps: InboundDeps): InboundController {
           handleEvent({ collection, record: e.record });
         });
       if (stopped) {
-        void unsub();
+        await unsub();
       } else {
-        unsubs.push(() => void unsub());
+        unsubs.push(unsub);
       }
     }
   }
@@ -99,7 +102,7 @@ export function createInbound(deps: InboundDeps): InboundController {
   async function stop(): Promise<void> {
     stopped = true;
     const toUnsub = unsubs.splice(0, unsubs.length);
-    for (const unsub of toUnsub) unsub();
+    await Promise.all(toUnsub.map(unsub => unsub()));
   }
 
   return { start, stop, pauseForResync, resumeAfterResync };

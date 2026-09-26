@@ -5,9 +5,17 @@
 // superuser API — never against the committed dev seed. `*.int.test.ts` files import this; see
 // `src/sync/CLAUDE.md` for how they fit into `npm test`/`mise run check`.
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,6 +23,16 @@ import { fileURLToPath } from 'node:url';
 import type PocketBase from 'pocketbase';
 import { generateId } from '../../state/id';
 import { createClient } from '../client';
+
+// The PocketBase SDK's `RealtimeService` needs a global `EventSource` (SYNC_DESIGN.md §9's realtime
+// subscriptions), which Node doesn't provide outside browsers/edge runtimes — it's still experimental and
+// only global behind a CLI flag even in recent Node (`--experimental-eventsource`), which vitest's worker
+// pool has no clean way to forward. Polyfilling it here, once, before any `pb.collection(...).subscribe()`
+// call can run, is what lets `*.int.test.ts` exercise `inbound.ts` against a real server at all.
+if (typeof globalThis.EventSource === 'undefined') {
+  const { EventSource } = await import('eventsource');
+  (globalThis as { EventSource?: unknown }).EventSource = EventSource;
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // src/sync/test/pbServer.ts -> repo root/backend.
@@ -138,6 +156,15 @@ export interface PbServer {
   superuserClient(): Promise<PocketBase>;
   /** Stops the server process and removes its temp `--dir`. Safe to call more than once. */
   stop(): Promise<void>;
+  /** Copies the live `--dir` (SQLite + files) to a new temp directory and returns its path — a snapshot
+   * for `restoreDataDir` (SYNC_DESIGN.md §10.3's rollback / a `mise run reset` in dev). Caller owns
+   * cleaning it up (`rmSync(path, { recursive: true, force: true })`); `stop()` does not track it. */
+  snapshotDataDir(): string;
+  /** Stops the running server, replaces the live `--dir`'s contents with `snapshotDir`'s, and restarts on
+   * the *same* port (a small window where another process could grab it, acceptable in a test) — moving
+   * the server backwards in time the way restoring a `pb_data` backup does. Resolves once the restarted
+   * server passes its health check. */
+  restoreDataDir(snapshotDir: string): Promise<void>;
 }
 
 /**
@@ -170,25 +197,48 @@ export async function startPbServer(): Promise<PbServer> {
     );
   }
 
-  const child = spawn(binPath, ['serve', `--http=127.0.0.1:${port}`, '--dir', dir], {
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
+  const state: { child: ChildProcess; exited: boolean; stderrChunks: Buffer[] } = {
+    child: null as unknown as ChildProcess,
+    exited: true,
+    stderrChunks: []
+  };
 
-  const stderrChunks: Buffer[] = [];
-  child.stderr?.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
+  function spawnServe(): void {
+    const child = spawn(binPath, ['serve', `--http=127.0.0.1:${port}`, '--dir', dir], {
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    state.child = child;
+    state.exited = false;
+    state.stderrChunks = [];
+    child.stderr?.on('data', (chunk: Buffer) => state.stderrChunks.push(chunk));
+    child.once('exit', () => {
+      state.exited = true;
+    });
+  }
 
-  let exited = false;
-  child.once('exit', () => {
-    exited = true;
-  });
+  async function killAndWait(): Promise<void> {
+    if (state.exited) return;
+    state.child.kill();
+    await new Promise<void>(resolve => {
+      if (state.exited) {
+        resolve();
+        return;
+      }
+      state.child.once('exit', () => resolve());
+      // Don't hang a test run forever if the process is stuck.
+      setTimeout(resolve, 2000);
+    });
+  }
+
+  spawnServe();
 
   try {
     await waitForHealth(url);
   } catch (error) {
-    child.kill();
+    await killAndWait();
     rmSync(dir, { recursive: true, force: true });
     throw new Error(
-      `${(error as Error).message}\nserver stderr:\n${Buffer.concat(stderrChunks).toString()}`
+      `${(error as Error).message}\nserver stderr:\n${Buffer.concat(state.stderrChunks).toString()}`
     );
   }
 
@@ -217,20 +267,33 @@ export async function startPbServer(): Promise<PbServer> {
   }
 
   async function stop(): Promise<void> {
-    if (!exited) {
-      child.kill();
-      await new Promise<void>(resolve => {
-        if (exited) {
-          resolve();
-          return;
-        }
-        child.once('exit', () => resolve());
-        // Don't hang a test run forever if the process is stuck.
-        setTimeout(resolve, 2000);
-      });
-    }
+    await killAndWait();
     rmSync(dir, { recursive: true, force: true });
   }
 
-  return { url, dir, createUser, clientAs, superuserClient, stop };
+  function snapshotDataDir(): string {
+    const snapshotDir = mkdtempSync(join(tmpdir(), 'toverse-pbdata-snapshot-'));
+    cpSync(dir, snapshotDir, { recursive: true });
+    return snapshotDir;
+  }
+
+  async function restoreDataDir(snapshotDir: string): Promise<void> {
+    await killAndWait();
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    cpSync(snapshotDir, dir, { recursive: true });
+    spawnServe();
+    await waitForHealth(url);
+  }
+
+  return {
+    url,
+    dir,
+    createUser,
+    clientAs,
+    superuserClient,
+    stop,
+    snapshotDataDir,
+    restoreDataDir
+  };
 }
