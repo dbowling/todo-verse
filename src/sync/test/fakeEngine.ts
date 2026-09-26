@@ -4,7 +4,7 @@
 // `SyncActions` methods. Callers observe which action fired (and with what `seq`) via the `on*` callbacks
 // rather than by re-reading engine state, since this fake never actually mutates its snapshot.
 
-import type { SyncEngine, SyncSnapshot, SyncStatus } from '../engine';
+import type { SyncEngine, SyncLogEntry, SyncSnapshot, SyncStatus } from '../engine';
 import type { OutboxUnit, QuarantineEntry, RecentlyDeletedEntry, RecoverySlot } from '../types';
 
 const DEFAULT_STATUS: SyncStatus = {
@@ -23,6 +23,7 @@ export interface FakeSyncEngineOptions {
   inFlightSeqs?: number[];
   quarantine?: QuarantineEntry[];
   recovery?: RecoverySlot[];
+  log?: SyncLogEntry[];
   onRetryQuarantined?(seq: number): void;
   onDiscardQuarantined?(seq: number): void;
   onResyncNow?(): void;
@@ -61,7 +62,7 @@ export function createFakeSyncEngine(options: FakeSyncEngineOptions = {}): SyncE
     inFlightSeqs: options.inFlightSeqs ?? [],
     quarantine,
     recovery: options.recovery ?? [],
-    log: []
+    log: options.log ?? []
   };
 
   const fakeEngine = {

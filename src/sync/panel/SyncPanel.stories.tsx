@@ -136,6 +136,31 @@ export const DiscardAsksForConfirmation: Story = {
   }
 };
 
+// B7.4: an outbox that failed to load/migrate is quarantined whole as a synthetic `seq: -1` entry
+// (`outbox.ts`'s `QuarantineStore.addRaw`) — no `changes` to summarize, no Retry (there's nothing valid to
+// resend), just Export (the raw payload) and Discard.
+const unmigratableEntry = makeQuarantineEntry({
+  unit: {
+    seq: -1,
+    createdAt: new Date().toISOString(),
+    actionType: 'UNMIGRATABLE_OUTBOX',
+    changes: [],
+    attempts: 0
+  },
+  error: { kind: 'permanent', status: 0, message: 'outbox failed to load/migrate' }
+});
+
+export const UnmigratableOutboxQuarantine: Story = {
+  decorators: [withFakeEngine(createFakeSyncEngine({ quarantine: [unmigratableEntry] }))],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText('Unreadable saved changes')).toBeInTheDocument();
+    expect(canvas.queryByText('Retry')).not.toBeInTheDocument();
+    expect(canvas.getByText('Export JSON')).toBeInTheDocument();
+    expect(canvas.getByText('Discard')).toBeInTheDocument();
+  }
+};
+
 const recoverySlot = makeRecoverySlot({
   reason: 'count-regressed',
   data: {

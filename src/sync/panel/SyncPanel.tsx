@@ -5,6 +5,7 @@ import { useSyncSnapshot, useSyncActions } from '../status';
 import { ConfirmDiscardButton } from './ConfirmDiscardButton';
 import { formatFieldValue, formatWhen } from './format';
 import { describeAction, describeChangedRecords } from './labels';
+import { LogSection } from './LogSection';
 import { RecentlyDeletedSection } from './RecentlyDeletedSection';
 import { diffRecoverySlot } from './recoveryDiff';
 import type { OutboxUnit, QuarantineEntry, RecoverySlot } from '../types';
@@ -81,7 +82,7 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
     return <p className="c-sync-panel__empty">Not connected to sync (local mode).</p>;
   }
 
-  const { status, outbox, inFlightSeqs, quarantine, recovery } = snapshot;
+  const { status, outbox, inFlightSeqs, quarantine, recovery, log } = snapshot;
 
   function exportEntry(entry: QuarantineEntry) {
     downloadJson(`sync-quarantine-${entry.unit.seq}.json`, entry);
@@ -159,54 +160,72 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
           <p className="c-sync-panel__empty">Nothing quarantined.</p>
         ) : (
           <ul className="c-sync-panel__list">
-            {quarantine.map(entry => (
-              <li
-                key={entry.unit.seq}
-                ref={entry.unit.seq === highlightSeq ? highlightRef : undefined}
-                className={clsx(
-                  'c-sync-panel__item',
-                  entry.unit.seq === highlightSeq && 'is-highlighted'
-                )}
-              >
-                <div className="c-sync-panel__item-row">
-                  <ActionLabel actionType={entry.unit.actionType} />
-                  <span className="c-sync-panel__item-meta">
-                    {unitRecordsSummary(entry.unit, data)}
-                  </span>
-                </div>
-                <div className="c-sync-panel__item-detail">
-                  {entry.error.kind}
-                  {entry.error.status ? ` · status ${entry.error.status}` : ''}
-                  {entry.error.code ? ` · ${entry.error.code}` : ''} — {entry.error.message}
-                </div>
-                <div className="c-sync-panel__item-detail">
-                  {entry.unit.changes
-                    .flatMap(c => Object.entries(c.fields))
-                    .map(([key, value]) => `${key}: ${formatFieldValue(value)}`)
-                    .join(', ') || '—'}
-                </div>
-                <div className="c-sync-panel__item-actions">
-                  <button
-                    type="button"
-                    className="c-sync-panel__button"
-                    onClick={() => actions.retryQuarantined(entry.unit.seq)}
-                  >
-                    Retry
-                  </button>
-                  <ConfirmDiscardButton
-                    className="c-sync-panel__button"
-                    onDiscard={() => actions.discardQuarantined(entry.unit.seq)}
-                  />
-                  <button
-                    type="button"
-                    className="c-sync-panel__button"
-                    onClick={() => exportEntry(entry)}
-                  >
-                    Export JSON
-                  </button>
-                </div>
-              </li>
-            ))}
+            {quarantine.map(entry => {
+              // B7.4: an outbox that failed to load/migrate is quarantined whole as a synthetic `seq: -1`
+              // entry with no `changes` to summarize (`outbox.ts`'s `QuarantineStore.addRaw`, SYNC_DESIGN
+              // §16's B5a note) — there's nothing to retry (it was never a real record write), only export
+              // (the raw value travels with the entry, see `addRaw`) and discard.
+              const isUnmigratable = entry.unit.seq === -1;
+              return (
+                <li
+                  key={
+                    entry.unit.seq === -1 ? `unmigratable-${entry.quarantinedAt}` : entry.unit.seq
+                  }
+                  ref={entry.unit.seq === highlightSeq ? highlightRef : undefined}
+                  className={clsx(
+                    'c-sync-panel__item',
+                    entry.unit.seq === highlightSeq && 'is-highlighted'
+                  )}
+                >
+                  <div className="c-sync-panel__item-row">
+                    <ActionLabel actionType={entry.unit.actionType} />
+                    <span className="c-sync-panel__item-meta">
+                      {unitRecordsSummary(entry.unit, data)}
+                    </span>
+                  </div>
+                  <div className="c-sync-panel__item-detail">
+                    {entry.error.kind}
+                    {entry.error.status ? ` · status ${entry.error.status}` : ''}
+                    {entry.error.code ? ` · ${entry.error.code}` : ''} — {entry.error.message}
+                  </div>
+                  {isUnmigratable ? (
+                    <p className="c-sync-panel__item-detail">
+                      Some saved but unsent changes couldn&rsquo;t be read back — they&rsquo;re
+                      preserved as-is in the export below, but can&rsquo;t be retried automatically.
+                    </p>
+                  ) : (
+                    <div className="c-sync-panel__item-detail">
+                      {entry.unit.changes
+                        .flatMap(c => Object.entries(c.fields))
+                        .map(([key, value]) => `${key}: ${formatFieldValue(value)}`)
+                        .join(', ') || '—'}
+                    </div>
+                  )}
+                  <div className="c-sync-panel__item-actions">
+                    {!isUnmigratable && (
+                      <button
+                        type="button"
+                        className="c-sync-panel__button"
+                        onClick={() => actions.retryQuarantined(entry.unit.seq)}
+                      >
+                        Retry
+                      </button>
+                    )}
+                    <ConfirmDiscardButton
+                      className="c-sync-panel__button"
+                      onDiscard={() => actions.discardQuarantined(entry.unit.seq)}
+                    />
+                    <button
+                      type="button"
+                      className="c-sync-panel__button"
+                      onClick={() => exportEntry(entry)}
+                    >
+                      Export JSON
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -277,6 +296,8 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
           </ul>
         )}
       </section>
+
+      <LogSection log={log} />
     </div>
   );
 }

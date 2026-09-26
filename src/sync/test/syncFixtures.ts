@@ -10,6 +10,7 @@ import type {
   SyncError,
   WireChange
 } from '../types';
+import type { SyncLogEntry } from '../engine';
 import type { ThingsData } from '../../models/types';
 
 const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
@@ -67,6 +68,13 @@ export function makeRecoverySlot(overrides: Partial<RecoverySlot> = {}): Recover
     knownCounts: overrides.knownCounts ?? { tasks: 5, projects: 2, tags: 2 },
     bannerDismissed: overrides.bannerDismissed
   };
+}
+
+export function makeLogEntries(count = 3): SyncLogEntry[] {
+  return Array.from({ length: count }, (_, i) => ({
+    at: new Date(Date.now() - (count - i) * 60 * 1000).toISOString(),
+    message: `phase -> ${i % 2 === 0 ? 'flushing' : 'idle'}`
+  }));
 }
 
 export function makeRecentlyDeletedEntry(
