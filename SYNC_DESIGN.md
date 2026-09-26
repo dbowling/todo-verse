@@ -761,6 +761,13 @@ check against `mise run dev` and the merge. Steps 1–7 are done (`964067b`, `7d
 `DevMenu`'s `mode` prop (local keeps Reset/Import, PocketBase mode keeps Export JSON and, since step 7, a
 "Sync panel" item).
 
+**B5b verified in the real app (2026-09-25):** two browser tabs against `mise run dev` stay in sync in both
+directions, and the dev menu's sync panel shows live status. The check found a crash no test caught: the engine
+called the global `setTimeout` as a method (`this.setTimeoutFn(...)`), which browsers reject with "Illegal
+invocation" while Node allows it; fixed, with a unit test that emulates the browser check. It also wired
+`SyncedApp` to the browser's `online`/`offline`/`visibilitychange`/`pagehide` events (`browserEvents.ts`), which
+the engine accepted as options but the app never passed.
+
 Step 6 (integration tests, this commit) is complete: `test/pbServer.ts`, `test/harness.ts` (a headless
 `Device` standing in for `ThingsProvider`), and `test/sync.int.test.ts`'s 13 §17.2 scenarios all pass, run 3
 times in a row with no flakes (~64s total; scenario 8's rate-limit burst is the long pole at ~34s — see

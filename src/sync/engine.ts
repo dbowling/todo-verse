@@ -186,8 +186,12 @@ export class SyncEngine {
     this.syncTarget = options.sync;
     this.getLocalData = options.getLocalData;
     this.clock = options.clock ?? { now: () => Date.now() };
-    this.setTimeoutFn = options.setTimeoutFn ?? setTimeout;
-    this.clearTimeoutFn = options.clearTimeoutFn ?? clearTimeout;
+    // Wrapped, not stored bare: browsers throw "Illegal invocation" when `setTimeout` is called as a method
+    // of another object (`this.setTimeoutFn(...)`), which Node tolerates, so the unit tests can't catch it.
+    this.setTimeoutFn =
+      options.setTimeoutFn ??
+      (((fn: () => void, ms?: number) => setTimeout(fn, ms)) as typeof setTimeout);
+    this.clearTimeoutFn = options.clearTimeoutFn ?? (timer => clearTimeout(timer));
     this.random = options.random ?? Math.random;
     this.isOnlineFn = options.isOnline ?? defaultIsOnline;
     this.generateSlotId = options.generateSlotId ?? generateId;

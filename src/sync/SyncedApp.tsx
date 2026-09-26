@@ -14,6 +14,7 @@ import type { ThingsSync } from '../state';
 import type { ThingsData } from '../models/types';
 import { devAutoLogin } from './auth';
 import { createClient } from './client';
+import { browserEvents } from './browserEvents';
 import { SyncEngine } from './engine';
 import { CacheStore } from './persist';
 import { IndexedDbStore } from './storage/indexedDb';
@@ -132,7 +133,8 @@ function SyncedInner({ pb, store, userId, initialData }: SyncedInnerProps) {
       store,
       userId,
       sync,
-      getLocalData: () => dataRef.current
+      getLocalData: () => dataRef.current,
+      ...browserEvents
     });
   }
   const engine = engineRef.current;

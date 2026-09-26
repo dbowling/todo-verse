@@ -429,3 +429,29 @@ describe('SyncEngine: errors and retry (§11)', () => {
     expect(snapshot.outbox).toHaveLength(0);
   });
 });
+
+describe('default timers', () => {
+  it('calls setTimeout/clearTimeout unbound, as browsers require', () => {
+    // Browsers throw "Illegal invocation" when `setTimeout` runs with a `this` other than the global; Node
+    // doesn't, so emulate the browser's check.
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    function strict<T extends (...args: never[]) => unknown>(real: T): T {
+      return function (this: unknown, ...args: Parameters<T>) {
+        if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+        return real(...args);
+      } as T;
+    }
+    vi.stubGlobal('setTimeout', strict(realSetTimeout));
+    vi.stubGlobal('clearTimeout', strict(realClearTimeout));
+    try {
+      const { engine } = createEngine();
+      expect(() => {
+        engine.onDataChange(EMPTY_DATA, 'local');
+        engine.onDataChange(EMPTY_DATA, 'remote');
+      }).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
