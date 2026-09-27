@@ -435,20 +435,24 @@ users east or west of UTC. Pick one convention and apply it in the mapper:
   (`pb.createBatch()`, PocketBase ≥ 0.23) — see [Outbound](#outbound) in §6, which is how the current code is
   designed to do this.
 
-### 5.6 Feature flags (F1)
+### 5.6 Feature flags (F1, F6)
 
 Two more base collections, unrelated to the `ThingsData` entities above — see
 [FEATURE_FLAGS.md §2](FEATURE_FLAGS.md#2-schema-f1) for the full design. They're **not** part of `ThingsData`,
-the W1 snapshot, or the sync outbox: they're read-only for every client and admin-write-only, so none of the
-client persistence/migration machinery in §6 applies to them.
+the W1 snapshot, or the sync outbox: `feature_flags` stays read-only for every client either way, and
+`user_feature_flags` opens up to its owner only for a flag's own override, and only when that flag is marked
+`userOptIn` (F6, FF7) — so none of the client persistence/migration machinery in §6 applies to either.
 
 #### `feature_flags` (base) — system-wide defaults
 
-| Field         | PB type | Options                                                                |
-| ------------- | ------- | ---------------------------------------------------------------------- |
-| `key`         | text    | required, max 100, pattern `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$` |
-| `enabled`     | bool    | the system-wide default                                                |
-| `description` | text    | not required, max 1000                                                 |
+| Field         | PB type | Options                                                                             |
+| ------------- | ------- | ----------------------------------------------------------------------------------- |
+| `key`         | text    | required, max 100, pattern `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$`              |
+| `enabled`     | bool    | the system-wide default                                                             |
+| `description` | text    | not required, max 1000; internal admin note                                         |
+| `userOptIn`   | bool    | not required; whether users may switch it for themselves (F6, FF7)                  |
+| `title`       | text    | not required, max 100; user-facing name, shown on Ways of working when opt-in       |
+| `details`     | text    | not required, max 2000; user-facing paragraph, shown on Ways of working when opt-in |
 
 Index: `CREATE UNIQUE INDEX idx_feature_flags_key ON feature_flags (key)`.
 
@@ -462,15 +466,18 @@ Index: `CREATE UNIQUE INDEX idx_feature_flags_key ON feature_flags (key)`.
 
 Index: `CREATE UNIQUE INDEX idx_user_feature_flags_user_flag ON user_feature_flags (user, flag)`.
 
-**API rules** (FF1 — admins only write, via the Admin UI; every client create/update/delete is `null`):
+**API rules** (FF1 — admins always write via the Admin UI; `user_feature_flags` create/update/delete opens up
+only for the owner's own override on an opt-in flag, F6):
 
-| Collection           | List / View                                         | Create / Update / Delete |
-| -------------------- | --------------------------------------------------- | ------------------------ |
-| `feature_flags`      | `@request.auth.id != ""`                            | `null` (superuser only)  |
-| `user_feature_flags` | `@request.auth.id != "" && user = @request.auth.id` | `null` (superuser only)  |
+| Collection           | List / View                                         | Create                                                                                                   | Update                                                                                                                                                                                                   | Delete                                             |
+| -------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `feature_flags`      | `@request.auth.id != ""`                            | `null` (superuser only)                                                                                  | `null` (superuser only)                                                                                                                                                                                  | `null` (superuser only)                            |
+| `user_feature_flags` | `@request.auth.id != "" && user = @request.auth.id` | `@request.auth.id != "" && @request.body.user = @request.auth.id && @request.body.flag.userOptIn = true` | `user = @request.auth.id && flag.userOptIn = true && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.flag:isset = false \|\| @request.body.flag = flag)` | `user = @request.auth.id && flag.userOptIn = true` |
 
-Seeded by the migration (`backend/migrations/1758700007_feature_flags.go`): `view.kanban` and `view.eisenhower`,
-both `enabled = false`.
+Seeded by `backend/migrations/1758700007_feature_flags.go`: `view.kanban` and `view.eisenhower`, both
+`enabled = false`. `backend/migrations/1758700008_feature_flags_opt_in.go` (F6) adds `userOptIn`/`title`/
+`details` and marks both flags opt-in with a title and details paragraph (FEATURE_FLAGS.md §6, "Ways of
+working").
 
 ---
 

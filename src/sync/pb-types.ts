@@ -99,10 +99,13 @@ export type SuperusersRecord = {
 export type FeatureFlagsRecord = {
   created: IsoAutoDateString;
   description?: string;
+  details?: string;
   enabled?: boolean;
   id: string;
   key: string;
+  title?: string;
   updated: IsoAutoDateString;
+  userOptIn?: boolean;
 };
 
 export const ProjectsStatusOptions = {

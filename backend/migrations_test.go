@@ -287,7 +287,7 @@ func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
 		t.Errorf("expected feature_flags to be a base collection, got %q", collection.Type)
 	}
 
-	for _, name := range []string{"key", "enabled", "description", "created", "updated"} {
+	for _, name := range []string{"key", "enabled", "description", "userOptIn", "title", "details", "created", "updated"} {
 		if collection.Fields.GetByName(name) == nil {
 			t.Errorf("feature_flags: expected field %q", name)
 		}
@@ -319,6 +319,24 @@ func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
 		t.Errorf("feature_flags.description Max = %d, want 1000", f.Max)
 	}
 
+	if f, ok := collection.Fields.GetByName("userOptIn").(*core.BoolField); !ok {
+		t.Error("feature_flags.userOptIn is not a bool field")
+	} else if f.Required {
+		t.Error("feature_flags.userOptIn must not be required")
+	}
+
+	if f, ok := collection.Fields.GetByName("title").(*core.TextField); !ok {
+		t.Error("feature_flags.title is not a text field")
+	} else if f.Max != 100 {
+		t.Errorf("feature_flags.title Max = %d, want 100", f.Max)
+	}
+
+	if f, ok := collection.Fields.GetByName("details").(*core.TextField); !ok {
+		t.Error("feature_flags.details is not a text field")
+	} else if f.Max != 2000 {
+		t.Errorf("feature_flags.details Max = %d, want 2000", f.Max)
+	}
+
 	if !hasIndexOn(collection, "idx_feature_flags_key") {
 		t.Error("expected a unique index on feature_flags.key")
 	}
@@ -335,7 +353,7 @@ func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
 		t.Errorf("feature_flags.deleteRule should be locked (nil / superuser-only), got %q", *collection.DeleteRule)
 	}
 
-	// Seeded flags (FEATURE_FLAGS.md §2, §6 step 1), both off.
+	// Seeded flags (FEATURE_FLAGS.md §2, §6 step 1), both off but opt-in with user-facing copy (F6).
 	for _, key := range []string{"view.kanban", "view.eisenhower"} {
 		record, err := app.FindFirstRecordByFilter("feature_flags", "key = {:key}", map[string]any{"key": key})
 		if err != nil {
@@ -344,6 +362,15 @@ func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
 		}
 		if record.GetBool("enabled") {
 			t.Errorf("seeded flag %q should be off", key)
+		}
+		if !record.GetBool("userOptIn") {
+			t.Errorf("seeded flag %q should be userOptIn (F6)", key)
+		}
+		if record.GetString("title") == "" {
+			t.Errorf("seeded flag %q should have a title (F6)", key)
+		}
+		if record.GetString("details") == "" {
+			t.Errorf("seeded flag %q should have details (F6)", key)
 		}
 	}
 }
@@ -397,15 +424,17 @@ func TestMigrationsCreateUserFeatureFlagsCollection(t *testing.T) {
 
 	assertRule(t, "user_feature_flags.listRule", collection.ListRule, "user = @request.auth.id")
 	assertRule(t, "user_feature_flags.viewRule", collection.ViewRule, "user = @request.auth.id")
-	if collection.CreateRule != nil {
-		t.Errorf("user_feature_flags.createRule should be locked (nil / superuser-only), got %q", *collection.CreateRule)
-	}
-	if collection.UpdateRule != nil {
-		t.Errorf("user_feature_flags.updateRule should be locked (nil / superuser-only), got %q", *collection.UpdateRule)
-	}
-	if collection.DeleteRule != nil {
-		t.Errorf("user_feature_flags.deleteRule should be locked (nil / superuser-only), got %q", *collection.DeleteRule)
-	}
+
+	// F6 (FEATURE_FLAGS.md §2 "Since F6", FF7): the owner may create/update/delete their own
+	// override, but only on a flag marked userOptIn.
+	assertRule(t, "user_feature_flags.createRule", collection.CreateRule,
+		"@request.auth.id != \"\" && @request.body.user = @request.auth.id && @request.body.flag.userOptIn = true")
+	assertRule(t, "user_feature_flags.updateRule", collection.UpdateRule,
+		"user = @request.auth.id && flag.userOptIn = true && "+
+			"(@request.body.user:isset = false || @request.body.user = @request.auth.id) && "+
+			"(@request.body.flag:isset = false || @request.body.flag = flag)")
+	assertRule(t, "user_feature_flags.deleteRule", collection.DeleteRule,
+		"user = @request.auth.id && flag.userOptIn = true")
 }
 
 func hasIndexOn(collection *core.Collection, indexName string) bool {

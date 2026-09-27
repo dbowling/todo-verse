@@ -29,9 +29,9 @@ func findFlag(t *testing.T, app core.App, key string) *core.Record {
 }
 
 // newUserFlagOverride creates a `user_feature_flags` override directly
-// through the Go API (not the client API - these rows can only be written by
-// a superuser in production, and the point of these tests is that the client
-// API refuses to write them at all).
+// through the Go API (not the client API - used both to seed overrides for
+// tests that only check reads, and as a baseline for the F6 write tests
+// below, which exercise the client API themselves).
 func newUserFlagOverride(t *testing.T, app core.App, idPrefix string, user, flag *core.Record, enabled bool) *core.Record {
 	t.Helper()
 	col, err := app.FindCollectionByNameOrId("user_feature_flags")
@@ -45,6 +45,28 @@ func newUserFlagOverride(t *testing.T, app core.App, idPrefix string, user, flag
 	record.Set("enabled", enabled)
 	if err := app.Save(record); err != nil {
 		t.Fatalf("failed to save user_feature_flags override: %v", err)
+	}
+	return record
+}
+
+// newAdminOnlyFlag creates a `feature_flags` record with `userOptIn = false`
+// directly through the Go API (F6, FEATURE_FLAGS.md §2 "Since F6") - the two
+// seeded flags (`view.kanban`, `view.eisenhower`) are opt-in, so the F6
+// write tests need a flag that stays admin-only to exercise the refusal
+// side of `@request.body.flag.userOptIn = true` / `flag.userOptIn = true`.
+func newAdminOnlyFlag(t *testing.T, app core.App, idPrefix, key string) *core.Record {
+	t.Helper()
+	col, err := app.FindCollectionByNameOrId("feature_flags")
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := core.NewRecord(col)
+	record.Set("id", id15(idPrefix))
+	record.Set("key", key)
+	record.Set("enabled", false)
+	record.Set("userOptIn", false)
+	if err := app.Save(record); err != nil {
+		t.Fatalf("failed to save admin-only feature_flags record: %v", err)
 	}
 	return record
 }
@@ -146,39 +168,27 @@ func TestFeatureFlagsOtherUsersOverridesInvisible(t *testing.T) {
 	})
 }
 
-// --- 4. Every client create/update/delete is refused on both collections ---
+// --- 4. feature_flags stays admin-only end to end; user_feature_flags is
+//        admin-only for an admin-only flag (F6, FEATURE_FLAGS.md §2 "Since
+//        F6") ---
 
 func TestFeatureFlagsClientWritesRefused(t *testing.T) {
-	for _, tc := range []struct {
-		collection string
-		body       map[string]any
-	}{
-		{"feature_flags", map[string]any{"key": "view.matrix", "enabled": false}},
-		{"user_feature_flags", nil}, // filled per-test below (needs a real flag id)
-	} {
-		t.Run(tc.collection+" create", func(t *testing.T) {
-			app, fx := newFixturedTestApp(t)
-			defer app.Cleanup()
+	t.Run("feature_flags create", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
 
-			body := tc.body
-			if tc.collection == "user_feature_flags" {
-				kanban := findFlag(t, app, "view.kanban")
-				body = map[string]any{"user": fx.userA.Id, "flag": kanban.Id, "enabled": true}
-			}
-
-			(&tests.ApiScenario{
-				Name:                  tc.collection + ": client CREATE refused (403, superuser only)",
-				Method:                http.MethodPost,
-				URL:                   "/api/collections/" + tc.collection + "/records",
-				Headers:               authHeader(fx.tokenA),
-				Body:                  jsonBody(t, body),
-				ExpectedStatus:        403,
-				ExpectedContent:       []string{`"status":403`},
-				TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
-				DisableTestAppCleanup: true,
-			}).Test(t)
-		})
-	}
+		(&tests.ApiScenario{
+			Name:                  "feature_flags: client CREATE refused (403, superuser only)",
+			Method:                http.MethodPost,
+			URL:                   "/api/collections/feature_flags/records",
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"key": "view.matrix", "enabled": false}),
+			ExpectedStatus:        403,
+			ExpectedContent:       []string{`"status":403`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
 
 	t.Run("feature_flags update", func(t *testing.T) {
 		app, _ := newFixturedTestApp(t)
@@ -217,38 +227,228 @@ func TestFeatureFlagsClientWritesRefused(t *testing.T) {
 		}).Test(t)
 	})
 
-	t.Run("user_feature_flags update", func(t *testing.T) {
+	t.Run("user_feature_flags create refused on an admin-only flag", func(t *testing.T) {
 		app, fx := newFixturedTestApp(t)
 		defer app.Cleanup()
-		kanban := findFlag(t, app, "view.kanban")
-		override := newUserFlagOverride(t, app, "ufoverridea0", fx.userA, kanban, true)
+		adminOnly := newAdminOnlyFlag(t, app, "ffadminonly0", "view.adminonly")
 
 		(&tests.ApiScenario{
-			Name:                  "user_feature_flags: client UPDATE refused (403, superuser only)",
-			Method:                http.MethodPatch,
-			URL:                   "/api/collections/user_feature_flags/records/" + override.Id,
+			Name:                  "user_feature_flags: client CREATE refused on an admin-only flag (403)",
+			Method:                http.MethodPost,
+			URL:                   "/api/collections/user_feature_flags/records",
 			Headers:               authHeader(fx.tokenA),
-			Body:                  jsonBody(t, map[string]any{"enabled": false}),
-			ExpectedStatus:        403,
-			ExpectedContent:       []string{`"status":403`},
+			Body:                  jsonBody(t, map[string]any{"user": fx.userA.Id, "flag": adminOnly.Id, "enabled": true}),
+			ExpectedStatus:        400,
+			ExpectedContent:       []string{`"status":400`},
 			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
 			DisableTestAppCleanup: true,
 		}).Test(t)
 	})
 
-	t.Run("user_feature_flags delete", func(t *testing.T) {
+	t.Run("user_feature_flags update refused on an admin-only flag", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		adminOnly := newAdminOnlyFlag(t, app, "ffadminonly0", "view.adminonly")
+		override := newUserFlagOverride(t, app, "ufoverridea0", fx.userA, adminOnly, true)
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: client UPDATE refused on an admin-only flag (404, updateRule gates the refetch)",
+			Method:                http.MethodPatch,
+			URL:                   "/api/collections/user_feature_flags/records/" + override.Id,
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"enabled": false}),
+			ExpectedStatus:        404,
+			ExpectedContent:       []string{`"status":404`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("user_feature_flags delete refused on an admin-only flag", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		adminOnly := newAdminOnlyFlag(t, app, "ffadminonly0", "view.adminonly")
+		override := newUserFlagOverride(t, app, "ufoverridea0", fx.userA, adminOnly, true)
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: client DELETE refused on an admin-only flag (404, deleteRule gates the lookup, even the owner)",
+			Method:                http.MethodDelete,
+			URL:                   "/api/collections/user_feature_flags/records/" + override.Id,
+			Headers:               authHeader(fx.tokenA),
+			ExpectedStatus:        404,
+			ExpectedContent:       []string{`"status":404`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+}
+
+// --- 4b. F6 (FEATURE_FLAGS.md §2 "Since F6", FF7): the owner may
+//         create/update/delete their own override on an opt-in flag ---
+
+func TestFeatureFlagsOptInOverrideWrites(t *testing.T) {
+	t.Run("owner creates an override on an opt-in flag", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		kanban := findFlag(t, app, "view.kanban")
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: owner CREATE allowed on an opt-in flag (200)",
+			Method:                http.MethodPost,
+			URL:                   "/api/collections/user_feature_flags/records",
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"user": fx.userA.Id, "flag": kanban.Id, "enabled": true}),
+			ExpectedStatus:        200,
+			ExpectedContent:       []string{`"enabled":true`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("create refused when the body's user isn't the caller", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		kanban := findFlag(t, app, "view.kanban")
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: CREATE for another user refused (400)",
+			Method:                http.MethodPost,
+			URL:                   "/api/collections/user_feature_flags/records",
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"user": fx.userB.Id, "flag": kanban.Id, "enabled": true}),
+			ExpectedStatus:        400,
+			ExpectedContent:       []string{`"status":400`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("owner updates their own override on an opt-in flag", func(t *testing.T) {
 		app, fx := newFixturedTestApp(t)
 		defer app.Cleanup()
 		kanban := findFlag(t, app, "view.kanban")
 		override := newUserFlagOverride(t, app, "ufoverridea0", fx.userA, kanban, true)
 
 		(&tests.ApiScenario{
-			Name:                  "user_feature_flags: client DELETE refused (403, superuser only, even the owner)",
+			Name:                  "user_feature_flags: owner UPDATE allowed on an opt-in flag (200)",
+			Method:                http.MethodPatch,
+			URL:                   "/api/collections/user_feature_flags/records/" + override.Id,
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"enabled": false}),
+			ExpectedStatus:        200,
+			ExpectedContent:       []string{`"enabled":false`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("update refused for another user's override", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		kanban := findFlag(t, app, "view.kanban")
+		overrideB := newUserFlagOverride(t, app, "ufoverrideb0", fx.userB, kanban, true)
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: UPDATE another user's override refused (403/404)",
+			Method:                http.MethodPatch,
+			URL:                   "/api/collections/user_feature_flags/records/" + overrideB.Id,
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"enabled": false}),
+			ExpectedStatus:        404,
+			ExpectedContent:       []string{`"status":404`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("update refused when re-pointing flag to an admin-only flag", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		kanban := findFlag(t, app, "view.kanban")
+		adminOnly := newAdminOnlyFlag(t, app, "ffadminonly0", "view.adminonly")
+		override := newUserFlagOverride(t, app, "ufoverridea0", fx.userA, kanban, true)
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: UPDATE re-pointing flag to an admin-only flag refused (404)",
+			Method:                http.MethodPatch,
+			URL:                   "/api/collections/user_feature_flags/records/" + override.Id,
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"flag": adminOnly.Id}),
+			ExpectedStatus:        404,
+			ExpectedContent:       []string{`"status":404`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("update refused when re-pointing flag to a different opt-in flag", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		kanban := findFlag(t, app, "view.kanban")
+		eisenhower := findFlag(t, app, "view.eisenhower")
+		override := newUserFlagOverride(t, app, "ufoverridea0", fx.userA, kanban, true)
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: UPDATE re-pointing flag to a different flag refused (404, even opt-in)",
+			Method:                http.MethodPatch,
+			URL:                   "/api/collections/user_feature_flags/records/" + override.Id,
+			Headers:               authHeader(fx.tokenA),
+			Body:                  jsonBody(t, map[string]any{"flag": eisenhower.Id}),
+			ExpectedStatus:        404,
+			ExpectedContent:       []string{`"status":404`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("owner deletes their own override on an opt-in flag", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		kanban := findFlag(t, app, "view.kanban")
+		override := newUserFlagOverride(t, app, "ufoverridea0", fx.userA, kanban, true)
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: owner DELETE allowed on an opt-in flag (204)",
 			Method:                http.MethodDelete,
 			URL:                   "/api/collections/user_feature_flags/records/" + override.Id,
 			Headers:               authHeader(fx.tokenA),
-			ExpectedStatus:        403,
-			ExpectedContent:       []string{`"status":403`},
+			ExpectedStatus:        204,
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("delete refused for another user's override", func(t *testing.T) {
+		app, fx := newFixturedTestApp(t)
+		defer app.Cleanup()
+		kanban := findFlag(t, app, "view.kanban")
+		overrideB := newUserFlagOverride(t, app, "ufoverrideb0", fx.userB, kanban, true)
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: DELETE another user's override refused (403/404)",
+			Method:                http.MethodDelete,
+			URL:                   "/api/collections/user_feature_flags/records/" + overrideB.Id,
+			Headers:               authHeader(fx.tokenA),
+			ExpectedStatus:        404,
+			ExpectedContent:       []string{`"status":404`},
+			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
+			DisableTestAppCleanup: true,
+		}).Test(t)
+	})
+
+	t.Run("create refused when unauthenticated", func(t *testing.T) {
+		app, _ := newFixturedTestApp(t)
+		defer app.Cleanup()
+		fx := fixturesFor(t, app)
+		kanban := findFlag(t, app, "view.kanban")
+
+		(&tests.ApiScenario{
+			Name:                  "user_feature_flags: unauthenticated CREATE refused (400)",
+			Method:                http.MethodPost,
+			URL:                   "/api/collections/user_feature_flags/records",
+			Body:                  jsonBody(t, map[string]any{"user": fx.userA.Id, "flag": kanban.Id, "enabled": true}),
+			ExpectedStatus:        400,
+			ExpectedContent:       []string{`"status":400`},
 			TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
 			DisableTestAppCleanup: true,
 		}).Test(t)

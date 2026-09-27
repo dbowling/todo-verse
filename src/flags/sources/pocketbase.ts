@@ -12,18 +12,22 @@
 
 import type PocketBase from 'pocketbase';
 import type { FlagValues } from '../evaluate';
+import type { FlagMetaValues } from '../meta';
 import { flagKeys, type FlagKey } from '../registry';
 import type { KeyValueStore } from '../../sync/storage/types';
 import { syncKey } from '../../sync/storage/types';
 import type { FeatureFlagsResponse, UserFeatureFlagsResponse } from '../../sync/pb-types';
 
-const CACHE_SCHEMA_VERSION = 1;
+// Bumped from F4's `1` when F6 added `meta` to the cached shape — an older cache fails
+// `isStoredFlagsCache` and is simply ignored (falls through to the live fetch), same as no cache at all.
+const CACHE_SCHEMA_VERSION = 2;
 
 interface StoredFlagsCache {
   schemaVersion: number;
   fetchedAt: string;
   system: FlagValues;
   user: FlagValues;
+  meta: FlagMetaValues;
 }
 
 function isStoredFlagsCache(value: unknown): value is StoredFlagsCache {
@@ -35,27 +39,37 @@ function isStoredFlagsCache(value: unknown): value is StoredFlagsCache {
     !!v.system &&
     typeof v.system === 'object' &&
     !!v.user &&
-    typeof v.user === 'object'
+    typeof v.user === 'object' &&
+    !!v.meta &&
+    typeof v.meta === 'object'
   );
 }
 
-/** Pure merge: `feature_flags` (system defaults, keyed by their own `key` field) plus one user's
- * `user_feature_flags` (which reference a flag by *record id*, not by `key` — hence the id -> key lookup
- * built from `flagsList`). Only registered keys are ever produced (FEATURE_FLAGS.md §3: "Server keys not
- * in the registry are ignored") — exported for a focused unit test that doesn't need a real PocketBase. */
+/** Pure merge: `feature_flags` (system defaults plus F6's `userOptIn`/`title`/`details`, keyed by their
+ * own `key` field) plus one user's `user_feature_flags` (which reference a flag by *record id*, not by
+ * `key` — hence the id -> key lookup built from `flagsList`). Only registered keys are ever produced for
+ * `system`/`user` (FEATURE_FLAGS.md §3: "Server keys not in the registry are ignored"); `meta` is keyed
+ * by every flag's own key regardless, since `resolveFlagMetas` (which reads it) already filters to
+ * registered keys itself. Exported for a focused unit test that doesn't need a real PocketBase. */
 export function mergeFlagRecords(
   flagsList: FeatureFlagsResponse[],
   userFlagsList: UserFeatureFlagsResponse[]
-): { system: FlagValues; user: FlagValues } {
+): { system: FlagValues; user: FlagValues; meta: FlagMetaValues } {
   const registeredKeys = new Set<string>(flagKeys);
   const idToKey = new Map<string, string>();
   const system: FlagValues = {};
+  const meta: FlagMetaValues = {};
 
   for (const record of flagsList) {
     idToKey.set(record.id, record.key);
     if (registeredKeys.has(record.key)) {
       system[record.key as FlagKey] = record.enabled;
     }
+    meta[record.key] = {
+      userOptIn: record.userOptIn,
+      title: record.title,
+      details: record.details
+    };
   }
 
   const user: FlagValues = {};
@@ -66,7 +80,7 @@ export function mergeFlagRecords(
     }
   }
 
-  return { system, user };
+  return { system, user, meta };
 }
 
 export interface FeatureFlagsSourceDeps {
@@ -78,7 +92,7 @@ export interface FeatureFlagsSourceDeps {
   /** Called with the cache on load (if any) and with every subsequent successful fetch. Never called with
    * `null`/omitted values — a fetch failure (offline, server down) just leaves the last-known values
    * (cache or previous fetch) in place, matching "an offline start uses the last known values". */
-  onValues(values: { system: FlagValues; user: FlagValues }): void;
+  onValues(values: { system: FlagValues; user: FlagValues; meta: FlagMetaValues }): void;
 }
 
 export interface FeatureFlagsSourceController {
@@ -104,7 +118,7 @@ export function createFeatureFlagsSource(
   async function loadCache(): Promise<void> {
     const raw = await deps.store.get<StoredFlagsCache>(key);
     if (stopped || !isStoredFlagsCache(raw)) return;
-    deps.onValues({ system: raw.system, user: raw.user });
+    deps.onValues({ system: raw.system, user: raw.user, meta: raw.meta });
   }
 
   async function fetchAndApply(): Promise<void> {
