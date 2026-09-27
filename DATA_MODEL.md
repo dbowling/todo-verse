@@ -435,6 +435,43 @@ users east or west of UTC. Pick one convention and apply it in the mapper:
   (`pb.createBatch()`, PocketBase ≥ 0.23) — see [Outbound](#outbound) in §6, which is how the current code is
   designed to do this.
 
+### 5.6 Feature flags (F1)
+
+Two more base collections, unrelated to the `ThingsData` entities above — see
+[FEATURE_FLAGS.md §2](FEATURE_FLAGS.md#2-schema-f1) for the full design. They're **not** part of `ThingsData`,
+the W1 snapshot, or the sync outbox: they're read-only for every client and admin-write-only, so none of the
+client persistence/migration machinery in §6 applies to them.
+
+#### `feature_flags` (base) — system-wide defaults
+
+| Field         | PB type | Options                                                                |
+| ------------- | ------- | ---------------------------------------------------------------------- |
+| `key`         | text    | required, max 100, pattern `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$` |
+| `enabled`     | bool    | the system-wide default                                                |
+| `description` | text    | not required, max 1000                                                 |
+
+Index: `CREATE UNIQUE INDEX idx_feature_flags_key ON feature_flags (key)`.
+
+#### `user_feature_flags` (base) — per-user overrides
+
+| Field     | PB type                    | Options                                   |
+| --------- | -------------------------- | ----------------------------------------- |
+| `user`    | relation → `users`         | required, maxSelect 1, cascadeDelete true |
+| `flag`    | relation → `feature_flags` | required, maxSelect 1, cascadeDelete true |
+| `enabled` | bool                       | the override for this user                |
+
+Index: `CREATE UNIQUE INDEX idx_user_feature_flags_user_flag ON user_feature_flags (user, flag)`.
+
+**API rules** (FF1 — admins only write, via the Admin UI; every client create/update/delete is `null`):
+
+| Collection           | List / View                                         | Create / Update / Delete |
+| -------------------- | --------------------------------------------------- | ------------------------ |
+| `feature_flags`      | `@request.auth.id != ""`                            | `null` (superuser only)  |
+| `user_feature_flags` | `@request.auth.id != "" && user = @request.auth.id` | `null` (superuser only)  |
+
+Seeded by the migration (`backend/migrations/1758700007_feature_flags.go`): `view.kanban` and `view.eisenhower`,
+both `enabled = false`.
+
 ---
 
 ## 6. Sync strategy

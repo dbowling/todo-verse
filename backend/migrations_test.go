@@ -274,6 +274,140 @@ func TestMigrationsAppSettings(t *testing.T) {
 	}
 }
 
+func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	collection, err := app.FindCollectionByNameOrId("feature_flags")
+	if err != nil {
+		t.Fatalf("feature_flags collection not found: %v", err)
+	}
+
+	if collection.Type != core.CollectionTypeBase {
+		t.Errorf("expected feature_flags to be a base collection, got %q", collection.Type)
+	}
+
+	for _, name := range []string{"key", "enabled", "description", "created", "updated"} {
+		if collection.Fields.GetByName(name) == nil {
+			t.Errorf("feature_flags: expected field %q", name)
+		}
+	}
+
+	if f, ok := collection.Fields.GetByName("key").(*core.TextField); !ok {
+		t.Error("feature_flags.key is not a text field")
+	} else {
+		if !f.Required {
+			t.Error("feature_flags.key must be required")
+		}
+		if f.Max != 100 {
+			t.Errorf("feature_flags.key Max = %d, want 100", f.Max)
+		}
+		if f.Pattern == "" {
+			t.Error("feature_flags.key should have a pattern")
+		}
+	}
+
+	if f, ok := collection.Fields.GetByName("enabled").(*core.BoolField); !ok {
+		t.Error("feature_flags.enabled is not a bool field")
+	} else if f.Required {
+		t.Error("feature_flags.enabled must not be required")
+	}
+
+	if f, ok := collection.Fields.GetByName("description").(*core.TextField); !ok {
+		t.Error("feature_flags.description is not a text field")
+	} else if f.Max != 1000 {
+		t.Errorf("feature_flags.description Max = %d, want 1000", f.Max)
+	}
+
+	if !hasIndexOn(collection, "idx_feature_flags_key") {
+		t.Error("expected a unique index on feature_flags.key")
+	}
+
+	assertRule(t, "feature_flags.listRule", collection.ListRule, "@request.auth.id != \"\"")
+	assertRule(t, "feature_flags.viewRule", collection.ViewRule, "@request.auth.id != \"\"")
+	if collection.CreateRule != nil {
+		t.Errorf("feature_flags.createRule should be locked (nil / superuser-only), got %q", *collection.CreateRule)
+	}
+	if collection.UpdateRule != nil {
+		t.Errorf("feature_flags.updateRule should be locked (nil / superuser-only), got %q", *collection.UpdateRule)
+	}
+	if collection.DeleteRule != nil {
+		t.Errorf("feature_flags.deleteRule should be locked (nil / superuser-only), got %q", *collection.DeleteRule)
+	}
+
+	// Seeded flags (FEATURE_FLAGS.md §2, §6 step 1), both off.
+	for _, key := range []string{"view.kanban", "view.eisenhower"} {
+		record, err := app.FindFirstRecordByFilter("feature_flags", "key = {:key}", map[string]any{"key": key})
+		if err != nil {
+			t.Errorf("expected a seeded feature_flags record for %q: %v", key, err)
+			continue
+		}
+		if record.GetBool("enabled") {
+			t.Errorf("seeded flag %q should be off", key)
+		}
+	}
+}
+
+func TestMigrationsCreateUserFeatureFlagsCollection(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	collection, err := app.FindCollectionByNameOrId("user_feature_flags")
+	if err != nil {
+		t.Fatalf("user_feature_flags collection not found: %v", err)
+	}
+
+	for _, name := range []string{"user", "flag", "enabled", "created", "updated"} {
+		if collection.Fields.GetByName(name) == nil {
+			t.Errorf("user_feature_flags: expected field %q", name)
+		}
+	}
+
+	if userField, ok := collection.Fields.GetByName("user").(*core.RelationField); !ok {
+		t.Error("user_feature_flags.user is not a relation field")
+	} else {
+		if !userField.Required {
+			t.Error("user_feature_flags.user must be required")
+		}
+		if !userField.CascadeDelete {
+			t.Error("user_feature_flags.user should cascade delete")
+		}
+	}
+
+	if flagField, ok := collection.Fields.GetByName("flag").(*core.RelationField); !ok {
+		t.Error("user_feature_flags.flag is not a relation field")
+	} else {
+		if !flagField.Required {
+			t.Error("user_feature_flags.flag must be required")
+		}
+		if !flagField.CascadeDelete {
+			t.Error("user_feature_flags.flag should cascade delete")
+		}
+	}
+
+	if f, ok := collection.Fields.GetByName("enabled").(*core.BoolField); !ok {
+		t.Error("user_feature_flags.enabled is not a bool field")
+	} else if f.Required {
+		t.Error("user_feature_flags.enabled must not be required")
+	}
+
+	if !hasIndexOn(collection, "idx_user_feature_flags_user_flag") {
+		t.Error("expected a unique (user, flag) index on user_feature_flags")
+	}
+
+	assertRule(t, "user_feature_flags.listRule", collection.ListRule, "user = @request.auth.id")
+	assertRule(t, "user_feature_flags.viewRule", collection.ViewRule, "user = @request.auth.id")
+	if collection.CreateRule != nil {
+		t.Errorf("user_feature_flags.createRule should be locked (nil / superuser-only), got %q", *collection.CreateRule)
+	}
+	if collection.UpdateRule != nil {
+		t.Errorf("user_feature_flags.updateRule should be locked (nil / superuser-only), got %q", *collection.UpdateRule)
+	}
+	if collection.DeleteRule != nil {
+		t.Errorf("user_feature_flags.deleteRule should be locked (nil / superuser-only), got %q", *collection.DeleteRule)
+	}
+}
+
 func hasIndexOn(collection *core.Collection, indexName string) bool {
 	for _, idx := range collection.Indexes {
 		if containsCI(idx, indexName) {

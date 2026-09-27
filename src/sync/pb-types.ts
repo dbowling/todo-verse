@@ -9,9 +9,11 @@ export const Collections = {
   Mfas: '_mfas',
   Otps: '_otps',
   Superusers: '_superusers',
+  FeatureFlags: 'feature_flags',
   Projects: 'projects',
   Tags: 'tags',
   Tasks: 'tasks',
+  UserFeatureFlags: 'user_feature_flags',
   Users: 'users'
 } as const;
 export type Collections = (typeof Collections)[keyof typeof Collections];
@@ -94,6 +96,15 @@ export type SuperusersRecord = {
   verified?: boolean;
 };
 
+export type FeatureFlagsRecord = {
+  created: IsoAutoDateString;
+  description?: string;
+  enabled?: boolean;
+  id: string;
+  key: string;
+  updated: IsoAutoDateString;
+};
+
 export const ProjectsStatusOptions = {
   new: 'new',
   completed: 'completed',
@@ -173,6 +184,15 @@ export type TasksRecord<Tsubtasks = unknown> = {
   when: TasksWhenOptions;
 };
 
+export type UserFeatureFlagsRecord = {
+  created: IsoAutoDateString;
+  enabled?: boolean;
+  flag: RecordIdString;
+  id: string;
+  updated: IsoAutoDateString;
+  user: RecordIdString;
+};
+
 export type UsersRecord = {
   avatar?: FileNameString;
   created: IsoAutoDateString;
@@ -195,12 +215,16 @@ export type MfasResponse<Texpand = unknown> = Required<MfasRecord> & BaseSystemF
 export type OtpsResponse<Texpand = unknown> = Required<OtpsRecord> & BaseSystemFields<Texpand>;
 export type SuperusersResponse<Texpand = unknown> = Required<SuperusersRecord> &
   AuthSystemFields<Texpand>;
+export type FeatureFlagsResponse<Texpand = unknown> = Required<FeatureFlagsRecord> &
+  BaseSystemFields<Texpand>;
 export type ProjectsResponse<Texpand = unknown> = Required<ProjectsRecord> &
   BaseSystemFields<Texpand>;
 export type TagsResponse<Texpand = unknown> = Required<TagsRecord> & BaseSystemFields<Texpand>;
 export type TasksResponse<Tsubtasks = unknown, Texpand = unknown> = Required<
   TasksRecord<Tsubtasks>
 > &
+  BaseSystemFields<Texpand>;
+export type UserFeatureFlagsResponse<Texpand = unknown> = Required<UserFeatureFlagsRecord> &
   BaseSystemFields<Texpand>;
 export type UsersResponse<Texpand = unknown> = Required<UsersRecord> & AuthSystemFields<Texpand>;
 
@@ -212,9 +236,11 @@ export type CollectionRecords = {
   _mfas: MfasRecord;
   _otps: OtpsRecord;
   _superusers: SuperusersRecord;
+  feature_flags: FeatureFlagsRecord;
   projects: ProjectsRecord;
   tags: TagsRecord;
   tasks: TasksRecord;
+  user_feature_flags: UserFeatureFlagsRecord;
   users: UsersRecord;
 };
 
@@ -224,9 +250,11 @@ export type CollectionResponses = {
   _mfas: MfasResponse;
   _otps: OtpsResponse;
   _superusers: SuperusersResponse;
+  feature_flags: FeatureFlagsResponse;
   projects: ProjectsResponse;
   tags: TagsResponse;
   tasks: TasksResponse;
+  user_feature_flags: UserFeatureFlagsResponse;
   users: UsersResponse;
 };
 
