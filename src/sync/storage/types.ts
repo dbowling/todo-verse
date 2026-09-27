@@ -13,8 +13,10 @@ export interface KeyValueStore {
   keys(prefix: string): Promise<string[]>;
 }
 
-/** The five things a signed-in user's sync state is split across (SYNC_DESIGN §7). */
-export type SyncStorageKey = 'cache' | 'outbox' | 'meta' | 'quarantine' | 'recovery';
+/** The things a signed-in user's sync state is split across (SYNC_DESIGN §7). `flags` is F4
+ * (FEATURE_FLAGS.md §3): the cached `feature_flags`/`user_feature_flags` merge, namespaced the same way as
+ * everything else so `SyncEngine.logoutAndErase()`'s prefix delete removes it along with the rest. */
+export type SyncStorageKey = 'cache' | 'outbox' | 'meta' | 'quarantine' | 'recovery' | 'flags';
 
 /** Namespaces a per-user sync key: `toverse.sync.v1.<userId>.<key>`. */
 export function syncKey(userId: string, key: SyncStorageKey): string {

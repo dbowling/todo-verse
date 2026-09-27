@@ -189,6 +189,10 @@ export class SyncEngine {
   private generation = 0;
 
   private readonly listeners = new Set<() => void>();
+  /** F4 (FEATURE_FLAGS.md §3): listeners for this engine's own `PB_CONNECT` (see the `onConnect` callback
+   * passed to `createInbound` in `start()`), so a caller outside the engine — the feature-flags PocketBase
+   * source — can refetch "the same way sync does" without the engine knowing anything about flags. */
+  private readonly connectListeners = new Set<() => void>();
   private snapshot: SyncSnapshot;
   private removeListeners: Array<() => void> = [];
 
@@ -302,6 +306,7 @@ export class SyncEngine {
           this.realtimeRetryTimer = null;
         }
         this.resync?.trigger('connect');
+        for (const listener of this.connectListeners) listener();
       }
     });
 
@@ -477,6 +482,15 @@ export class SyncEngine {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** F4: fires on every `PB_CONNECT` this engine's own inbound connection sees, including the first —
+   * exactly the same trigger `resync.ts` uses (§10.1) — so a caller can recover from a dropped connection
+   * "the same way sync does" without depending on the engine's internal state machine at all. Returns an
+   * unsubscribe function. */
+  onConnect(listener: () => void): () => void {
+    this.connectListeners.add(listener);
+    return () => this.connectListeners.delete(listener);
   }
 
   getSnapshot(): SyncSnapshot {

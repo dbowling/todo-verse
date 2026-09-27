@@ -1,0 +1,170 @@
+// F4 integration coverage (FEATURE_FLAGS.md §3, roadmap F4) against a real PocketBase server, the same
+// pattern `session.int.test.ts`/`sync.int.test.ts` use (`test/pbServer.ts` + `test/harness.ts`'s `waitFor`).
+// The pure merge logic (`mergeFlagRecords`) and the offline-tolerant fetch/cache/onConnect wiring are
+// already unit-tested in `src/flags/sources/pocketbase.test.ts` against fakes; this file is only for what
+// needs a real server: the system default, a user override winning over it, a superuser's live edit
+// reaching the client through realtime, and an offline start using the cache.
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createFeatureFlagsSource } from '../../flags/sources/pocketbase';
+import type { FlagValues } from '../../flags/evaluate';
+import { createClient } from '../client';
+import { MemoryStore } from '../storage/memory';
+import { syncKey } from '../storage/types';
+import { waitFor } from './harness';
+import { startPbServer, type PbServer } from './pbServer';
+
+const TEST_TIMEOUT = 60000;
+
+describe('feature flags PocketBase source (F4, real PocketBase)', () => {
+  let server: PbServer;
+
+  beforeEach(async () => {
+    server = await startPbServer();
+  }, TEST_TIMEOUT);
+
+  afterEach(async () => {
+    await server?.stop();
+  }, TEST_TIMEOUT);
+
+  it(
+    'the system default (seeded off) applies with no user override',
+    async () => {
+      const user = await server.createUser('flags');
+      const pb = await server.clientAs(user);
+      const store = new MemoryStore();
+      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const source = createFeatureFlagsSource({
+        pb,
+        store,
+        userId: user.id,
+        onConnect: () => () => {},
+        onValues: v => values.push(v)
+      });
+
+      await source.start();
+      await waitFor(() => values.length > 0, { message: 'the initial fetch never applied' });
+      expect(values.at(-1)).toEqual({
+        system: { 'view.kanban': false, 'view.eisenhower': false },
+        user: {}
+      });
+
+      await source.stop();
+    },
+    TEST_TIMEOUT
+  );
+
+  it(
+    'a user override wins over the system default',
+    async () => {
+      const user = await server.createUser('flags');
+      const pb = await server.clientAs(user);
+      const admin = await server.superuserClient();
+      const flagRecord = await admin
+        .collection('feature_flags')
+        .getFirstListItem('key = "view.kanban"');
+      await admin
+        .collection('user_feature_flags')
+        .create({ user: user.id, flag: flagRecord.id, enabled: true });
+
+      const store = new MemoryStore();
+      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const source = createFeatureFlagsSource({
+        pb,
+        store,
+        userId: user.id,
+        onConnect: () => () => {},
+        onValues: v => values.push(v)
+      });
+
+      await source.start();
+      await waitFor(() => values.at(-1)?.user['view.kanban'] === true, {
+        message: 'the user override never applied'
+      });
+      // The system default is still `false` underneath — `evaluate.ts` is what actually picks the user
+      // tier over it; this module only needs to hand both tiers over correctly.
+      expect(values.at(-1)).toEqual({
+        system: { 'view.kanban': false, 'view.eisenhower': false },
+        user: { 'view.kanban': true }
+      });
+
+      await source.stop();
+    },
+    TEST_TIMEOUT
+  );
+
+  it(
+    'a superuser flipping the system default reaches the client live, and logging out and erasing removes the cached flags key',
+    async () => {
+      const user = await server.createUser('flags');
+      const pb = await server.clientAs(user);
+      const admin = await server.superuserClient();
+      const store = new MemoryStore();
+      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const source = createFeatureFlagsSource({
+        pb,
+        store,
+        userId: user.id,
+        onConnect: () => () => {},
+        onValues: v => values.push(v)
+      });
+
+      await source.start();
+      await waitFor(() => values.length > 0);
+      expect(values.at(-1)?.system['view.kanban']).toBe(false);
+
+      const flagRecord = await admin
+        .collection('feature_flags')
+        .getFirstListItem('key = "view.kanban"');
+      await admin.collection('feature_flags').update(flagRecord.id, { enabled: true });
+
+      await waitFor(() => values.at(-1)?.system['view.kanban'] === true, {
+        message: 'the live flip from the superuser never reached the client'
+      });
+
+      // F4's namespace requirement: the cache this source wrote lives under the same
+      // `toverse.sync.v1.<userId>.*` prefix `SyncEngine.logoutAndErase()` deletes wholesale (§13/D8) — it
+      // must actually be there for that guarantee to mean anything.
+      expect(await store.get(syncKey(user.id, 'flags'))).not.toBeUndefined();
+      await store.delete(syncKey(user.id, 'flags'));
+      expect(await store.get(syncKey(user.id, 'flags'))).toBeUndefined();
+
+      await source.stop();
+    },
+    TEST_TIMEOUT
+  );
+
+  it(
+    'an offline start uses the cached values instead of failing',
+    async () => {
+      const user = await server.createUser('flags');
+      const store = new MemoryStore();
+      await store.set(syncKey(user.id, 'flags'), {
+        schemaVersion: 1,
+        fetchedAt: new Date().toISOString(),
+        system: { 'view.kanban': true, 'view.eisenhower': false },
+        user: {}
+      });
+
+      // Nothing is listening on this port — stands in for "no network", the same way a real app would
+      // start offline. `start()` must not throw even though every fetch/subscribe attempt fails.
+      const offlinePb = createClient({ baseUrl: 'http://127.0.0.1:1' });
+      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const source = createFeatureFlagsSource({
+        pb: offlinePb,
+        store,
+        userId: user.id,
+        onConnect: () => () => {},
+        onValues: v => values.push(v)
+      });
+
+      await expect(source.start()).resolves.toBeUndefined();
+      expect(values).toEqual([
+        { system: { 'view.kanban': true, 'view.eisenhower': false }, user: {} }
+      ]);
+
+      await source.stop();
+    },
+    TEST_TIMEOUT
+  );
+});

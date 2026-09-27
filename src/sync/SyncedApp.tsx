@@ -24,6 +24,8 @@ import { DevMenu } from '../persistence/DevMenu';
 import { ThingsProvider } from '../state';
 import type { ThingsSync } from '../state';
 import type { ThingsData } from '../models/types';
+import { useFlagsControl } from '../flags/FlagsRoot';
+import { createFeatureFlagsSource } from '../flags/sources/pocketbase';
 import { devAutoLogin } from './auth';
 import { createClient } from './client';
 import { browserEvents } from './browserEvents';
@@ -161,6 +163,7 @@ interface SyncedInnerProps {
 function SyncedInner({ pb, store, userId, initialData, onUserSignedIn }: SyncedInnerProps) {
   const syncRef = useRef<ThingsSync>(null);
   const dataRef = useRef<ThingsData>(initialData);
+  const flagsControl = useFlagsControl();
 
   // A stable proxy: `SyncEngine` is constructed once (below) and needs a `ThingsSync` handle before
   // `ThingsProvider` — and therefore `syncRef.current` — exists. Every method just dereferences the ref at
@@ -197,6 +200,25 @@ function SyncedInner({ pb, store, userId, initialData, onUserSignedIn }: SyncedI
       void engine.stop();
     };
   }, [engine]);
+
+  // F4 (FEATURE_FLAGS.md §3): the PocketBase feature-flags source, keyed to this same `userId`/`engine`
+  // pair — recreated (and its predecessor's `stop()` called) whenever either does, matching the data sync
+  // engine's own lifecycle exactly. `setPbFlags` pushes into `FlagsRoot`'s state (above `SyncedApp`
+  // entirely), which is what makes `useFlag`/`useFlags` anywhere in the tree see the merged values.
+  useEffect(() => {
+    const source = createFeatureFlagsSource({
+      pb,
+      store,
+      userId,
+      onConnect: listener => engine.onConnect(listener),
+      onValues: values => flagsControl.setPbFlags(values)
+    });
+    void source.start();
+    return () => {
+      void source.stop();
+      flagsControl.setPbFlags(null);
+    };
+  }, [pb, store, userId, engine, flagsControl]);
 
   // Reads the engine's own phase directly (not through `useSyncStatus()`, which reads `SyncContext` — this
   // component is what *provides* that context below, so it can't also consume it from the same subtree)

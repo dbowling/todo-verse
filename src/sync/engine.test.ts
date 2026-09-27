@@ -240,6 +240,27 @@ describe('SyncEngine: start/state machine', () => {
     await engine.onLocalChange(localChange('t1'));
     expect(engine.getSnapshot().outbox).toHaveLength(1);
   });
+
+  // F4 (FEATURE_FLAGS.md §3): `onConnect` is the small hook the flags PocketBase source uses to refetch
+  // "the same way sync does" (§10.1's PB_CONNECT trigger), without reaching into the engine's internals.
+  it('onConnect fires a subscribed listener on every PB_CONNECT, including the first, until unsubscribed', async () => {
+    const { engine, fake } = createEngine();
+    const listener = vi.fn();
+    const unsubscribe = engine.onConnect(listener);
+
+    const startPromise = engine.start();
+    await vi.advanceTimersByTimeAsync(0);
+    await startPromise;
+    fake.fireConnect();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    fake.fireConnect('c2');
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    fake.fireConnect('c3');
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('SyncEngine: persistence ordering', () => {
