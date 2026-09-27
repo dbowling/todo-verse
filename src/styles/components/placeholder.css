@@ -57,3 +57,14 @@
     margin-right: rem(8px);
   }
 }
+
+/* K1 (VIEWS_SPEC.md §1.6): stand-in for the board while it doesn't exist yet (`BoardPlaceholder.tsx`).
+   K2 removes this along with the component. */
+.c-board-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(0, 0, 0, 0.35);
+  font-size: rem(16px);
+}
