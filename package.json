@@ -16,7 +16,8 @@
     "test:storybook": "vitest run --project storybook",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "chromatic": "chromatic --exit-zero-on-changes"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -45,6 +46,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "@vitest/browser-playwright": "^4.1.11",
     "@vitest/coverage-v8": "^4.1.11",
+    "chromatic": "^18.9.5",
     "eventsource": "^5.1.2",
     "fake-indexeddb": "^6.2.5",
     "playwright": "^1.63.0",
