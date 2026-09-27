@@ -185,11 +185,12 @@ export const DesktopRegression: Story = {
     const item = canvasElement.querySelector('.js-item') as HTMLElement;
 
     fireEvent.mouseDown(item);
-    expect(item.className).toContain('is-selected');
+    await waitFor(() => expect(item.className).toContain('is-selected'));
 
     fireEvent.doubleClick(item);
-    const input = canvasElement.querySelector('[data-test-task-name-input]');
-    expect(input).toBeInTheDocument();
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-test-task-name-input]')).toBeInTheDocument()
+    );
   }
 };
 

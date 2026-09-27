@@ -39,20 +39,21 @@ awaiting refinement; add to it when you notice one).
 
 ## Commands
 
-| Command               | When                                                                           |
-| --------------------- | ------------------------------------------------------------------------------ |
-| `npm run storybook`   | Building/previewing a component in isolation, in-memory data, no backend       |
-| `mise run dev`        | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded         |
-| `npm run tauri dev`   | Mac app against the same local PocketBase (see `src-tauri/CLAUDE.md`)          |
-| `npm run tauri build` | Release `.app`/`.dmg` (see `src-tauri/CLAUDE.md`)                              |
-| `mise run backend`    | PocketBase only (`go run . serve`)                                             |
-| `mise run seed`       | Load dev superuser/user + fixtures into the local PocketBase                   |
-| `mise run reset`      | Wipe local PocketBase data, then reseed                                        |
-| `mise run typegen`    | Regenerate `src/sync/pb-types.ts` from the schema                              |
-| `npm run typecheck`   | `tsc --noEmit` on the app, plus `tsconfig.node.json`                           |
-| `npm test`            | `vitest run` — unit tests and every story, headless, once (no watch)           |
-| `npm run format`      | Prettier write (rarely needed manually — see the PostToolUse hook below)       |
-| `mise run check`      | **Everything above that gates a task as done.** Run this before reporting done |
+| Command                        | When                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `npm run storybook`            | Building/previewing a component in isolation, in-memory data, no backend        |
+| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded          |
+| `npm run tauri dev`            | Mac app against the same local PocketBase (see `src-tauri/CLAUDE.md`)           |
+| `npm run tauri build`          | Release `.app`/`.dmg` (see `src-tauri/CLAUDE.md`)                               |
+| `mise run backend`             | PocketBase only (`go run . serve`)                                              |
+| `mise run seed`                | Load dev superuser/user + fixtures into the local PocketBase                    |
+| `mise run reset`               | Wipe local PocketBase data, then reseed                                         |
+| `mise run typegen`             | Regenerate `src/sync/pb-types.ts` from the schema                               |
+| `npm run typecheck`            | `tsc --noEmit` on the app, plus `tsconfig.node.json`                            |
+| `npm test`                     | `vitest run` — unit tests and every story, headless, once (no watch)            |
+| `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic) |
+| `npm run format`               | Prettier write (rarely needed manually — see the PostToolUse hook below)        |
+| `mise run check`               | **Everything above that gates a task as done.** Run this before reporting done  |
 
 **Definition of done: `mise run check` passes.**
 

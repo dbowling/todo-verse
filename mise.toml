@@ -13,7 +13,7 @@ PB_PORT = "{{env.PB_PORT | default(value='8090')}}"
 PB_DATA_DIR = "{{env.PB_DATA_DIR | default(value=config_root ~ '/backend/pb_data')}}"
 
 [tasks.check]
-description = "Everything that must pass before a task is done: typecheck, tests, format, go test, and the pb-types.ts drift check."
+description = "Everything that must pass before a task is done: typecheck, tests, the built-Storybook story check, format, go test, and the pb-types.ts drift check."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -23,6 +23,9 @@ npm run typecheck
 
 echo "==> test (unit + storybook, non-watch)"
 npm test
+
+echo "==> storybook build + render every story from it (what Chromatic sees; ROADMAP Q1)"
+npm run test:storybook-build
 
 echo "==> format:check"
 npm run format:check

@@ -7,6 +7,7 @@ import { isProcessed } from '../../models/selectors';
 import { useThings } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsList } from './ItemsList';
+import { waitForDropTarget } from '../../test/drag';
 
 const mixedItems: Item[] = sortByOrder([
   projects.find(project => project.id === 'prjwebsite00000')!,
@@ -116,7 +117,7 @@ export const CompletionLingersThenAnimatesOut: Story = {
     fireEvent.click(checkbox);
 
     // Checked and still present right after the click — the write hasn't landed yet.
-    expect(checkbox).toHaveClass('is-checked');
+    await waitFor(() => expect(checkbox).toHaveClass('is-checked'));
     expect(canvasElement.querySelector('[data-item-id="tskstandup00000"]')).toBeInTheDocument();
 
     await waitFor(
@@ -143,10 +144,10 @@ export const SecondClickCancelsCompletionLinger: Story = {
     const row = canvasElement.querySelector('[data-item-id="tskstandup00000"]') as HTMLElement;
     const checkbox = row.querySelector('.js-checkbox') as HTMLElement;
     fireEvent.click(checkbox);
-    expect(checkbox).toHaveClass('is-checked');
+    await waitFor(() => expect(checkbox).toHaveClass('is-checked'));
 
     fireEvent.click(checkbox);
-    expect(checkbox).not.toHaveClass('is-checked');
+    await waitFor(() => expect(checkbox).not.toHaveClass('is-checked'));
 
     await new Promise(resolve => setTimeout(resolve, 700));
     expect(canvasElement.querySelector('[data-item-id="tskstandup00000"]')).toBeInTheDocument();
@@ -207,6 +208,7 @@ export const MouseDragReorders: Story = {
       clientX: secondRect.x + 10,
       clientY: secondRect.y + secondRect.height - 2
     });
+    await waitForDropTarget(second);
     fireEvent.mouseUp(document);
 
     await waitFor(() =>

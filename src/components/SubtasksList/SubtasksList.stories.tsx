@@ -4,6 +4,7 @@ import { expect, fireEvent, fn, waitFor } from 'storybook/test';
 import type { Subtask } from '../../models/types';
 import { sampleTaskWithSubtasks } from '../../fixtures/sampleData';
 import { SubtasksList } from './SubtasksList';
+import { waitForDropTarget } from '../../test/drag';
 
 const sampleItems: Subtask[] = sampleTaskWithSubtasks.subtasks;
 
@@ -90,6 +91,7 @@ export const MouseDragReorders: Story = {
       clientX: secondRect.x + 5,
       clientY: secondRect.y + secondRect.height - 2
     });
+    await waitForDropTarget(second);
     fireEvent.mouseUp(document);
 
     await waitFor(() =>

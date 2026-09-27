@@ -17,7 +17,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "tauri": "tauri",
-    "chromatic": "chromatic --exit-zero-on-changes"
+    "chromatic": "chromatic --exit-zero-on-changes",
+    "test:storybook-build": "storybook build --quiet && node scripts/check-storybook-build.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -1,0 +1,26 @@
+# Runs `mise run check` (CLAUDE.md's definition of done) on every push and pull request: typecheck, unit and
+# story tests, the built-Storybook story check (ROADMAP Q1), format, go test and the pb-types.ts drift check.
+name: 'Check'
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v6
+      # Only Node and Go: Rust is for the Tauri shell, which `check` doesn't build.
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: 'node go'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: mise run check

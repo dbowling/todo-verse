@@ -28,12 +28,13 @@ npm ci
 
 ## Commands
 
-| Command             | What it does                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `mise run check`    | Everything that gates a task as done: typecheck, tests, format check, Go tests, and the generated-types drift check |
-| `mise run dev`      | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                                              |
-| `npm run storybook` | Storybook (http://localhost:6006), in-memory data, no backend needed                                                |
-| `npm test`          | `vitest run` — unit tests and every story, headless, once                                                           |
+| Command                        | What it does                                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mise run check`               | Everything that gates a task as done: typecheck, tests, built-Storybook story check, format check, Go tests, and the generated-types drift check |
+| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                                                                           |
+| `npm run storybook`            | Storybook (http://localhost:6006), in-memory data, no backend needed                                                                             |
+| `npm test`                     | `vitest run` — unit tests and every story, headless, once                                                                                        |
+| `npm run test:storybook-build` | Build Storybook, then render every story from the build in headless Chromium (what Chromatic sees)                                               |
 
 See [`CLAUDE.md`](CLAUDE.md) for the full command reference, directory map and conventions (agents and humans
 both start there), and [`ROADMAP.md`](ROADMAP.md) for the local-development setup and the plan.

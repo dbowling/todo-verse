@@ -151,12 +151,15 @@ export const Compact: Story = {
   globals: { viewport: { value: 'iphone16' } },
   decorators: [withTaskDraft(sampleTask)],
   play: async ({ canvasElement, args }) => {
+    // The Done button only renders once the compact layout is detected, which can land a render later.
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-test-task-form-done]')).toBeInTheDocument()
+    );
     const doneButton = canvasElement.querySelector(
       '[data-test-task-form-done]'
     ) as HTMLButtonElement;
-    expect(doneButton).toBeInTheDocument();
 
     doneButton.click();
-    expect(args.stopEditing).toHaveBeenCalled();
+    await waitFor(() => expect(args.stopEditing).toHaveBeenCalled());
   }
 };

@@ -157,7 +157,7 @@ export const DesktopRegression: Story = {
     const item = canvasElement.querySelector('.js-item') as HTMLElement;
 
     fireEvent.mouseDown(item);
-    expect(item.className).toContain('is-selected');
+    await waitFor(() => expect(item.className).toContain('is-selected'));
 
     fireEvent.doubleClick(item);
     await waitFor(() => {

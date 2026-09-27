@@ -4,6 +4,7 @@ import { SidebarNav } from './SidebarNav';
 import { Drawer } from '../Drawer';
 import { sampleData } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
+import { waitForDropTarget } from '../../test/drag';
 
 function SidebarContainer({ children }: { children: React.ReactNode }) {
   return <div className="l-container__sidebar">{children}</div>;
@@ -109,6 +110,7 @@ export const MouseDragReorders: Story = {
       clientX: secondRect.x + 10,
       clientY: secondRect.y + secondRect.height - 2
     });
+    await waitForDropTarget(second);
     fireEvent.mouseUp(document);
 
     await waitFor(() =>
