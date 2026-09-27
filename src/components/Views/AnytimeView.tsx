@@ -9,6 +9,7 @@ import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
 import { ProgressPie } from '../ProgressPie';
+import { ViewSwitcherSlot } from './ViewSwitcherSlot';
 import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/anytime.hbs` + `../app/controllers/anytime.js`.
@@ -20,7 +21,7 @@ export function AnytimeView() {
   const anytimeProjects = sortByOrder(view.anytimeProjects);
 
   return (
-    <AppMain folder="anytime" hasContent={view.hasContent}>
+    <AppMain folder="anytime" hasContent={view.hasContent} switcherSlot={<ViewSwitcherSlot />}>
       {selectBetween => (
         <>
           <div className="c-folder__group">

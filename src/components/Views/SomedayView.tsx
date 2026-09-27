@@ -10,6 +10,7 @@ import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
 import { ProgressPie } from '../ProgressPie';
+import { ViewSwitcherSlot } from './ViewSwitcherSlot';
 import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/someday.hbs` + `../app/controllers/someday.js`.
@@ -23,7 +24,7 @@ export function SomedayView() {
   const activeProjects = sortByOrder(view.activeProjects);
 
   return (
-    <AppMain folder="someday" hasContent={view.hasContent}>
+    <AppMain folder="someday" hasContent={view.hasContent} switcherSlot={<ViewSwitcherSlot />}>
       {selectBetween => (
         <>
           <div className="c-folder__group">

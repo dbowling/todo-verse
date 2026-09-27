@@ -3,6 +3,7 @@ import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
+import { ViewSwitcherSlot } from './ViewSwitcherSlot';
 import { groupPreserveOrder } from './viewHelpers';
 
 // Ports `../app/templates/upcoming.hbs` + `../app/controllers/upcoming.js`.
@@ -17,7 +18,7 @@ export function UpcomingView() {
   const groups = groupPreserveOrder(sorted, upcomingGroup);
 
   return (
-    <AppMain folder="upcoming" hasContent={items.length > 0}>
+    <AppMain folder="upcoming" hasContent={items.length > 0} switcherSlot={<ViewSwitcherSlot />}>
       {selectBetween => (
         <>
           {groups.map(([groupName, groupItems]) => (

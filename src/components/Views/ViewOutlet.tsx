@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { m } from 'motion/react';
 import { durations, easings } from '../../motion';
+import type { ViewRegistryEntry } from '../../flags/guards';
 import { useThings } from '../../state';
+import { GuardedView } from './GuardedView';
 import { InboxView } from './InboxView';
 import { TodayView } from './TodayView';
 import { UpcomingView } from './UpcomingView';
@@ -10,6 +12,22 @@ import { SomedayView } from './SomedayView';
 import { LogbookView } from './LogbookView';
 import { TrashView } from './TrashView';
 import { ProjectView } from './ProjectView';
+
+// F5 (FEATURE_FLAGS.md §4): "ViewOutlet's view registry accepts an optional flag and falls back to the
+// list form when it's off." K0 scopes an eventual Kanban board to these five views (reachable from the
+// switcher in each of their headers); `logbook`/`trash` have no alternate form and so no entry here at
+// all — `GuardedView` behaves identically to a plain render when `flag`/`Alt` are both absent, so nothing
+// changes today (`Alt` is `undefined` everywhere until K1 ships a board component to plug in).
+const SIMPLE_VIEW_REGISTRY: Record<
+  'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday',
+  ViewRegistryEntry<ComponentType>
+> = {
+  inbox: { flag: 'view.kanban', List: InboxView },
+  today: { flag: 'view.kanban', List: TodayView },
+  upcoming: { flag: 'view.kanban', List: UpcomingView },
+  anytime: { flag: 'view.kanban', List: AnytimeView },
+  someday: { flag: 'view.kanban', List: SomedayView }
+};
 
 // Picks the current view (`useThings().view`, replacing the Ember router/`{{outlet}}`) and renders the
 // matching view component.
@@ -30,19 +48,11 @@ export function ViewOutlet() {
   } else {
     switch (view) {
       case 'inbox':
-        content = <InboxView />;
-        break;
       case 'today':
-        content = <TodayView />;
-        break;
       case 'upcoming':
-        content = <UpcomingView />;
-        break;
       case 'anytime':
-        content = <AnytimeView />;
-        break;
       case 'someday':
-        content = <SomedayView />;
+        content = <GuardedView {...SIMPLE_VIEW_REGISTRY[view]} />;
         break;
       case 'logbook':
         content = <LogbookView />;

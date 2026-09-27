@@ -28,6 +28,7 @@ import { WhenOptions } from '../WhenOptions';
 import { DeadlineOptions } from '../DeadlineOptions';
 import { AppHeader } from '../AppHeader';
 import { Drawer } from '../Drawer';
+import { ViewSwitcherSlot } from '../Views/ViewSwitcherSlot';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
 // plus the modal wiring from `../app/templates/application.hbs` (`{{#from-elsewhere name="modal"}}`).
@@ -49,6 +50,12 @@ import { Drawer } from '../Drawer';
 // `view` changes.
 
 const EXCLUDED_CREATE_TASK_VIEWS = new Set(['upcoming', 'logbook', 'trash']);
+
+// F5 (FEATURE_FLAGS.md §4): the views K0 scopes an eventual Kanban board to — matches
+// `ViewOutlet.tsx`'s `SIMPLE_VIEW_REGISTRY` keys, which is where the switcher would actually change
+// anything once K1 ships a board. `AppMain`'s own `switcherSlot` prop (the regular layout) uses the same
+// set, one view component at a time (`TodayView.tsx` etc.).
+const VIEW_SWITCHER_VIEWS = new Set(['inbox', 'today', 'upcoming', 'anytime', 'someday']);
 
 function useFloatingButtonTooltip() {
   const [isOpen, setIsOpen] = useState(false);
@@ -335,6 +342,11 @@ export function AppContainer({
                 : viewTitle(view, data)
             }
             onMenuClick={() => setIsDrawerOpen(true)}
+            switcherSlot={
+              typeof view === 'string' && VIEW_SWITCHER_VIEWS.has(view) ? (
+                <ViewSwitcherSlot />
+              ) : undefined
+            }
             rightSlot={
               // MOBILE_SPEC.md §5.2: "Select" enters selection mode (compact only — regular layouts
               // never enter it, mouse users already have cmd/shift); once in it, "Select All" and

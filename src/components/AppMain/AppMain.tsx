@@ -77,11 +77,21 @@ export interface AppMainProps {
   folder: PlaceholderFolder;
   project?: Project | null;
   hasContent: boolean;
+  /** F5 (FEATURE_FLAGS.md §4): the list header's view-switcher slot. Passed only by the views K0 scopes an
+   * eventual Kanban board to (`<ViewSwitcherSlot />` — see `TodayView.tsx` etc.); left `undefined`
+   * elsewhere (a project, Logbook or Trash), so nothing renders there, same as today. */
+  switcherSlot?: ReactNode;
   /** `as |selectBetween|` — render prop receiving the "select between" action to thread through `ItemsList`. */
   children: (selectBetween: (element: HTMLElement) => void) => ReactNode;
 }
 
-export function AppMain({ folder, project = null, hasContent, children }: AppMainProps) {
+export function AppMain({
+  folder,
+  project = null,
+  hasContent,
+  switcherSlot,
+  children
+}: AppMainProps) {
   const { data, view, setView, actions, now } = useThings();
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
@@ -280,6 +290,8 @@ export function AppMain({ folder, project = null, hasContent, children }: AppMai
         )}
 
         {tags.length > 0 && <TagsFilter tags={tags} />}
+
+        {switcherSlot}
       </div>
 
       <AnimatePresence mode="wait" initial={false}>
