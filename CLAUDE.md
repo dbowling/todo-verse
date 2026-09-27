@@ -33,8 +33,9 @@ deploy/                       Caddyfile, systemd unit, backup script (deferred, 
 Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan and task status), `CONVERSION_SPEC.md` (component
 conventions), `DATA_MODEL.md` (entities, business rules, PocketBase schema, sync strategy), `MOBILE_SPEC.md` (compact
 layout and touch behavior, drives A4), `UX_IMPROVEMENTS.md` (motion UX plan, Track M), `SYNC_DESIGN.md` (sync engine
-design, B4), `src/sync/README.md` (how sync works, start here). Planned by the feature epics in `ROADMAP.md`:
-`FEATURE_FLAGS.md` (task F0) and `VIEWS_SPEC.md` (tasks K0, E0).
+design, B4), `src/sync/README.md` (how sync works, start here). `FEATURE_FLAGS.md` (feature flag
+design, F0), `VIEWS_SPEC.md` (Kanban and matrix views, written by K0 and E0), `UX_PROBLEMS.md` (known UX problems
+awaiting refinement; add to it when you notice one).
 
 ## Commands
 
