@@ -7,6 +7,14 @@
 
 _To be written by K0._
 
+Already settled with the owner (2026-09-27), for K0 to fold in:
+
+- **Schedule mode** (the default): columns Inbox, Today, Upcoming, Anytime, Someday, Done; disjoint; a drop into
+  Upcoming requires a date.
+- **Importance mode** (tasks K9, K10): the same cards grouped by `importance` into Undecided, Not important,
+  Important, Committed, for triaging many tasks quickly: multi-select, multi-card drag, and keyboard shortcuts to
+  send the selection to a column. A drop into Committed requires a deadline (EM4). Behind `board.importance`.
+
 ## 2. Eisenhower matrix and commitments (E0)
 
 Settled with the owner on 2026-09-27.
