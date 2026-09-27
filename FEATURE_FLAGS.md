@@ -11,14 +11,15 @@ PocketBase.
 
 Settled with the owner on 2026-09-27.
 
-| #   | Topic                 | Decision                                                                                                                                                                                                                                                       |
-| --- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FF1 | Who sets values       | **Admins only.** Both the system default and the per-user override are written only by a PocketBase superuser, in the admin UI. Clients can read, never write: every create, update and delete rule is `null`                                                  |
-| FF2 | Library               | **A plain React Context wrapper** (`src/flags/`), no library. Values come from our own PocketBase, must work offline and in Storybook, and are booleans; a library would add a transport and a config format we'd bypass                                       |
-| FF3 | Evaluation order      | **Dev override → user override → system default → code default.** The first one that exists wins                                                                                                                                                               |
-| FF4 | Dev overrides         | **Development builds and Storybook only.** The dev menu can override a flag on the current device (for trying a feature before an admin turns it on). It is compiled only behind `import.meta.env.DEV`, is never synced, and never exists in a release build   |
-| FF5 | Storybook             | **A toolbar control plus explicit stories.** Each registered flag appears as a toolbar toggle (Default / On / Off) so any story can be viewed either way, and every flagged component also has dedicated `FlagOn` / `FlagOff` stories that the test run covers |
-| FF6 | Not a security device | Flags hide UI. Nothing secret or permission-bearing may sit behind a flag; data access is enforced by API rules alone                                                                                                                                          |
+| #   | Topic                 | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FF1 | Who sets values       | **Admins, plus the user for opt-in flags.** System defaults are written only by a PocketBase superuser. A per-user override is written by a superuser, **or by the user themselves when the flag is marked `userOptIn`** (FF7). Every other client write is refused                                                                                                                                                                                           |
+| FF2 | Library               | **A plain React Context wrapper** (`src/flags/`), no library. Values come from our own PocketBase, must work offline and in Storybook, and are booleans; a library would add a transport and a config format we'd bypass                                                                                                                                                                                                                                      |
+| FF3 | Evaluation order      | **Dev override → user override → system default → code default.** The first one that exists wins                                                                                                                                                                                                                                                                                                                                                              |
+| FF4 | Dev overrides         | **Development builds and Storybook only.** The dev menu can override a flag on the current device (for trying a feature before an admin turns it on). It is compiled only behind `import.meta.env.DEV`, is never synced, and never exists in a release build                                                                                                                                                                                                  |
+| FF5 | Storybook             | **A toolbar control plus explicit stories.** Each registered flag appears as a toolbar toggle (Default / On / Off) so any story can be viewed either way, and every flagged component also has dedicated `FlagOn` / `FlagOff` stories that the test run covers                                                                                                                                                                                                |
+| FF6 | Not a security device | Flags hide UI. Nothing secret or permission-bearing may sit behind a flag; data access is enforced by API rules alone                                                                                                                                                                                                                                                                                                                                         |
+| FF7 | Opt-in experiments    | **"Ways of working."** Flags marked `userOptIn` appear on a Settings screen called **Ways of working**, framed as customizing how you work rather than as experiments. Each shows a user-facing `title` and a paragraph `details`; the user switches it on or off for themselves. Every flag that exists today (`view.kanban`, `view.eisenhower`, and the planned `item.commitments`, `board.importance`) is opt-in; future flags may be opt-in or admin-only |
 
 ## 2. Schema (F1)
 
@@ -26,11 +27,14 @@ Two base collections. Admins manage both in the PocketBase admin UI.
 
 **`feature_flags`** (system defaults)
 
-| Field         | Type | Options                                                                        |
-| ------------- | ---- | ------------------------------------------------------------------------------ |
-| `key`         | text | required, unique, max 100, pattern `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$` |
-| `enabled`     | bool | the system-wide default                                                        |
-| `description` | text | optional, max 1000; what the flag guards and when it can be removed            |
+| Field         | Type | Options                                                                          |
+| ------------- | ---- | -------------------------------------------------------------------------------- |
+| `key`         | text | required, unique, max 100, pattern `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$`   |
+| `enabled`     | bool | the system-wide default                                                          |
+| `description` | text | optional, max 1000; what the flag guards and when it can be removed              |
+| `userOptIn`   | bool | whether users may switch it for themselves on Ways of working (FF7), added in F6 |
+| `title`       | text | user-facing name, max 100, required when `userOptIn`; added in F6                |
+| `details`     | text | user-facing paragraph, max 2000, required when `userOptIn`; added in F6          |
 
 **`user_feature_flags`** (per-user overrides)
 
@@ -50,6 +54,19 @@ Index: `CREATE UNIQUE INDEX idx_user_feature_flags_user_flag ON user_feature_fla
 | `user_feature_flags` | `@request.auth.id != "" && user = @request.auth.id` | `null` (superuser only)  |
 
 - Seeded by the migration: `view.kanban` and `view.eisenhower`, both `enabled = false`.
+- **Since F6 (FF7):** `description` stays an internal note for admins; `title` and `details` are what users read.
+  `user_feature_flags` becomes writable by its owner for opt-in flags only:
+
+  | Rule   | `user_feature_flags` (F6)                                                                                                                                                                                |
+  | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Create | `@request.auth.id != "" && @request.body.user = @request.auth.id && @request.body.flag.userOptIn = true`                                                                                                 |
+  | Update | `user = @request.auth.id && flag.userOptIn = true && (@request.body.user:isset = false \|\| @request.body.user = @request.auth.id) && (@request.body.flag:isset = false \|\| @request.body.flag = flag)` |
+  | Delete | `user = @request.auth.id && flag.userOptIn = true` (deleting an override means "back to the default")                                                                                                    |
+
+  `feature_flags` stays read-only for clients. F6 marks the existing flags opt-in and gives them a title and
+  details. An admin-set override on an opt-in flag can be changed by the user (there is no admin lock; add one
+  later if needed).
+
 - Flags are **not** part of `ThingsData`, the W1 snapshot or the sync outbox, so the data-model rule's client
   snapshot migration doesn't apply. The schema still goes through a Go migration, `mise run typegen` and
   DATA_MODEL §5.
@@ -102,9 +119,22 @@ src/flags/
   headless test run can't click the toolbar.
 - The dev panel (F3) gets stories for each source: code default, system, user override, dev override.
 
-## 6. Lifecycle
+## 6. Ways of working (F7, F8)
 
-1. Add the key to `registry.ts` (default `false`) and seed it in a migration, off.
+- A section of the Settings screen (Epic P; F7 builds the screen's shell with this section first), titled **Ways
+  of working**, with a one-line intro such as "Choose how Toverse works for you."
+- One card per `userOptIn` flag: `title`, the `details` paragraph, and a switch showing the effective value. A
+  small "Default" hint when no override exists; a "Use default" action removes the override.
+- Switching writes (or deletes) the user's `user_feature_flags` record directly (not through the sync outbox:
+  flags aren't sync data). It needs a connection: offline, switches are disabled with "Available when you're
+  online". The change applies immediately through the realtime subscription (F4).
+- Admin-only flags never appear here; the dev menu (F3) still shows every flag.
+- Stories: default list, one switched on, offline, error while saving, mobile.
+
+## 7. Lifecycle
+
+1. Add the key to `registry.ts` (default `false`) and seed it in a migration, off; decide whether it is opt-in
+   (then give it a `title` and `details`).
 2. Guard the UI; ship.
 3. Turn it on per user (override) and then for everyone (system default) in the admin UI.
 4. Once it's permanent: remove the guards, then the registry entry, then delete the record in a migration.
