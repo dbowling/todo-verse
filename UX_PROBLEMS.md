@@ -7,6 +7,7 @@ with the commit or task that fixed them rather than deleting them.
 | #    | Problem                                      | Status | Found                       |
 | ---- | -------------------------------------------- | ------ | --------------------------- |
 | UX-1 | Today's tasks are listed again under Anytime | Open   | 2026-09-27, planning Epic K |
+| UX-2 | "Delegate" in a personal app                 | Open   | 2026-09-27, planning Epic E |
 
 ## UX-1: Today's tasks are listed again under Anytime
 
@@ -29,3 +30,20 @@ only in the Today column.
 
 **Needs:** an owner decision, then a small task touching the Anytime selector, the project view split, their
 tests and DATA_MODEL §2.1.
+
+## UX-2: "Delegate" in a personal app
+
+**What happens.** The matrix's urgent-but-not-important quadrant is called **Delegate**, from the classic
+Eisenhower matrix. In a single-person app it isn't obvious who you'd delegate to.
+
+**Decided so far.** Keep the name for now ([VIEWS_SPEC EM6](VIEWS_SPEC.md#21-decisions)). A personal list can
+still delegate: to an AI agent, or by asking someone for help.
+
+**Ideas for refinement.**
+
+- Explain the quadrant in its empty state or a tooltip ("hand it off: an AI agent, a friend, a service").
+- Offer quick actions on items in this quadrant that change their settings so they move to an adjacent
+  quadrant: push the deadline out (→ Eliminate), or mark it important (→ Do).
+- Later, a real "delegated" state (who or what it went to), if delegation to agents becomes a feature.
+
+**Needs:** owner decisions on wording and the quick actions, then a task after E6.

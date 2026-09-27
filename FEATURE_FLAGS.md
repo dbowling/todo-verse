@@ -54,7 +54,8 @@ Index: `CREATE UNIQUE INDEX idx_user_feature_flags_user_flag ON user_feature_fla
   snapshot migration doesn't apply. The schema still goes through a Go migration, `mise run typegen` and
   DATA_MODEL §5.
 - Rule tests (F1): a signed-in user lists every `feature_flags` record and only their own overrides; another
-  user's overrides are invisible; every client create, update and delete is refused on both collections.
+  user's overrides are invisible; every client create, update and delete is refused on both collections. An
+  unauthenticated list returns an empty list (PocketBase list rules filter rather than refuse).
 
 ## 3. Client (F2–F4)
 
@@ -92,8 +93,9 @@ src/flags/
 
 ## 5. Storybook (FF5)
 
-- A `flags` global with one toolbar item per registered flag (Default / On / Off), generated from the registry,
-  read by a decorator that wraps every story in `FeatureFlagsProvider` with the memory source.
+- One Storybook global per registered flag (named by its key), each a toolbar item with Default / On / Off,
+  generated from the registry and read by a decorator that wraps every story in `FeatureFlagsProvider` with the
+  memory source. On and Off act as a dev override (the highest precedence); Default adds none.
 - `parameters.flags: { 'view.kanban': true }` pins a story's values; the toolbar can still override while
   browsing.
 - Every flagged component gets `FlagOn` and `FlagOff` stories (plus mobile variants) with play tests, since the
