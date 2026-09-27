@@ -10,13 +10,13 @@ import { useViewMode } from '../ViewSwitcher/ViewModeContext';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
 import { ProgressPie } from '../ProgressPie';
-import { BoardPlaceholder } from './BoardPlaceholder';
+import { KanbanBoard, groupIntoColumns } from '../KanbanBoard';
 import { ViewSwitcherSlot } from './ViewSwitcherSlot';
 import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/anytime.hbs` + `../app/controllers/anytime.js`.
 //
-// K1 (VIEWS_SPEC.md §1.6): see `TodayView.tsx` for the List/Board mode switch.
+// K1/K2 (VIEWS_SPEC.md §1.6): see `TodayView.tsx` for the List/Board mode switch.
 export function AnytimeView() {
   const { data, setView, now } = useThings();
   const view = anytimeView(data, now);
@@ -33,7 +33,12 @@ export function AnytimeView() {
     >
       {selectBetween =>
         mode === 'board' ? (
-          <BoardPlaceholder />
+          <KanbanBoard
+            columns={groupIntoColumns(data, now)}
+            data={data}
+            now={now}
+            currentColumn="anytime"
+          />
         ) : (
           <>
             <div className="c-folder__group">

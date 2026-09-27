@@ -11,13 +11,13 @@ import { useViewMode } from '../ViewSwitcher/ViewModeContext';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
 import { ProgressPie } from '../ProgressPie';
-import { BoardPlaceholder } from './BoardPlaceholder';
+import { KanbanBoard, groupIntoColumns } from '../KanbanBoard';
 import { ViewSwitcherSlot } from './ViewSwitcherSlot';
 import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/someday.hbs` + `../app/controllers/someday.js`.
 //
-// K1 (VIEWS_SPEC.md §1.6): see `TodayView.tsx` for the List/Board mode switch.
+// K1/K2 (VIEWS_SPEC.md §1.6): see `TodayView.tsx` for the List/Board mode switch.
 export function SomedayView() {
   const { data, setView, now } = useThings();
   const view = somedayView(data, now);
@@ -36,7 +36,12 @@ export function SomedayView() {
     >
       {selectBetween =>
         mode === 'board' ? (
-          <BoardPlaceholder />
+          <KanbanBoard
+            columns={groupIntoColumns(data, now)}
+            data={data}
+            now={now}
+            currentColumn="someday"
+          />
         ) : (
           <>
             <div className="c-folder__group">

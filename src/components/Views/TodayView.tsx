@@ -4,15 +4,16 @@ import { useFilterByTags } from '../../utils/filterByTags';
 import { useViewMode } from '../ViewSwitcher/ViewModeContext';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
-import { BoardPlaceholder } from './BoardPlaceholder';
+import { KanbanBoard, groupIntoColumns } from '../KanbanBoard';
 import { ViewSwitcherSlot } from './ViewSwitcherSlot';
 import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/today.hbs` + `../app/controllers/today.js`.
 //
-// K1 (VIEWS_SPEC.md §1.6): `mode` (`useViewMode()`) picks List (this view's usual content) or Board (a
-// placeholder for now — K2 fills it in) in place of `ItemsList`; `hasContent` is forced `true` in Board
-// mode so `AppMain` never shows the list's own empty-state placeholder underneath it.
+// K1/K2 (VIEWS_SPEC.md §1.6): `mode` (`useViewMode()`) picks List (this view's usual content) or Board
+// in place of `ItemsList`; `hasContent` is forced `true` in Board mode so `AppMain` never shows the
+// list's own empty-state placeholder underneath it. The board still reads straight off
+// `useThings().data` here (K5 gives it memoized selectors and dispatches; this mockup does neither).
 export function TodayView() {
   const { data, now } = useThings();
   const items = todayItems(data, now);
@@ -27,7 +28,12 @@ export function TodayView() {
     >
       {selectBetween =>
         mode === 'board' ? (
-          <BoardPlaceholder />
+          <KanbanBoard
+            columns={groupIntoColumns(data, now)}
+            data={data}
+            now={now}
+            currentColumn="today"
+          />
         ) : (
           <ItemsList items={sortByOrder(filtered)} selectBetween={selectBetween} />
         )
