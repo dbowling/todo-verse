@@ -63,6 +63,7 @@ export * from './components/TextArea';
 export * from './components/TextInput';
 export * from './components/ThingsApp';
 export * from './components/Toast';
+export * from './components/ViewSwitcher';
 export * from './components/WhenOptions';
 
 // Views

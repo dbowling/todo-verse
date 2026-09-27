@@ -50,7 +50,9 @@ export type IconName =
   | 'today'
   | 'trash'
   | 'uncompleted-project'
-  | 'upcoming';
+  | 'upcoming'
+  | 'view-board'
+  | 'view-list';
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
