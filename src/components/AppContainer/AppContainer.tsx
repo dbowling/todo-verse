@@ -30,7 +30,7 @@ import { AppHeader } from '../AppHeader';
 import { Drawer } from '../Drawer';
 import { ViewSwitcherSlot } from '../Views/ViewSwitcherSlot';
 import { SettingsScreen } from '../Settings';
-import { WaysOfWorkingSample } from '../Settings/WaysOfWorkingSample';
+import { WaysOfWorkingLive } from '../Settings/WaysOfWorkingLive';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
 // plus the modal wiring from `../app/templates/application.hbs` (`{{#from-elsewhere name="modal"}}`).
@@ -311,7 +311,7 @@ export function AppContainer({
       body: (
         <SettingsScreen
           sections={[
-            { id: 'ways-of-working', label: 'Ways of working', content: <WaysOfWorkingSample /> }
+            { id: 'ways-of-working', label: 'Ways of working', content: <WaysOfWorkingLive /> }
           ]}
         />
       )
