@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PersistedApp } from './persistence';
 import { MotionProvider } from './motion';
-import { FeatureFlagsProvider } from './flags';
+import { FlagsRoot } from './flags/FlagsRoot';
 import { SyncedApp } from './sync/SyncedApp';
 import './styles/index.css';
 import './styles/app-root.css';
@@ -18,13 +18,14 @@ const Root = import.meta.env.VITE_SYNC === 'local' ? PersistedApp : SyncedApp;
 
 createRoot(rootElement).render(
   <StrictMode>
-    {/* No sources passed: code defaults only (F2). F4 wires a real PocketBase source; F3 wires the dev
-        panel's device-local override. This wrapping alone is enough for `useFlag`/`useFlags`/`<Flag>` to
-        work anywhere under `<Root>`. */}
-    <FeatureFlagsProvider>
+    {/* `FlagsRoot` owns the dev override (F3) and PocketBase (F4) tiers as state and feeds them into a
+        `FeatureFlagsProvider` it wraps internally — `SyncedApp`/`DevMenu`, both deep inside `<Root>`, reach
+        back up to it via `useFlagsControl()`. In local mode (`PersistedApp`) nothing ever calls
+        `setPbFlags`, so only code defaults + dev overrides apply, per FEATURE_FLAGS.md §3. */}
+    <FlagsRoot>
       <MotionProvider>
         <Root />
       </MotionProvider>
-    </FeatureFlagsProvider>
+    </FlagsRoot>
   </StrictMode>
 );

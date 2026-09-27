@@ -3,6 +3,7 @@ import type { ChangeEvent } from 'react';
 import { sampleData } from '../fixtures/sampleData';
 import { useModal, useThings } from '../state';
 import type { ThingsData } from '../models/types';
+import { FeatureFlagsPanel } from '../flags/panel/FeatureFlagsPanel';
 import { downloadJson } from '../sync/panel/download';
 import { EraseWarningDialog } from '../sync/panel/EraseWarningDialog';
 import { SyncPanel } from '../sync/panel/SyncPanel';
@@ -39,6 +40,13 @@ export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
 
   const handleOpenSyncPanel = () => {
     openModal({ title: 'Sync', body: <SyncPanel /> });
+    setOpen(false);
+  };
+
+  // F3 (FEATURE_FLAGS.md FF4): both modes get this — local mode still has the dev override tier (code
+  // default + dev, per FEATURE_FLAGS.md §3), it just never has a system/user tier to show alongside it.
+  const handleOpenFeatureFlagsPanel = () => {
+    openModal({ title: 'Feature flags', body: <FeatureFlagsPanel /> });
     setOpen(false);
   };
 
@@ -142,6 +150,13 @@ export function DevMenu({ mode = 'local', onReplaceAll }: DevMenuProps) {
           )}
           <button type="button" className="c-dev-menu__action" onClick={handleExport}>
             Export JSON
+          </button>
+          <button
+            type="button"
+            className="c-dev-menu__action"
+            onClick={handleOpenFeatureFlagsPanel}
+          >
+            Feature flags
           </button>
           {mode === 'pocketbase' && (
             <button type="button" className="c-dev-menu__action" onClick={handleOpenSyncPanel}>

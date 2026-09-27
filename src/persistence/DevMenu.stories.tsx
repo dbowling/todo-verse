@@ -66,6 +66,34 @@ export const Default: Story = {
   }
 };
 
+// F3 (FEATURE_FLAGS.md FF4): "Feature flags" shows in both modes (`mode: 'pocketbase'` here, `'local'`
+// below) and opens the dev panel.
+export const OpensFeatureFlagsPanel: Story = {
+  play: async ({ canvasElement }) => {
+    await openMenu(canvasElement);
+    const canvas = within(canvasElement);
+    await fireEvent.click(canvas.getByText('Feature flags'));
+    const body = canvasElement.ownerDocument.body;
+    await waitFor(() => {
+      expect(within(body).getByText('view.kanban')).toBeInTheDocument();
+      expect(within(body).getByText('view.eisenhower')).toBeInTheDocument();
+    });
+  }
+};
+
+export const OpensFeatureFlagsPanelLocalMode: Story = {
+  args: { mode: 'local' },
+  play: async ({ canvasElement }) => {
+    await openMenu(canvasElement);
+    const canvas = within(canvasElement);
+    await fireEvent.click(canvas.getByText('Feature flags'));
+    const body = canvasElement.ownerDocument.body;
+    await waitFor(() => {
+      expect(within(body).getByText('view.kanban')).toBeInTheDocument();
+    });
+  }
+};
+
 export const LogoutCallsAction: Story = {
   decorators: [
     withFakeEngine(
