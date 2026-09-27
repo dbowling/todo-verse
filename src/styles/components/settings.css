@@ -1,0 +1,193 @@
+/* The Settings screen shell and its "Ways of working" section (roadmap F7/F8). Rendered inside the
+   app's existing `.c-dialog`/`.c-sheet` (see `ModalDialog.tsx`), so this file only styles the content —
+   sizing/positioning of the dialog itself already comes from `dialog.css`/`sheet.css`. */
+
+.c-settings {
+  display: flex;
+  min-height: 0;
+}
+
+.c-settings__nav {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: rem(2px);
+  width: rem(160px);
+  padding: rem(8px);
+  border-right: 1px solid #eee;
+}
+
+.c-settings__nav-item {
+  padding: rem(8px) rem(10px);
+  border: 0;
+  border-radius: rem(6px);
+  background: none;
+  color: #555;
+  font-size: rem(14px);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: #f4f4f4;
+  }
+
+  &.is-active {
+    background: hsla(216, 83%, 60%, 0.12);
+    color: hsla(216, 83%, 45%, 1);
+    font-weight: var(--semi-bold);
+  }
+}
+
+.c-settings__content {
+  flex: 1;
+  min-width: 0;
+  padding: rem(16px) rem(20px);
+  overflow-y: auto;
+}
+
+.c-ways-of-working__intro {
+  margin: 0 0 rem(16px);
+  color: #777;
+  font-size: rem(14px);
+}
+
+.c-ways-of-working__offline {
+  margin: 0 0 rem(16px);
+  padding: rem(8px) rem(12px);
+  border-radius: rem(6px);
+  background: #fff6e5;
+  color: #8a6a1f;
+  font-size: rem(13px);
+}
+
+.c-ways-of-working__unavailable {
+  margin: 0;
+  color: #777;
+  font-size: rem(14px);
+}
+
+.c-ways-of-working__list {
+  display: flex;
+  flex-direction: column;
+  gap: rem(10px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-ways-of-working__card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: rem(16px);
+  padding: rem(14px) rem(16px);
+  border-radius: rem(10px);
+  background: #fafafa;
+  border: 1px solid #eee;
+}
+
+.c-ways-of-working__card-text {
+  min-width: 0;
+}
+
+.c-ways-of-working__title {
+  color: #333;
+  font-size: rem(15px);
+  font-weight: var(--semi-bold);
+}
+
+.c-ways-of-working__details {
+  margin: rem(4px) 0 rem(8px);
+  color: #777;
+  font-size: rem(13px);
+  line-height: 1.4;
+}
+
+.c-ways-of-working__default-hint {
+  color: #999;
+  font-size: rem(12px);
+}
+
+.c-ways-of-working__use-default {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: hsla(216, 83%, 60%, 1);
+  font-size: rem(12px);
+  font-weight: var(--semi-bold);
+  cursor: pointer;
+
+  &:disabled {
+    color: #bbb;
+    cursor: default;
+  }
+}
+
+.c-ways-of-working__error {
+  margin: 0 0 rem(8px);
+  color: #c0392b;
+  font-size: rem(12px);
+}
+
+/* A minimal switch built on a plain checkbox, styled as a pill + knob (no separate `Switch` component
+   exists yet in the codebase — this is the first one, kept local until a second call site needs it). */
+.c-ways-of-working__switch {
+  flex-shrink: 0;
+  position: relative;
+  display: inline-flex;
+  width: rem(40px);
+  height: rem(24px);
+  margin-top: rem(2px);
+
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+    }
+
+    &:disabled ~ .c-ways-of-working__switch-track {
+      opacity: 0.5;
+    }
+
+    &:checked ~ .c-ways-of-working__switch-track {
+      background: hsla(216, 83%, 60%, 1);
+
+      &::before {
+        transform: translateX(rem(16px));
+      }
+    }
+
+    &:focus-visible ~ .c-ways-of-working__switch-track {
+      outline: 2px solid hsla(216, 83%, 60%, 1);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.c-ways-of-working__switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: rem(12px);
+  background: #ccc;
+  transition: background 0.15s ease;
+  pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: rem(2px);
+    left: rem(2px);
+    width: rem(20px);
+    height: rem(20px);
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px rem(2px) rgba(0, 0, 0, 0.3);
+    transition: transform 0.15s ease;
+  }
+}

@@ -11,16 +11,36 @@ export interface FlagDefinition {
   /** What the flag guards and when it can be removed. Shown alongside the flag in the dev panel (F3)
    * and the Storybook toolbar control (FF5). */
   description: string;
+  /** Whether this flag may appear on the "Ways of working" Settings section (F6/F7, FF7). The
+   * server's `feature_flags.userOptIn` is the real source of truth once F4's PocketBase source is
+   * live — this is the fallback used before the first fetch, in local mode, and in Storybook. */
+  userOptIn?: boolean;
+  /** User-facing name for "Ways of working" (F7). Required when `userOptIn` is true; falls back to
+   * the server's `feature_flags.title` once available. */
+  title?: string;
+  /** User-facing paragraph for "Ways of working" (F7). Required when `userOptIn` is true; falls back
+   * to the server's `feature_flags.details` once available. */
+  details?: string;
 }
 
 export const registry = {
   'view.kanban': {
     default: false,
-    description: 'The Kanban board view (Epic K) — a multi-column alternative to the task list.'
+    description: 'The Kanban board view (Epic K) — a multi-column alternative to the task list.',
+    userOptIn: true,
+    title: 'Board view',
+    details:
+      'See your to-dos as columns (Inbox, Today, Upcoming, Anytime, Someday and Done) and drag ' +
+      'them between columns to reschedule. A quick way to plan your week at a glance.'
   },
   'view.eisenhower': {
     default: false,
-    description: 'The Eisenhower matrix view (Epic E) — urgency/importance quadrants.'
+    description: 'The Eisenhower matrix view (Epic E) — urgency/importance quadrants.',
+    userOptIn: true,
+    title: 'Priority matrix',
+    details:
+      'Sort your to-dos into a grid by urgency and importance, so the ones that are both stand out ' +
+      'from the ones that are neither. Good for a quick gut-check on where to spend today.'
   }
 } as const satisfies Record<string, FlagDefinition>;
 

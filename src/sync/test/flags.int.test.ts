@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFeatureFlagsSource } from '../../flags/sources/pocketbase';
 import type { FlagValues } from '../../flags/evaluate';
+import type { FlagMetaValues } from '../../flags/meta';
 import { createClient } from '../client';
 import { MemoryStore } from '../storage/memory';
 import { syncKey } from '../storage/types';
@@ -15,6 +16,25 @@ import { waitFor } from './harness';
 import { startPbServer, type PbServer } from './pbServer';
 
 const TEST_TIMEOUT = 60000;
+
+// F6: both seeded flags are opt-in with a title/details (FEATURE_FLAGS.md §6) — every `values` snapshot
+// below carries this same `meta`, since neither test changes userOptIn/title/details server-side.
+const SEEDED_META: FlagMetaValues = {
+  'view.kanban': {
+    userOptIn: true,
+    title: 'Board view',
+    details:
+      'See your to-dos as columns (Inbox, Today, Upcoming, Anytime, Someday and Done) and drag ' +
+      'them between columns to reschedule. A quick way to plan your week at a glance.'
+  },
+  'view.eisenhower': {
+    userOptIn: true,
+    title: 'Priority matrix',
+    details:
+      'Sort your to-dos into a grid by urgency and importance, so the ones that are both stand out ' +
+      'from the ones that are neither. Good for a quick gut-check on where to spend today.'
+  }
+};
 
 describe('feature flags PocketBase source (F4, real PocketBase)', () => {
   let server: PbServer;
@@ -33,7 +53,7 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       const user = await server.createUser('flags');
       const pb = await server.clientAs(user);
       const store = new MemoryStore();
-      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const values: Array<{ system: FlagValues; user: FlagValues; meta: FlagMetaValues }> = [];
       const source = createFeatureFlagsSource({
         pb,
         store,
@@ -46,7 +66,8 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       await waitFor(() => values.length > 0, { message: 'the initial fetch never applied' });
       expect(values.at(-1)).toEqual({
         system: { 'view.kanban': false, 'view.eisenhower': false },
-        user: {}
+        user: {},
+        meta: SEEDED_META
       });
 
       await source.stop();
@@ -68,7 +89,7 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
         .create({ user: user.id, flag: flagRecord.id, enabled: true });
 
       const store = new MemoryStore();
-      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const values: Array<{ system: FlagValues; user: FlagValues; meta: FlagMetaValues }> = [];
       const source = createFeatureFlagsSource({
         pb,
         store,
@@ -85,7 +106,8 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       // tier over it; this module only needs to hand both tiers over correctly.
       expect(values.at(-1)).toEqual({
         system: { 'view.kanban': false, 'view.eisenhower': false },
-        user: { 'view.kanban': true }
+        user: { 'view.kanban': true },
+        meta: SEEDED_META
       });
 
       await source.stop();
@@ -100,7 +122,7 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       const pb = await server.clientAs(user);
       const admin = await server.superuserClient();
       const store = new MemoryStore();
-      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const values: Array<{ system: FlagValues; user: FlagValues; meta: FlagMetaValues }> = [];
       const source = createFeatureFlagsSource({
         pb,
         store,
@@ -140,16 +162,17 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       const user = await server.createUser('flags');
       const store = new MemoryStore();
       await store.set(syncKey(user.id, 'flags'), {
-        schemaVersion: 1,
+        schemaVersion: 2,
         fetchedAt: new Date().toISOString(),
         system: { 'view.kanban': true, 'view.eisenhower': false },
-        user: {}
+        user: {},
+        meta: SEEDED_META
       });
 
       // Nothing is listening on this port — stands in for "no network", the same way a real app would
       // start offline. `start()` must not throw even though every fetch/subscribe attempt fails.
       const offlinePb = createClient({ baseUrl: 'http://127.0.0.1:1' });
-      const values: Array<{ system: FlagValues; user: FlagValues }> = [];
+      const values: Array<{ system: FlagValues; user: FlagValues; meta: FlagMetaValues }> = [];
       const source = createFeatureFlagsSource({
         pb: offlinePb,
         store,
@@ -160,7 +183,7 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
 
       await expect(source.start()).resolves.toBeUndefined();
       expect(values).toEqual([
-        { system: { 'view.kanban': true, 'view.eisenhower': false }, user: {} }
+        { system: { 'view.kanban': true, 'view.eisenhower': false }, user: {}, meta: SEEDED_META }
       ]);
 
       await source.stop();

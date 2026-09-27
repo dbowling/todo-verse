@@ -15,7 +15,9 @@ import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { FeatureFlagsProvider } from './FeatureFlagsProvider';
 import type { FlagValues } from './evaluate';
-import type { FlagKey } from './registry';
+import type { FlagMeta, FlagMetaValues } from './meta';
+import { resolveFlagMeta } from './meta';
+import { registry, type FlagKey } from './registry';
 import {
   devOverrideValue,
   loadDevOverrides,
@@ -26,6 +28,19 @@ import {
 export interface PbFlagValues {
   system: FlagValues;
   user: FlagValues;
+  /** F6: `feature_flags.userOptIn`/`title`/`details`, keyed by flag key (not id) — see
+   * `sources/pocketbase.ts`'s `mergeFlagRecords`. */
+  meta: FlagMetaValues;
+}
+
+/** F8: writes a signed-in user's own `user_feature_flags` override directly against PocketBase — not
+ * through the sync outbox, since flags aren't sync data (FEATURE_FLAGS.md §6). `SyncedApp` supplies the
+ * real implementation (`flags/useWaysOfWorking.ts`'s call site); `null` means there's no live writer at
+ * all (local mode, Storybook, or before the engine's first connect). */
+export interface OptInWriter {
+  setOverride(key: FlagKey, enabled: boolean): Promise<void>;
+  /** Deletes the override, if any — "back to the default" (FEATURE_FLAGS.md §6, "Use default"). */
+  clearOverride(key: FlagKey): Promise<void>;
 }
 
 export interface FlagsControlContextValue {
@@ -39,6 +54,14 @@ export interface FlagsControlContextValue {
    * `null` (the initial state, and local mode's permanent state) means "no PocketBase source at all" —
    * `FlagsRoot` passes nothing for `system`/`user` in that case, falling through to the code default. */
   setPbFlags(values: PbFlagValues | null): void;
+  /** F6: this key's resolved opt-in metadata (server `feature_flags` row wins over the registry's
+   * fallback copy), or `undefined` when it isn't opt-in in either tier — see `meta.ts`. */
+  getFlagMeta(key: FlagKey): FlagMeta | undefined;
+  /** F8: the live opt-in writer, or `null` when there is none (local mode, Storybook, offline before
+   * the engine ever connects). `SyncedApp` sets/clears this alongside `setPbFlags`. */
+  optInWriter: OptInWriter | null;
+  /** F8: `SyncedApp` registers/unregisters its PocketBase-backed writer here. */
+  setOptInWriter(writer: OptInWriter | null): void;
 }
 
 export const FlagsControlContext = createContext<FlagsControlContextValue | null>(null);
@@ -63,6 +86,7 @@ export interface FlagsRootProps {
 export function FlagsRoot({ children }: FlagsRootProps) {
   const [devOverrides, setDevOverridesState] = useState<FlagValues>(() => loadDevOverrides());
   const [pbFlags, setPbFlagsState] = useState<PbFlagValues | null>(null);
+  const [optInWriter, setOptInWriter] = useState<OptInWriter | null>(null);
 
   const handleSetDevOverride = useCallback((key: FlagKey, value: DevOverrideValue) => {
     setDevOverridesState(setDevOverride(key, value));
@@ -73,14 +97,22 @@ export function FlagsRoot({ children }: FlagsRootProps) {
     [devOverrides]
   );
 
+  const handleGetFlagMeta = useCallback(
+    (key: FlagKey) => resolveFlagMeta(registry[key], pbFlags?.meta[key]),
+    [pbFlags]
+  );
+
   const controlValue = useMemo<FlagsControlContextValue>(
     () => ({
       devOverrides,
       getDevOverride: handleGetDevOverride,
       setDevOverride: handleSetDevOverride,
-      setPbFlags: setPbFlagsState
+      setPbFlags: setPbFlagsState,
+      getFlagMeta: handleGetFlagMeta,
+      optInWriter,
+      setOptInWriter
     }),
-    [devOverrides, handleGetDevOverride, handleSetDevOverride]
+    [devOverrides, handleGetDevOverride, handleSetDevOverride, handleGetFlagMeta, optInWriter]
   );
 
   return (

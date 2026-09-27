@@ -6,12 +6,18 @@ import type { FeatureFlagsResponse, UserFeatureFlagsResponse } from '../../sync/
 
 const USER = 'usr000000000001';
 
-function flagRecord(id: string, key: string, enabled: boolean): FeatureFlagsResponse {
+function flagRecord(
+  id: string,
+  key: string,
+  enabled: boolean,
+  meta: { userOptIn?: boolean; title?: string; details?: string } = {}
+): FeatureFlagsResponse {
   return {
     id,
     key,
     enabled,
     description: '',
+    ...meta,
     created: '2026-01-01 00:00:00.000Z',
     updated: '2026-01-01 00:00:00.000Z',
     collectionId: 'c',
@@ -51,6 +57,28 @@ describe('mergeFlagRecords', () => {
     const { user } = mergeFlagRecords([], [userFlagRecord('u1', 'nonexistent', true)]);
     expect(user).toEqual({});
   });
+
+  it('passes through userOptIn/title/details as meta, keyed by the flag key (F6)', () => {
+    const { meta } = mergeFlagRecords(
+      [
+        flagRecord('f1', 'view.kanban', false, {
+          userOptIn: true,
+          title: 'Board view',
+          details: 'See your to-dos as columns.'
+        }),
+        flagRecord('f2', 'view.eisenhower', false)
+      ],
+      []
+    );
+    expect(meta).toEqual({
+      'view.kanban': {
+        userOptIn: true,
+        title: 'Board view',
+        details: 'See your to-dos as columns.'
+      },
+      'view.eisenhower': {}
+    });
+  });
 });
 
 function createFakePb(
@@ -87,10 +115,11 @@ describe('createFeatureFlagsSource', () => {
   it('loads the cache immediately (offline start), then applies a fresh fetch on top', async () => {
     const store = new MemoryStore();
     await store.set(syncKey(USER, 'flags'), {
-      schemaVersion: 1,
+      schemaVersion: 2,
       fetchedAt: '2026-01-01T00:00:00.000Z',
       system: { 'view.kanban': true },
-      user: {}
+      user: {},
+      meta: { 'view.kanban': { userOptIn: true, title: 'Board view', details: '…' } }
     });
     const { pb } = createFakePb({ flags: [flagRecord('f1', 'view.kanban', false)] });
     const onValues = vi.fn();
@@ -104,18 +133,27 @@ describe('createFeatureFlagsSource', () => {
 
     await source.start();
 
-    expect(onValues.mock.calls[0][0]).toEqual({ system: { 'view.kanban': true }, user: {} });
-    expect(onValues.mock.calls.at(-1)?.[0]).toEqual({ system: { 'view.kanban': false }, user: {} });
+    expect(onValues.mock.calls[0][0]).toEqual({
+      system: { 'view.kanban': true },
+      user: {},
+      meta: { 'view.kanban': { userOptIn: true, title: 'Board view', details: '…' } }
+    });
+    expect(onValues.mock.calls.at(-1)?.[0]).toEqual({
+      system: { 'view.kanban': false },
+      user: {},
+      meta: { 'view.kanban': {} }
+    });
     await source.stop();
   });
 
   it('a failed fetch leaves the cached values in place instead of throwing', async () => {
     const store = new MemoryStore();
     await store.set(syncKey(USER, 'flags'), {
-      schemaVersion: 1,
+      schemaVersion: 2,
       fetchedAt: '2026-01-01T00:00:00.000Z',
       system: { 'view.kanban': true },
-      user: {}
+      user: {},
+      meta: {}
     });
     const { pb } = createFakePb({ fail: true });
     const onValues = vi.fn();
@@ -129,7 +167,7 @@ describe('createFeatureFlagsSource', () => {
 
     await expect(source.start()).resolves.toBeUndefined();
     expect(onValues).toHaveBeenCalledTimes(1);
-    expect(onValues).toHaveBeenCalledWith({ system: { 'view.kanban': true }, user: {} });
+    expect(onValues).toHaveBeenCalledWith({ system: { 'view.kanban': true }, user: {}, meta: {} });
     await source.stop();
   });
 

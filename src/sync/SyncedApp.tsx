@@ -26,6 +26,7 @@ import type { ThingsSync } from '../state';
 import type { ThingsData } from '../models/types';
 import { useFlagsControl } from '../flags/FlagsRoot';
 import { createFeatureFlagsSource } from '../flags/sources/pocketbase';
+import { createOptInWriter } from '../flags/sources/optInWriter';
 import { devAutoLogin } from './auth';
 import { createClient } from './client';
 import { browserEvents } from './browserEvents';
@@ -205,20 +206,41 @@ function SyncedInner({ pb, store, userId, initialData, onUserSignedIn }: SyncedI
   // pair — recreated (and its predecessor's `stop()` called) whenever either does, matching the data sync
   // engine's own lifecycle exactly. `setPbFlags` pushes into `FlagsRoot`'s state (above `SyncedApp`
   // entirely), which is what makes `useFlag`/`useFlags` anywhere in the tree see the merged values.
+  //
+  // Depends on `flagsControl.setPbFlags` specifically, not on `flagsControl` itself: `setPbFlags` is a
+  // raw `useState` setter (stable forever), but `flagsControl` as a whole is a new object every time
+  // *any* of its fields changes — including `getFlagMeta` (F6, recomputed from `pbFlags`) and
+  // `optInWriter` (F8, set by the effect right below). Depending on the whole object here would mean
+  // this effect tears down and restarts the source on every fetch it itself causes, forever.
+  const setPbFlags = flagsControl.setPbFlags;
   useEffect(() => {
     const source = createFeatureFlagsSource({
       pb,
       store,
       userId,
       onConnect: listener => engine.onConnect(listener),
-      onValues: values => flagsControl.setPbFlags(values)
+      onValues: values => setPbFlags(values)
     });
     void source.start();
     return () => {
       void source.stop();
-      flagsControl.setPbFlags(null);
+      setPbFlags(null);
     };
-  }, [pb, store, userId, engine, flagsControl]);
+  }, [pb, store, userId, engine, setPbFlags]);
+
+  // F8 (FEATURE_FLAGS.md §6): registers the live "Ways of working" writer alongside the read side above
+  // — same lifecycle, same `pb`/`userId` pair. Unlike the read side this never talks to PocketBase until
+  // a card is actually switched, so there's nothing to `start()`/`stop()` beyond registering/clearing it.
+  // Same reasoning as above: depends on the stable `setOptInWriter` setter, not on `flagsControl` as a
+  // whole (which changes identity every time this very effect calls it).
+  const setOptInWriter = flagsControl.setOptInWriter;
+  useEffect(() => {
+    const writer = createOptInWriter(pb, userId);
+    setOptInWriter(writer);
+    return () => {
+      setOptInWriter(null);
+    };
+  }, [pb, userId, setOptInWriter]);
 
   // Reads the engine's own phase directly (not through `useSyncStatus()`, which reads `SyncContext` — this
   // component is what *provides* that context below, so it can't also consume it from the same subtree)
