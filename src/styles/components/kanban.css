@@ -31,6 +31,7 @@
   .c-kanban-board__scroller {
     gap: rem(12px);
     scroll-snap-type: x mandatory;
+    scroll-padding-inline: rem(12px);
     -webkit-overflow-scrolling: touch;
   }
 
@@ -71,9 +72,12 @@
   white-space: nowrap;
   cursor: pointer;
 
+  /* A tinted-background/blue-text treatment (matching `.c-view-switcher__option.is-selected`) read as
+     near-identical to the unselected gray pill from a few feet away -- a solid fill reads unambiguously
+     as "selected" instead. */
   &.is-active {
-    background: hsla(216, 83%, 96%, 1);
-    color: hsla(216, 83%, 60%, 1);
+    background: hsla(216, 83%, 60%, 1);
+    color: var(--white);
   }
 }
 
@@ -84,7 +88,8 @@
   font-size: rem(12px);
 
   .c-kanban-board__tab.is-active & {
-    background: rgba(255, 255, 255, 0.6);
+    background: rgba(255, 255, 255, 0.25);
+    color: var(--white);
   }
 }
 

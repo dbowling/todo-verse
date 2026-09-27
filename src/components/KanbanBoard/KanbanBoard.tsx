@@ -24,25 +24,76 @@ export function KanbanBoard({ columns, data, now, currentColumn }: KanbanBoardPr
   const [activeTab, setActiveTab] = useState<BoardColumnId>(
     currentColumn ?? columns[0]?.id ?? 'inbox'
   );
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const columnRefs = useRef<Partial<Record<BoardColumnId, HTMLDivElement>>>({});
   const hasScrolledToCurrent = useRef(false);
 
-  // KB3: opening the board from a list scrolls that list's column into view, once.
+  // Scrolls only `.c-kanban-board__scroller` itself, by its own `scrollLeft` -- `Element.scrollIntoView`
+  // (the first cut of this) walks up and scrolls every ancestor that isn't fully showing the target,
+  // which on compact included the page/`.l-container__main`, clipping the tab row and the column's own
+  // left edge off-screen. `getBoundingClientRect` (not `offsetLeft`) because nothing here guarantees the
+  // scroller is `column`'s `offsetParent`.
+  function scrollToColumn(id: BoardColumnId, behavior: ScrollBehavior) {
+    const scroller = scrollerRef.current;
+    const column = columnRefs.current[id];
+    if (!scroller || !column) {
+      return;
+    }
+    const left =
+      column.getBoundingClientRect().left -
+      scroller.getBoundingClientRect().left +
+      scroller.scrollLeft;
+    scroller.scrollTo({ left, behavior });
+  }
+
+  // KB3: opening the board from a list scrolls that list's column into view, once -- instantly (no
+  // `behavior: 'smooth'`), since this is the board's initial position, not a response to a tap.
   useEffect(() => {
     if (hasScrolledToCurrent.current || !currentColumn) {
       return;
     }
     hasScrolledToCurrent.current = true;
-    columnRefs.current[currentColumn]?.scrollIntoView({ inline: 'start', block: 'nearest' });
+    scrollToColumn(currentColumn, 'auto');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentColumn]);
 
-  function scrollToColumn(id: BoardColumnId) {
+  // Compact only: keeps the active tab in sync with whichever column the user swiped to, not just the
+  // one a tab tap targeted. `root: scroller` scopes intersection to the horizontal scroller itself (not
+  // the viewport), so this doesn't fire for a column that's vertically below the fold on a short screen.
+  useEffect(() => {
+    if (!compact) {
+      return;
+    }
+    const scroller = scrollerRef.current;
+    if (!scroller) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        const mostVisible = entries
+          .filter(entry => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        const id = mostVisible?.target.getAttribute('data-column-id') as BoardColumnId | null;
+        if (id) {
+          setActiveTab(id);
+        }
+      },
+      { root: scroller, threshold: [0.5, 0.75, 1] }
+    );
+
+    for (const element of Object.values(columnRefs.current)) {
+      if (element) {
+        observer.observe(element);
+      }
+    }
+
+    return () => observer.disconnect();
+  }, [compact, columns]);
+
+  function handleTabClick(id: BoardColumnId) {
     setActiveTab(id);
-    columnRefs.current[id]?.scrollIntoView({
-      inline: 'start',
-      block: 'nearest',
-      behavior: 'smooth'
-    });
+    scrollToColumn(id, 'smooth');
   }
 
   return (
@@ -56,7 +107,7 @@ export function KanbanBoard({ columns, data, now, currentColumn }: KanbanBoardPr
               role="tab"
               aria-selected={activeTab === column.id}
               className={clsx('c-kanban-board__tab', activeTab === column.id && 'is-active')}
-              onClick={() => scrollToColumn(column.id)}
+              onClick={() => handleTabClick(column.id)}
             >
               {COLUMN_META[column.id].label}
               <span className="c-kanban-board__tab-count">{column.items.length}</span>
@@ -65,10 +116,11 @@ export function KanbanBoard({ columns, data, now, currentColumn }: KanbanBoardPr
         </div>
       )}
 
-      <div className="c-kanban-board__scroller">
+      <div className="c-kanban-board__scroller" ref={scrollerRef}>
         {columns.map(column => (
           <div
             key={column.id}
+            data-column-id={column.id}
             ref={element => {
               if (element) {
                 columnRefs.current[column.id] = element;
