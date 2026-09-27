@@ -24,6 +24,13 @@
     background-color: #ddd;
     color: var(--base-text-color);
   }
+
+  /* The Settings gear (F7) — icon-only, no label, so it gets equal padding on every side instead of the
+     icon+text item's left-weighted padding. */
+  &--icon-only {
+    justify-content: center;
+    padding: rem(6px) rem(8px);
+  }
 }
 
 .c-sidebar-actions__text {

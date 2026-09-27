@@ -29,6 +29,8 @@ import { DeadlineOptions } from '../DeadlineOptions';
 import { AppHeader } from '../AppHeader';
 import { Drawer } from '../Drawer';
 import { ViewSwitcherSlot } from '../Views/ViewSwitcherSlot';
+import { SettingsScreen } from '../Settings';
+import { WaysOfWorkingSample } from '../Settings/WaysOfWorkingSample';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
 // plus the modal wiring from `../app/templates/application.hbs` (`{{#from-elsewhere name="modal"}}`).
@@ -298,6 +300,24 @@ export function AppContainer({
     });
   }
 
+  // F7: the Settings screen, reached from the gear at the bottom of the sidebar. Rendered through the
+  // same `openModal`/`ModalDialog` every other dialog uses — a centered modal on desktop, a full-height
+  // `Sheet` on compact (`ModalDialog.tsx`'s existing responsive split) — rather than a new presentation
+  // built just for Settings. "Ways of working" is its first section (FEATURE_FLAGS.md §6); Epic P's P1
+  // adds General/Matrix/Account alongside it.
+  function openSettings() {
+    openModal({
+      title: 'Settings',
+      body: (
+        <SettingsScreen
+          sections={[
+            { id: 'ways-of-working', label: 'Ways of working', content: <WaysOfWorkingSample /> }
+          ]}
+        />
+      )
+    });
+  }
+
   useKeyboard(
     {
       KeyN: () => createNewTask(),
@@ -325,6 +345,17 @@ export function AppContainer({
             <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
 
             <div className="c-sidebar-actions__text">New Project</div>
+          </div>
+
+          <div
+            className="c-sidebar-actions__item c-sidebar-actions__item--icon-only"
+            title="Settings"
+            role="button"
+            aria-label="Settings"
+            onClick={openSettings}
+            data-testid="open-settings"
+          >
+            <Icon name="settings" className="c-sidebar-actions__icon" />
           </div>
         </div>
       </div>

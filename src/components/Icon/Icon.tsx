@@ -42,6 +42,7 @@ export type IconName =
   | 'note'
   | 'plus'
   | 'redo'
+  | 'settings'
   | 'someday'
   | 'subtask-checkbox'
   | 'subtask-delete'
