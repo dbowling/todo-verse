@@ -12,8 +12,8 @@ const SAMPLE_FLAGS: WaysOfWorkingFlag[] = [
     key: 'view.kanban' as FlagKey,
     title: 'Board view',
     details:
-      'See your to-dos as columns you drag between, instead of one long list. Handy for projects ' +
-      'with a clear left-to-right flow, like a pipeline of stages.',
+      'See your to-dos as columns (Inbox, Today, Upcoming, Anytime, Someday and Done) and drag ' +
+      'them between columns to reschedule. A quick way to plan your week at a glance.',
     value: false,
     hasOverride: false
   },
