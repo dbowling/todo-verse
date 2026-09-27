@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PersistedApp } from './persistence';
 import { MotionProvider } from './motion';
+import { FeatureFlagsProvider } from './flags';
 import { SyncedApp } from './sync/SyncedApp';
 import './styles/index.css';
 import './styles/app-root.css';
@@ -17,8 +18,13 @@ const Root = import.meta.env.VITE_SYNC === 'local' ? PersistedApp : SyncedApp;
 
 createRoot(rootElement).render(
   <StrictMode>
-    <MotionProvider>
-      <Root />
-    </MotionProvider>
+    {/* No sources passed: code defaults only (F2). F4 wires a real PocketBase source; F3 wires the dev
+        panel's device-local override. This wrapping alone is enough for `useFlag`/`useFlags`/`<Flag>` to
+        work anywhere under `<Root>`. */}
+    <FeatureFlagsProvider>
+      <MotionProvider>
+        <Root />
+      </MotionProvider>
+    </FeatureFlagsProvider>
   </StrictMode>
 );
