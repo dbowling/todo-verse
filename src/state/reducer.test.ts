@@ -107,6 +107,51 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
     expect(nextTask.when).toBe('today');
   });
 
+  // K5 (DATA_MODEL.md §3.1, KB15): rescheduling reopens a canceled item too, not only a completed one.
+  it('setItemsWhen reopens a canceled item, keeping processedAt', () => {
+    const processedAt = new Date('2026-01-05T12:00:00Z');
+    const task = makeTask({
+      id: 't1',
+      status: 'canceled',
+      processedAt,
+      when: 'anytime'
+    });
+    const data = dataOf({ tasks: [task] });
+
+    const next = reducer(data, { type: 'SET_ITEMS_WHEN', ids: ['t1'], when: 'today', date: null });
+    const nextTask = next.tasks[0];
+
+    expect(nextTask.status).toBe('new');
+    expect(nextTask.processedAt).toEqual(processedAt);
+    expect(nextTask.when).toBe('today');
+  });
+
+  // K5 (DATA_MODEL.md §3.2, KB15): moveTasksToInbox reopens a processed task the same way.
+  it('moveTasksToInbox reopens a completed task, keeping processedAt', () => {
+    const processedAt = new Date('2026-01-05T12:00:00Z');
+    const task = makeTask({ id: 't1', status: 'completed', processedAt, projectId: 'p1' });
+    const data = dataOf({ tasks: [task] });
+
+    const next = reducer(data, { type: 'MOVE_TASKS_TO_INBOX', ids: ['t1'] });
+    const nextTask = next.tasks[0];
+
+    expect(nextTask.status).toBe('new');
+    expect(nextTask.processedAt).toEqual(processedAt);
+    expect(nextTask.isInbox).toBe(true);
+    expect(nextTask.projectId).toBeNull();
+  });
+
+  it('moveTasksToInbox reopens a canceled task, keeping processedAt', () => {
+    const processedAt = new Date('2026-01-05T12:00:00Z');
+    const task = makeTask({ id: 't1', status: 'canceled', processedAt });
+    const data = dataOf({ tasks: [task] });
+
+    const next = reducer(data, { type: 'MOVE_TASKS_TO_INBOX', ids: ['t1'] });
+
+    expect(next.tasks[0].status).toBe('new');
+    expect(next.tasks[0].processedAt).toEqual(processedAt);
+  });
+
   it('setItemsWhen leaves an already-active item alone apart from when/upcomingAt', () => {
     const task = makeTask({ id: 't1', when: 'anytime' });
     const data = dataOf({ tasks: [task] });

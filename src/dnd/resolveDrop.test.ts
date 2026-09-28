@@ -253,6 +253,20 @@ describe('resolveDrop: inbox target', () => {
       restoreIds: []
     });
   });
+
+  // K5 (KB15): a canceled task already flagged `isInbox` still applies (reopens) rather than noop-ing —
+  // otherwise dropping it on Inbox again would never reopen it.
+  it('applies moveToInbox (reopening) to an already-in-inbox canceled task', () => {
+    const task = makeTask({ id: 't1', isInbox: true, status: 'canceled', processedAt: NOW });
+    const data = dataOf({ tasks: [task] });
+    const res = resolveDrop(['t1'], { type: 'inbox' }, data, NOW);
+    expect(res).toEqual({
+      kind: 'apply',
+      effect: { type: 'moveToInbox' },
+      ids: ['t1'],
+      restoreIds: []
+    });
+  });
 });
 
 describe('resolveDrop: today/anytime/someday targets', () => {

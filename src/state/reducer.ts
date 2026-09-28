@@ -246,7 +246,8 @@ function setItemsWhen(data: ThingsData, ids: string[], when: When, date: Date | 
     }
 
     item = findItem(data, id)!;
-    if (item.status === 'completed') {
+    // K5 (DATA_MODEL.md §3.1, KB15): reopens a canceled item too, not only a completed one.
+    if (isProcessed(item)) {
       data = markItemsAs(data, [id], 'new');
     }
 
@@ -334,6 +335,9 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
     case 'MOVE_TASKS_TO_INBOX':
       // K11 (DATA_MODEL.md §3.1, KB12): moving to the Inbox is stricter than Upcoming, so it clears a
       // kept `upcomingAt` too (same rule as `setItemsWhen(..., 'today')`).
+      // K5 (DATA_MODEL.md §3.1/§3.2, KB15): also reopens a processed (completed or canceled) task —
+      // `status` back to `new`, `processedAt` kept — same as `setItemsWhen`. `projectId` is cleared in
+      // this same update, so there's no stale project left to reopen via `updateProjectIfNeeded`.
       return action.ids.reduce(
         (acc, id) =>
           updateTaskById(acc, id, task => ({
@@ -341,7 +345,8 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
             isInbox: true,
             when: 'anytime',
             upcomingAt: null,
-            projectId: null
+            projectId: null,
+            status: 'new'
           })),
         data
       );

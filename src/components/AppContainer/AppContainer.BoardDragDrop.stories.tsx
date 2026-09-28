@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { subDays } from 'date-fns';
 import { expect, fireEvent, waitFor, within } from 'storybook/test';
 import { sampleData } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
@@ -131,6 +132,39 @@ export const DropOnUpcomingOpensDateDialog: Story = {
     );
     const anytimeColumn = findColumn(canvasElement, 'anytime');
     expect(within(anytimeColumn).getByTestId('kanban-card-tskreadhabits00')).toBeInTheDocument();
+  }
+};
+
+// K5 (VIEWS_SPEC.md §1.10, KB15): dragging a canceled card out of Done reopens it (`status: 'new'`), not
+// just completed ones — a board-level check for the reducer-level tests in `reducer.test.ts`.
+export const CanceledCardFromDoneReopensInToday: Story = {
+  parameters: {
+    things: {
+      initialData: {
+        ...sampleData,
+        tasks: sampleData.tasks.map(task =>
+          task.id === 'tskcanceled0000' ? { ...task, processedAt: subDays(new Date(), 1) } : task
+        )
+      },
+      initialView: 'board'
+    } satisfies ThingsStoryParameters,
+    flags: { 'view.kanban': true }
+  },
+  play: async ({ canvasElement }) => {
+    const doneColumn = findColumn(canvasElement, 'done');
+    const card = await waitFor(() => findCard(canvasElement, 'tskcanceled0000'));
+    expect(within(doneColumn).getByTestId('kanban-card-tskcanceled0000')).toBeInTheDocument();
+
+    const todayColumn = findColumn(canvasElement, 'today');
+    await startMouseDrag(card);
+    await dragOnto(todayColumn);
+
+    await waitFor(() => {
+      expect(
+        within(doneColumn).queryByTestId('kanban-card-tskcanceled0000')
+      ).not.toBeInTheDocument();
+      expect(within(todayColumn).getByTestId('kanban-card-tskcanceled0000')).toBeInTheDocument();
+    });
   }
 };
 

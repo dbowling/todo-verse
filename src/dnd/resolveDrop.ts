@@ -139,7 +139,10 @@ export function resolveDrop(
         };
       }
 
-      const alreadyInInbox = (task: Task) => task.isInbox && !task.isDeleted;
+      // K5 (KB15): a processed (completed or canceled) task dropped on Inbox is reopened even if it was
+      // already flagged `isInbox` — otherwise a canceled inbox task's drop would noop instead of
+      // reopening it via `moveTasksToInbox`.
+      const alreadyInInbox = (task: Task) => task.isInbox && !task.isDeleted && !isProcessed(task);
       if (tasks.every(alreadyInInbox)) {
         return { kind: 'noop' };
       }
