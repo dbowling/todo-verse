@@ -28,6 +28,7 @@ src/styles/                   Original CSS (BEM/ITCSS), processed by PostCSS
 backend/                      Go module: PocketBase + migrations + tests (B1) — see backend/CLAUDE.md
 src-tauri/                    Tauri 2 shell: Rust, config (A1); iOS project comes in A2 — see src-tauri/CLAUDE.md
 deploy/                       Caddyfile, systemd unit, backup script (deferred, B8)
+docs/                         Hugo documentation site (Hextra theme): homepage, User Guide, Developer Guide
 ```
 
 Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan and task status), `CONVERSION_SPEC.md` (component
@@ -35,7 +36,9 @@ conventions), `DATA_MODEL.md` (entities, business rules, PocketBase schema, sync
 layout and touch behavior, drives A4), `UX_IMPROVEMENTS.md` (motion UX plan, Track M), `SYNC_DESIGN.md` (sync engine
 design, B4), `src/sync/README.md` (how sync works, start here). `FEATURE_FLAGS.md` (feature flag
 design, F0), `VIEWS_SPEC.md` (Kanban and matrix views, written by K0 and E0), `UX_PROBLEMS.md` (known UX problems
-awaiting refinement; add to it when you notice one).
+awaiting refinement; add to it when you notice one). The **documentation site** (`docs/`, Hugo) holds the
+user-facing User Guide, Ways of Working pages and Developer Guide; it summarizes and links to the specs above,
+which stay at the root as the source of truth.
 
 ## Commands
 
@@ -54,6 +57,8 @@ awaiting refinement; add to it when you notice one).
 | `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic) |
 | `npm run format`               | Prettier write (rarely needed manually — see the PostToolUse hook below)        |
 | `mise run check`               | **Everything above that gates a task as done.** Run this before reporting done  |
+| `mise run docs:serve`          | Docs site with live reload on http://localhost:1313                             |
+| `mise run docs:build`          | Build the docs site into `docs/public`; fails on warnings and broken links (CI) |
 
 **Definition of done: `mise run check` passes.**
 
@@ -74,12 +79,24 @@ awaiting refinement; add to it when you notice one).
   2. `DATA_MODEL.md` (entity tables, §5 PocketBase mapping)
   3. a new Go migration in `backend/migrations`, then `mise run typegen` (never edit an applied migration)
   4. a client migration step in `src/persistence/` that upgrades saved browser snapshots, with a test
+- **Documentation**: every task considers whether the docs site (`docs/content/`, Hugo) needs updating, in the
+  same commit as the change:
+  - **User Guide** (`docs/content/docs/user-guide/`): anything a user can see or do differently: a new or changed
+    screen, action, shortcut, list rule or sync behavior. Opt-in features (feature flags with `userOptIn`) go under
+    **Ways of Working** (`docs/content/docs/ways-of-working/`), with their status badge kept current
+    (Planned → In development → removed once shipped), and on the homepage cards if they're new.
+  - **Developer Guide** (`docs/content/docs/developer-guide/`): anything about how the project is built, run,
+    tested or structured: commands, mise tasks, env vars, directory layout, architecture, sync, backend, flags.
+  - Only describe what's built; mark anything else Planned or In development. Link pages with site-absolute
+    paths (`/docs/user-guide/lists/`) and repo files with full GitHub URLs. Specs, the roadmap and task
+    definitions stay at the root, not in `docs/`. Run `mise run docs:build` when you touch `docs/` (not part of
+    `mise run check`; CI runs it). See `docs/content/docs/developer-guide/documentation.md`.
 - **Never hand-edit `src/sync/pb-types.ts`.** It's generated from the PocketBase schema by `mise run typegen`;
   `mise run check` fails if it's stale.
 
 ## Dev servers
 
-Start dev servers through `.claude/launch.json` (`storybook` → 6006, `app` → 5173, `backend` → 8090) with Claude Code's preview
+Start dev servers through `.claude/launch.json` (`storybook` → 6006, `app` → 5173, `backend` → 8090, `docs` → 1313) with Claude Code's preview
 tools, not as ad-hoc background processes — Vite runs with `strictPort`, so a stale process on 5173 makes the
 real one fail loudly rather than silently picking a different port.
 
@@ -102,7 +119,7 @@ commands above (`npm run`, `mise run`, `go test`, …) so they run without permi
 ## Paths not to read
 
 `node_modules`, `pb_data*`, `dist`, `storybook-static`, `src-tauri/target`, `src-tauri/gen/schemas`,
-`package-lock.json`.
+`package-lock.json`, `docs/public`, `docs/resources`.
 
 ## Model delegation
 

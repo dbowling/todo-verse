@@ -24,3 +24,17 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: mise run check
+
+  # Builds the Hugo docs site (docs/) with warnings as errors, so a broken internal link or a theme
+  # deprecation fails CI. The site isn't deployed yet.
+  docs:
+    runs-on: ubuntu-latest
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v6
+      # Go fetches the Hextra theme (a Hugo module); Hugo builds the site.
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: 'go hugo-extended'
+      - run: mise run docs:build

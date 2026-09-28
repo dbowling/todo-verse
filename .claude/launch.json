@@ -18,6 +18,12 @@
       "runtimeExecutable": "mise",
       "runtimeArgs": ["run", "backend"],
       "port": 8090
+    },
+    {
+      "name": "docs",
+      "runtimeExecutable": "mise",
+      "runtimeArgs": ["run", "docs:serve"],
+      "port": 1313
     }
   ]
 }

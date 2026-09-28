@@ -1,0 +1,62 @@
+# Toverse documentation site. Build with `mise run docs:build`, preview with `mise run docs:serve`.
+# Theme: Hextra (https://imfing.github.io/hextra/), pulled in as a Hugo module, so Go must be on PATH
+# (`mise install` provides both Go and Hugo).
+title: Toverse
+baseURL: https://example.org/ # Placeholder until the site is deployed; builds use relative links.
+locale: en-US
+relativeURLs: true
+enableRobotsTXT: true
+enableGitInfo: false
+
+module:
+  imports:
+    - path: github.com/imfing/hextra
+
+markup:
+  goldmark:
+    renderer:
+      unsafe: true # Hextra's shortcodes emit raw HTML.
+  highlight:
+    noClasses: false
+
+menu:
+  main:
+    - name: Overview
+      pageRef: /docs
+      weight: 1
+    - name: Ways of Working
+      pageRef: /docs/ways-of-working
+      weight: 2
+    - name: User Guide
+      pageRef: /docs/user-guide
+      weight: 3
+    - name: Developer Guide
+      pageRef: /docs/developer-guide
+      weight: 4
+    - name: Search
+      weight: 5
+      params:
+        type: search
+    - name: GitHub
+      weight: 6
+      url: https://github.com/dbowling/todo-verse
+      params:
+        icon: github
+
+params:
+  description: >-
+    Toverse is a calm, fast to-do manager for Mac and iPhone that syncs through a server you own.
+  navbar:
+    displayTitle: true
+    displayLogo: false
+  footer:
+    displayCopyright: true
+    displayPoweredBy: false
+  editURL:
+    enable: true
+    base: https://github.com/dbowling/todo-verse/edit/main/docs/content
+  # Links from the docs to specs and source files in the repository.
+  repoURL: https://github.com/dbowling/todo-verse/blob/main
+  search:
+    enable: true
+    type: flexsearch
