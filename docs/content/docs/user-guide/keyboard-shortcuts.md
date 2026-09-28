@@ -12,6 +12,15 @@ Press <kbd>?</kbd> anywhere in Toverse to see this list in the app.
 | <kbd>N</kbd> | Create a new to-do |
 | <kbd>?</kbd> | Keyboard shortcuts |
 
+## Ways of working
+
+These work only once the matching way of working is on in Settings.
+
+| Shortcut                                          | Action                                                            |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
+| <kbd>Cmd</kbd> + <kbd>Option</kbd> + <kbd>B</kbd> | Open the Board (Board view)                                       |
+| <kbd>Cmd</kbd> + <kbd>Option</kbd> + <kbd>M</kbd> | Switch the current list between List and Matrix (Priority matrix) |
+
 ## In a list
 
 | Shortcut                        | Action                     |

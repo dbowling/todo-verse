@@ -26,7 +26,7 @@ for everyone.
 | Way of working                                            | What it does                                                  | Status                                                |
 | --------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
 | [Board view](/docs/ways-of-working/board-view/)           | Your to-dos as Kanban columns you drag between                | {{< badge content="In development" color="yellow" >}} |
-| [Priority matrix](/docs/ways-of-working/priority-matrix/) | Sort to-dos by urgency and importance (the Eisenhower matrix) | {{< badge content="Planned" color="blue" >}}          |
+| [Priority matrix](/docs/ways-of-working/priority-matrix/) | Sort to-dos by urgency and importance (the Eisenhower matrix) | {{< badge content="In development" color="yellow" >}} |
 | [Commitments](/docs/ways-of-working/commitments/)         | Mark promises; they get a badge and rise to the top of Today  | {{< badge content="Planned" color="blue" >}}          |
 
 The **Settings → Ways of working** screen is live today, and already lists Board view and Priority matrix; their
