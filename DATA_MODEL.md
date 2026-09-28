@@ -166,6 +166,11 @@ All rules below use `isToday`/`isUpcoming` (i.e. they're evaluated against `now`
 | **Trash**    | `isDeleted`                                                                                                                                                                                                      | `isDeleted`                                                                                 |
 | **Project**  | the project's tasks split into anytime (`when=anytime \|\| isToday(now)`), upcoming (`isUpcoming(now)`), someday, and logbook (`isProcessed && !isDeleted`). The first three also require `isActive && !isInbox` | —                                                                                           |
 
+**Order inside Today and a project (E5, EM5).** Both list **committed items first** (importance `committed` with
+a deadline; with the `item.commitments` flag off nothing counts as committed), then everything else, each group
+in `order` (§3.3). A committed item without a deadline (§1.1) sorts with the uncommitted. The sort is a display
+rule: it never rewrites `order`.
+
 Every list can also be narrowed by the **tags filter** (UI state): all tags, one or more selected tags, or "No Tag"
 (items with an empty `tagIds`). The tag chips offered in a view are only the tags used by items visible in that view.
 
@@ -233,6 +238,14 @@ keeps the sort deterministic (both clients see the same order once they've synce
 the two items happen to share a key. The list may look "wrong" relative to what either user intended, but it
 converges and never crashes or loses data — the user can always drag to fix it, which generates fresh, distinct
 keys.
+
+**Group-restricted reorder (E5).** In Today and in a project's lists (§2.1), committed items form a group that
+always sorts ahead of the rest, so a drag stays inside its group: dropping a committed item among uncommitted
+ones, or the other way round, is refused (the row snaps back, nothing is written). Inside a group,
+`reorderItems` receives **only that group's ids** in their new order, so the LIS step sees a list that is
+already in key order except for the dragged item and still changes exactly one `order` key, however the two
+groups' keys interleave. A drag never changes `importance` or `deadline`. To move an item across the line, commit
+or uncommit it (§3.1).
 
 The sidebar project list and the subtasks list are reordered the same way (subtasks through array order, not
 `order` keys — see [§1.5](#15-subtask-embedded-not-its-own-entity)).

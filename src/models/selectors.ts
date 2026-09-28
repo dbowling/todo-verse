@@ -14,7 +14,7 @@ import {
   isYesterday,
   format
 } from 'date-fns';
-import type { Item, Project, Tag, Task, ThingsData, When } from './types';
+import type { Importance, Item, Project, Tag, Task, ThingsData, When } from './types';
 
 // ---------------------------------------------------------------------------
 // Urgency (E4, VIEWS_SPEC.md §2.1)
@@ -25,6 +25,14 @@ import type { Item, Project, Tag, Task, ThingsData, When } from './types';
  * Derived, never stored (DATA_MODEL §2). */
 export function isUrgent(item: Pick<Item, 'deadline'>, now: Date): boolean {
   return item.deadline !== null && item.deadline.getTime() <= endOfDay(now).getTime();
+}
+
+/** EM14: what the app treats an item's importance as. With `item.commitments` off there are no
+ * commitments anywhere, so a stored `committed` reads as `important` (same quadrant, no badge, no
+ * committed-first sorting, nothing asks about uncommitting). Nothing is rewritten: turning the flag back
+ * on brings the commitment back. `null` stays `null` (EM3). */
+export function effectiveImportance(importance: Importance, commitmentsOn: boolean): Importance {
+  return importance === 'committed' && !commitmentsOn ? 'important' : importance;
 }
 
 // ---------------------------------------------------------------------------

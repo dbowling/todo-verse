@@ -1,19 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { addDays } from 'date-fns';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
-import type { ThingsData } from '../../models/types';
-import { sampleData } from '../../fixtures/sampleData';
+import type { Importance, ThingsData } from '../../models/types';
+import { sampleData, withImportance } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { tap } from '../../test/touch';
-import { MockImportanceProvider } from '../EisenhowerMatrix';
 import { ViewOutlet } from '../Views';
 import { AppContainer } from './AppContainer';
 
 // E1 (VIEWS_SPEC.md §2.5): commitments through the real app shell — the badge, Commit / Uncommit in the task
 // editor, the project header's "more" menu and the actions bar, the deadline picker a commit without a
 // deadline opens first, and committed-first sorting in Today. `item.commitments` is opt-in and off by
-// default, so stories pin it with `parameters.flags`. Commitment state is the mock importance context
-// (EM13): it is seeded from `sampleImportance` (`tsktaxdocs00000` is committed and overdue).
+// default, so stories pin it with `parameters.flags`. Commitment state is `item.importance` in the store
+// (E5): the sample data has `tsktaxdocs00000` committed and overdue; other stories override it with
+// `withImportance`.
 //
 // Today, in this data: `tskreplysarah00` (due in two days, undecided), `tskstandup00000` (no deadline,
 // important) and `tsktaxdocs00000` (committed, overdue). Sarah's has a deadline, so committing is
@@ -351,13 +351,12 @@ export const UncommitATaskCancelMobile: Story = {
 // §2.2: a committed to-do without a deadline (a concurrent edit cleared it) shows no badge, and its editor
 // says how to fix it.
 export const CommittedWithoutADeadlineWarns: Story = {
-  render: () => (
-    <MockImportanceProvider initial={{ [STANDUP]: 'committed' }}>
-      <AppContainer>
-        <ViewOutlet />
-      </AppContainer>
-    </MockImportanceProvider>
-  ),
+  parameters: {
+    things: {
+      initialData: withImportance(data, { [STANDUP]: 'committed' }),
+      initialView: 'today'
+    } satisfies ThingsStoryParameters
+  },
   play: async ({ canvasElement }) => {
     expect(badgeIn(canvasElement, STANDUP)).toBeNull();
 
@@ -374,7 +373,7 @@ export const CommittedWithoutADeadlineWarns: Story = {
 
 export const CommittedWithoutADeadlineWarnsMobile: Story = {
   ...compact,
-  render: CommittedWithoutADeadlineWarns.render,
+  parameters: CommittedWithoutADeadlineWarns.parameters,
   play: async ({ canvasElement }) => {
     const form = await openEditor(canvasElement, STANDUP, true);
     expect(within(form).getByTestId('commitment-note')).toBeInTheDocument();
@@ -485,10 +484,13 @@ export const CommitFromTheActionsBarWithoutADeadline: Story = {
 
 // --- Project header --------------------------------------------------------------------------------
 
-const projectView = (id: string) =>
-  ({ things: { initialData: data, initialView: { project: id } } }) satisfies {
-    things: ThingsStoryParameters;
-  };
+const projectView = (id: string, importance?: Importance) =>
+  ({
+    things: {
+      initialData: importance ? withImportance(data, { [id]: importance }) : data,
+      initialView: { project: id }
+    }
+  }) satisfies { things: ThingsStoryParameters };
 
 const headerBadge = (root: HTMLElement) =>
   root.querySelector('.c-item-form [data-testid="committed-badge"]');
@@ -502,14 +504,7 @@ async function openProjectMenu(root: HTMLElement) {
 }
 
 export const BadgeInTheProjectHeader: Story = {
-  parameters: projectView(WEBSITE),
-  render: () => (
-    <MockImportanceProvider initial={{ [WEBSITE]: 'committed' }}>
-      <AppContainer>
-        <ViewOutlet />
-      </AppContainer>
-    </MockImportanceProvider>
-  ),
+  parameters: projectView(WEBSITE, 'committed'),
   play: async ({ canvasElement }) => {
     await until(() => headerBadge(canvasElement) !== null, 'no header badge');
     expect(headerBadge(canvasElement)).toHaveAccessibleName(/^Committed, due /);
@@ -539,14 +534,6 @@ export const CommitAProjectWithADeadline: Story = {
   }
 };
 
-const committedWebsite: Story['render'] = () => (
-  <MockImportanceProvider initial={{ [WEBSITE]: 'committed' }}>
-    <AppContainer>
-      <ViewOutlet />
-    </AppContainer>
-  </MockImportanceProvider>
-);
-
 async function chooseUncommitFromTheHeader(root: HTMLElement) {
   await until(() => headerBadge(root) !== null, 'no header badge');
   await openProjectMenu(root);
@@ -555,8 +542,7 @@ async function chooseUncommitFromTheHeader(root: HTMLElement) {
 }
 
 export const UncommitAProjectRemovingTheDeadline: Story = {
-  parameters: projectView(WEBSITE),
-  render: committedWebsite,
+  parameters: projectView(WEBSITE, 'committed'),
   play: async ({ canvasElement }) => {
     await chooseUncommitFromTheHeader(canvasElement);
     expect(
@@ -578,8 +564,7 @@ export const UncommitAProjectRemovingTheDeadlineMobile: Story = {
 };
 
 export const UncommitAProjectCancel: Story = {
-  parameters: projectView(WEBSITE),
-  render: committedWebsite,
+  parameters: projectView(WEBSITE, 'committed'),
   play: async ({ canvasElement }) => {
     await chooseUncommitFromTheHeader(canvasElement);
     fireEvent.click(promptButton('Cancel'));
@@ -625,14 +610,7 @@ export const CommitAProjectWithoutADeadlineCancel: Story = {
 };
 
 export const CommittedProjectWithoutADeadlineWarns: Story = {
-  parameters: projectView(JAPAN),
-  render: () => (
-    <MockImportanceProvider initial={{ [JAPAN]: 'committed' }}>
-      <AppContainer>
-        <ViewOutlet />
-      </AppContainer>
-    </MockImportanceProvider>
-  ),
+  parameters: projectView(JAPAN, 'committed'),
   play: async ({ canvasElement }) => {
     expect(headerBadge(canvasElement)).toBeNull();
     expect(within(canvasElement).getByTestId('commitment-note')).toHaveTextContent(

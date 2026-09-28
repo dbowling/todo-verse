@@ -36,6 +36,7 @@ export function TodayView() {
         ) : (
           <ItemsList
             items={commitments.sortCommittedFirst(sortByOrder(filtered))}
+            groupOf={commitments.isCommitted}
             selectBetween={selectBetween}
           />
         )

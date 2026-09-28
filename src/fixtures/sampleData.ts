@@ -1,5 +1,5 @@
 import { addDays, subDays } from 'date-fns';
-import type { Project, Subtask, Tag, Task, ThingsData } from '../models/types';
+import type { Importance, Project, Subtask, Tag, Task, ThingsData } from '../models/types';
 
 // Realistic-ish sample data covering every view described in `CONVERSION_SPEC.md`: inbox, today,
 // upcoming (future `upcomingAt`), anytime (incl. project groups), someday (incl. project groups),
@@ -8,8 +8,8 @@ import type { Project, Subtask, Tag, Task, ThingsData } from '../models/types';
 // IDs use PocketBase record format: exactly 15 characters of [a-z0-9].
 //
 // `importance` (E4): mostly `null` — undecided on purpose (VIEWS_SPEC EM3), so the matrix's Unsorted tray
-// has work to do. The few decided values mirror `sampleImportance` in
-// `components/EisenhowerMatrix/MockImportanceProvider.tsx`, which the matrix still reads until E6.
+// has work to do. Stories that need other values use `withImportance` below (E5/E6: importance is store
+// data, not a mock context).
 
 const now = new Date();
 
@@ -457,3 +457,11 @@ export const sampleOverdueTask = tasks.find(task => task.id === 'tsktaxdocs00000
 export const sampleCompletedTask = tasks.find(task => task.id === 'tskcompleted000')!;
 export const sampleCanceledTask = tasks.find(task => task.id === 'tskcanceled0000')!;
 export const sampleTrashedTask = tasks.find(task => task.id === 'tsktrashed00000')!;
+
+/** A copy of `data` with the given items' `importance` replaced (by id; tasks and projects). Anything not
+ * listed keeps its value. */
+export function withImportance(data: ThingsData, changes: Record<string, Importance>): ThingsData {
+  const apply = <T extends { id: string; importance: Importance }>(item: T): T =>
+    item.id in changes ? { ...item, importance: changes[item.id] } : item;
+  return { ...data, tasks: data.tasks.map(apply), projects: data.projects.map(apply) };
+}

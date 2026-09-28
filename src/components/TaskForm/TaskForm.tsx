@@ -257,11 +257,13 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
     moveToProject(null);
   }
 
-  const committed = commitments.isMarkedCommitted(task.id);
+  const committed = commitments.isMarkedCommitted(task);
 
   function commitTask() {
+    // Through the draft, like the deadline row: importance is saved with the rest of the editor's
+    // changes, in the one update `stopEditing` sends (E5).
     if (task!.deadline) {
-      commitments.commit([task!.id]);
+      taskEditor.update({ importance: 'committed' });
       return;
     }
     setPendingCommit(true);
@@ -274,17 +276,17 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
       setIsUncommitOpen(true);
     } else {
       // Nothing to keep or remove (§2.2's committed-without-a-deadline): just uncommit.
-      commitments.uncommit([task!.id]);
+      taskEditor.update({ importance: 'important' });
     }
   }
 
   function uncommitTask(removeDeadline: boolean) {
     setIsUncommitOpen(false);
-    // Through the draft, like the deadline row: it is saved with the rest of the editor's changes.
-    if (removeDeadline) {
-      taskEditor.update({ deadline: null });
-    }
-    commitments.uncommit([task!.id]);
+    // Through the draft, like the deadline row: importance and (if chosen) the deadline change together
+    // and are saved with the rest of the editor's changes, in one update.
+    taskEditor.update(
+      removeDeadline ? { importance: 'important', deadline: null } : { importance: 'important' }
+    );
   }
 
   function handleDeadlineReset(event: ReactMouseEvent) {
@@ -504,10 +506,11 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
                   minDate={pendingCommit || committed ? startOfDay(now) : undefined}
                   canRemove={!pendingCommit && !committed}
                   setDeadline={date => {
-                    taskEditor.update({ deadline: date });
-                    if (pendingCommit && date) {
-                      commitments.commit([task.id]);
-                    }
+                    taskEditor.update(
+                      pendingCommit && date
+                        ? { deadline: date, importance: 'committed' }
+                        : { deadline: date }
+                    );
                     changeDeadlineOpen(false);
                   }}
                 />

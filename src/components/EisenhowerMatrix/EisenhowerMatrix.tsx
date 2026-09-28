@@ -26,7 +26,7 @@ import {
 // E2 (VIEWS_SPEC.md §2.3, EM6/EM9/EM11): the Eisenhower matrix mockup — a 2x2 grid (Important / Not
 // important x Urgent / Not urgent = Do · Schedule · Delegate · Eliminate) plus the Unsorted tray for items
 // nobody has triaged. It shows exactly the `items` it is given: the caller (a list view, or `MatrixView`)
-// decides what belongs, after the tags filter. Importance comes from `MockImportanceProvider` (EM13).
+// decides what belongs, after the tags filter. Importance is `item.importance` (E5).
 //
 // Layout. Regular: the tray is a column beside the grid; the grid has an Urgent / Not urgent header row
 // and an Important / Not important header column. Compact (MOBILE_SPEC.md §4): the tray goes on top and
@@ -151,7 +151,7 @@ function MatrixDndMonitor({
   setItemsDeadline
 }: MatrixDndMonitorProps) {
   const app = useAppDnd();
-  const { importanceOf, setImportance } = useMatrixImportance();
+  const { importanceOf, setImportance } = useMatrixImportance(items);
   const { openModal, closeModal } = useModal();
   const askUncommit = useAskUncommit();
 
@@ -283,7 +283,7 @@ export function EisenhowerMatrix({
   setItemsDeadline
 }: EisenhowerMatrixProps) {
   const { actions } = useThings();
-  const { importanceOf } = useMatrixImportance();
+  const { importanceOf } = useMatrixImportance(items);
   const itemSelector = useItemSelector();
 
   const cells = groupIntoCells(items, importanceOf, now);

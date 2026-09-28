@@ -27,7 +27,7 @@ export function CommittedMark({ size = 14 }: { size?: number }) {
 }
 
 export interface CommittedBadgeProps {
-  item: Pick<Item, 'id' | 'deadline' | 'status'>;
+  item: Pick<Item, 'id' | 'deadline' | 'status' | 'importance'>;
   className?: string;
 }
 

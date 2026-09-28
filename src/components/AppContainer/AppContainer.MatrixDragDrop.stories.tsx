@@ -13,7 +13,7 @@ import { ViewOutlet } from '../Views';
 // list and the I/T/U/A/S/D keys. `view.eisenhower` is opt-in, so every story pins it on (see
 // `ThingsApp.stories.tsx`'s `Matrix`), and so is `item.commitments` (EM14: off, there are no commitments).
 //
-// Where the sample data (`fixtures/sampleData.ts` + `sampleImportance`) puts things:
+// Where the sample data (`fixtures/sampleData.ts`, `item.importance`) puts things:
 //   Do        tsktaxdocs00000 (committed, overdue)
 //   Schedule  tskstandup00000, tskdentist00000, tskrenewpass000 (important, no/far deadlines), ...
 //   Eliminate tskbirthday0000 (not important)

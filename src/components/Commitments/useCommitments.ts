@@ -1,69 +1,62 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useFlag } from '../../flags/useFlag';
 import type { Item } from '../../models/types';
-import { useMatrixImportance } from '../EisenhowerMatrix/useMatrixImportance';
+import { useThings } from '../../state';
 import { isCommitment, isCommittedWithoutDeadline, sortCommittedFirst } from './commitmentsModel';
 
-// E1 (VIEWS_SPEC.md §2.5): everything a component needs to show or change a commitment, behind the
+// E1/E5 (VIEWS_SPEC.md §2.5): everything a component needs to show or change a commitment, behind the
 // `item.commitments` flag. With the flag off every predicate is `false`, `sort` is the identity and
-// nothing renders. Commitment state comes from the mock importance context (EM13) until E4; writing it
-// is a local change only (not saved, not synced).
+// nothing renders (EM14: a stored `committed` reads as `important`). State is `item.importance` from the
+// store; `commit`/`uncommit` are the store's actions, one reducer step (and so one record update per
+// item) each, importance and deadline together.
 
-type Deadlined = Pick<Item, 'id' | 'deadline'>;
+type Committable = Pick<Item, 'importance' | 'deadline'>;
 
 export interface Commitments {
   enabled: boolean;
   /** Badge / sort-first state: committed with a deadline. */
-  isCommitted(item: Deadlined): boolean;
+  isCommitted(item: Committable): boolean;
   /** Marked committed, deadline or not — decides whether the action reads "Commit" or "Uncommit". */
-  isMarkedCommitted(id: string): boolean;
+  isMarkedCommitted(item: Pick<Item, 'importance'>): boolean;
   /** §2.2: shows "Committed without a deadline: set one or uncommit". */
-  isCommittedWithoutDeadline(item: Deadlined): boolean;
-  /** Marks committed. The caller has made sure each item has a deadline (or is about to give it one). */
-  commit(ids: string[]): void;
-  /** §2.5: sets `important` — still important, no longer a promise. */
-  uncommit(ids: string[]): void;
+  isCommittedWithoutDeadline(item: Committable): boolean;
+  /** Marks committed. Items with no deadline are refused by the store unless `deadline` is given, which
+   * fills it in the same update. */
+  commit(ids: string[], deadline?: Date): void;
+  /** §2.5, EM15: `important`, and the deadline goes too when `removeDeadline` — one update per item. */
+  uncommit(ids: string[], options: { removeDeadline: boolean }): void;
   /** EM5: committed items first, then the given order. Identity with the flag off. */
-  sortCommittedFirst<T extends Deadlined>(items: T[]): T[];
+  sortCommittedFirst<T extends Committable>(items: T[]): T[];
 }
 
 export function useCommitments(): Commitments {
-  // EM14: `importanceOf` already reads a stored `committed` as `important` while the flag is off.
-  const { importanceOf, setImportance, commitmentsOn: enabled } = useMatrixImportance();
+  const enabled = useFlag('item.commitments');
+  const { actions } = useThings();
 
-  const isCommitted = useCallback(
-    (item: Deadlined) => enabled && isCommitment(item, importanceOf),
-    [enabled, importanceOf]
-  );
+  const isCommitted = useCallback((item: Committable) => enabled && isCommitment(item), [enabled]);
   const isMarkedCommitted = useCallback(
-    (id: string) => enabled && importanceOf(id) === 'committed',
-    [enabled, importanceOf]
+    (item: Pick<Item, 'importance'>) => enabled && item.importance === 'committed',
+    [enabled]
   );
   const withoutDeadline = useCallback(
-    (item: Deadlined) => enabled && isCommittedWithoutDeadline(item, importanceOf),
-    [enabled, importanceOf]
+    (item: Committable) => enabled && isCommittedWithoutDeadline(item),
+    [enabled]
   );
   const sort = useCallback(
-    <T extends Deadlined>(items: T[]) =>
-      enabled ? sortCommittedFirst(items, importanceOf) : items,
-    [enabled, importanceOf]
+    <T extends Committable>(items: T[]) => (enabled ? sortCommittedFirst(items) : items),
+    [enabled]
   );
 
-  const commit = useCallback(
-    (ids: string[]) => setImportance(Object.fromEntries(ids.map(id => [id, 'committed' as const]))),
-    [setImportance]
+  return useMemo(
+    () => ({
+      enabled,
+      isCommitted,
+      isMarkedCommitted,
+      isCommittedWithoutDeadline: withoutDeadline,
+      commit: (ids, deadline) => actions.commit(ids, deadline),
+      uncommit: (ids, options) => actions.uncommit(ids, options),
+      sortCommittedFirst: sort
+    }),
+    [enabled, isCommitted, isMarkedCommitted, withoutDeadline, sort, actions]
   );
-  const uncommit = useCallback(
-    (ids: string[]) => setImportance(Object.fromEntries(ids.map(id => [id, 'important' as const]))),
-    [setImportance]
-  );
-
-  return {
-    enabled,
-    isCommitted,
-    isMarkedCommitted,
-    isCommittedWithoutDeadline: withoutDeadline,
-    commit,
-    uncommit,
-    sortCommittedFirst: sort
-  };
 }

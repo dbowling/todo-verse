@@ -5,12 +5,7 @@ import {
   type DragEndEvent,
   type DragStartEvent
 } from '@dnd-kit/core';
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy
-} from '@dnd-kit/sortable';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import clsx from 'clsx';
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
@@ -21,6 +16,7 @@ import { DndScope } from '../../dnd';
 import type { DndData, DragSource } from '../../dnd';
 import { ItemsProject } from '../ItemsProject';
 import { ItemsTask } from '../ItemsTask';
+import { planReorder } from './reorder';
 
 // Ports `../app/components/items-list.js` + `../app/templates/components/items-list.hbs`.
 //
@@ -103,6 +99,8 @@ function SortableItem({ id, source, disabled, selected, children }: SortableItem
 
 interface ReorderMonitorProps {
   itemIds: string[];
+  /** Group of each item id, when the list keeps drags inside groups (see `ItemsListProps.groupOf`). */
+  groupIds?: Map<string, unknown>;
   isSortable: boolean;
   containerId: string;
   reorderItems(ids: string[]): void;
@@ -123,6 +121,7 @@ function sortableContainerIdOf(data: Record<string, unknown> | null | undefined)
 // component exists only to host that hook; it renders nothing.
 function ReorderMonitor({
   itemIds,
+  groupIds,
   isSortable,
   containerId,
   reorderItems,
@@ -152,13 +151,11 @@ function ReorderMonitor({
         return;
       }
 
-      const oldIndex = itemIds.indexOf(String(active.id));
-      const newIndex = itemIds.indexOf(String(over.id));
-      if (oldIndex === -1 || newIndex === -1) {
-        return;
+      // E5: a drop across a group boundary is refused; inside a group only its ids are reordered.
+      const reordered = planReorder(itemIds, String(active.id), String(over.id), groupIds);
+      if (reordered) {
+        reorderItems(reordered);
       }
-
-      reorderItems(arrayMove(itemIds, oldIndex, newIndex));
     },
     onDragCancel(event) {
       if (sortableContainerIdOf(event.active.data.current) !== containerId) {
@@ -178,11 +175,15 @@ export interface ItemsListProps {
    * (sidebar projects, nav links, tag chips) even when `false` — only reordering within the list itself
    * is disabled. */
   isSortable?: boolean;
+  /** E5 (VIEWS_SPEC.md §2.5, DATA_MODEL §3.3): keeps a drag inside its group. Rows in different groups
+   * can't be dropped among each other (the drop is refused) and a reorder only involves the dragged
+   * row's own group. Today and project views group committed vs. not. Omitted: one group. */
+  groupOf?(item: Item): unknown;
   /** `@selectBetween` — the `app-main` "select between" action, forwarded to every `items-task`/`items-project`. */
   selectBetween?(element: HTMLElement): void;
 }
 
-export function ItemsList({ items, isSortable = true, selectBetween }: ItemsListProps) {
+export function ItemsList({ items, isSortable = true, groupOf, selectBetween }: ItemsListProps) {
   const { actions } = useThings();
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
@@ -193,11 +194,13 @@ export function ItemsList({ items, isSortable = true, selectBetween }: ItemsList
   const [isTouchDragging, setIsTouchDragging] = useState(false);
 
   const itemIds = items.map(item => item.id);
+  const groupIds = groupOf ? new Map(items.map(item => [item.id, groupOf(item)])) : undefined;
 
   return (
     <DndScope>
       <ReorderMonitor
         itemIds={itemIds}
+        groupIds={groupIds}
         isSortable={isSortable}
         containerId={containerId}
         reorderItems={actions.reorderItems}

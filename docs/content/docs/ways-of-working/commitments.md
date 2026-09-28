@@ -6,9 +6,8 @@ weight: 3
 {{< badge content="In development" color="yellow" >}}
 
 > [!NOTE]
-> Commitments are a **preview**. Turn on **Commitments** in Settings → Ways of working to try them. Which
-> to-dos are committed is **not saved yet**: it's remembered only until you reload the page, and doesn't sync
-> between devices. Deadlines you set while committing are real and do sync.
+> Commitments are a **preview**. Turn on **Commitments** in Settings → Ways of working to try them. What you
+> commit to is saved and syncs between your devices, like the rest of your data.
 
 Some to-dos are more than ideas: they're promises, to someone else or to yourself. **Commitments** let you mark
 them, so they're never lost among everything else.
@@ -30,8 +29,8 @@ them, so they're never lost among everything else.
 - A small **committed badge** (a check mark, labelled "Committed, due" and the date) appears next to the item
   in lists, on the board, in the priority matrix and in a project's header. Search results will get it when
   search ships.
-- Committed items sort **to the top of Today** and of their project. Dragging keeps them in their group, so
-  reordering never mixes commitments in with everything else.
+- Committed items sort **to the top of Today** and of their project. Dragging keeps them in their group: you can't
+  drop a commitment among the others, or the other way round, so reordering never mixes them.
 - In the [Priority matrix](/docs/ways-of-working/priority-matrix/), a commitment counts as important, and
   moves from Schedule to Do on its own as its deadline arrives.
 - Turn Commitments off and there are no commitments anywhere, the matrix included: a committed item is simply

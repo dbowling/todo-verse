@@ -1,20 +1,23 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
+import type { Project } from '../../models/types';
 import { sampleData, sampleOverdueTask } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsProject } from '../ItemsProject';
 import { ItemsTask } from '../ItemsTask';
 import { KanbanCard } from '../KanbanBoard/KanbanCard';
-import { MockImportanceProvider } from '../EisenhowerMatrix';
 import { CommittedBadge } from './CommittedBadge';
 
 // E1 (VIEWS_SPEC.md §2.5, EM5): the committed marker on its own, on a list row, a board card and a project
-// row, with the flag on and off. `tsktaxdocs00000` is committed and overdue in the mock importance seed
-// (`sampleImportance`); `prjwebsite00000` is committed here through a nested provider. The full flows
+// row, with the flag on and off. `tsktaxdocs00000` is committed and overdue in the sample data
+// (`item.importance`, E5); `prjwebsite00000` is committed here by overriding its importance. The full flows
 // (commit, uncommit, sorting) are in `AppContainer.Commitments.stories.tsx`.
 
 const overdue = sampleOverdueTask;
-const project = sampleData.projects.find(p => p.id === 'prjwebsite00000')!;
+const project: Project = {
+  ...sampleData.projects.find(p => p.id === 'prjwebsite00000')!,
+  importance: 'committed'
+};
 const now = new Date();
 
 const meta: Meta<typeof CommittedBadge> = {
@@ -81,11 +84,9 @@ export const OnAListRowFlagOff: Story = {
 
 export const OnAProjectRow: Story = {
   render: () => (
-    <MockImportanceProvider initial={{ [project.id]: 'committed' }}>
-      <div className="c-folder">
-        <ItemsProject item={project} />
-      </div>
-    </MockImportanceProvider>
+    <div className="c-folder">
+      <ItemsProject item={project} />
+    </div>
   ),
   play: async ({ canvasElement }) => {
     expect(within(canvasElement).getByRole('img', { name: /^Committed, due / })).toBeVisible();
@@ -115,11 +116,9 @@ export const OnABoardCardFlagOff: Story = {
 
 export const OnAProjectBoardCard: Story = {
   render: () => (
-    <MockImportanceProvider initial={{ [project.id]: 'committed' }}>
-      <div style={{ width: 272 }}>
-        <KanbanCard item={project} data={sampleData} now={now} />
-      </div>
-    </MockImportanceProvider>
+    <div style={{ width: 272 }}>
+      <KanbanCard item={project} data={sampleData} now={now} />
+    </div>
   ),
   play: async ({ canvasElement }) => {
     expect(within(canvasElement).getByRole('img', { name: /^Committed, due / })).toBeVisible();
