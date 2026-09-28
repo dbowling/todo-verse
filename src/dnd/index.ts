@@ -1,6 +1,7 @@
 export type { DropTarget, DragSource, DndData } from './types';
-export type { DropEffect, DropResolution, DropHandlers, DropUi } from './resolveDrop';
+export type { DropEffect, DropPosition, DropResolution, DropHandlers, DropUi } from './resolveDrop';
 export { resolveDragIds, resolveDrop, describeItems, executeDrop } from './resolveDrop';
+export { computeBoardDropPosition } from './boardPosition';
 export type { AppDndContextValue, AppDndProviderProps } from './AppDndProvider';
 export { AppDndProvider, useAppDnd } from './AppDndProvider';
 export type { DndScopeProps } from './DndScope';

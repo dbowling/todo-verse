@@ -2,6 +2,7 @@
 // porting mutations by hand. See `src/state/reducer.ts` for the rules themselves.
 
 import { describe, expect, it } from 'vitest';
+import { generateNKeysBetween } from 'fractional-indexing';
 import type { Project, Task, ThingsData } from '../models/types';
 import { createActions } from './actions';
 import { reducer, type Action } from './reducer';
@@ -360,5 +361,211 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
     expect(next.tasks.find(t => t.id === 't1')!.tagIds).toEqual(['tag-b']);
     // Already had tag-b — merging tag-a in must not create a duplicate.
     expect(next.tasks.find(t => t.id === 't2')!.tagIds).toEqual(['tag-b']);
+  });
+});
+
+// K5 (VIEWS_SPEC.md §1.3/§1.10, KB16): the board's positioned drop — one action applying both the
+// column's schedule/status effect (same as `resolveDrop`/`executeDrop` would) and an `order` key,
+// touching only the moved records.
+describe('MOVE_TO_COLUMN (K5, KB16)', () => {
+  it('inbox: same effect as moveTasksToInbox, including reopening a processed task', () => {
+    const processedAt = new Date('2026-01-05T12:00:00Z');
+    const moved = makeTask({
+      id: 't1',
+      projectId: 'p1',
+      when: 'anytime',
+      status: 'completed',
+      processedAt
+    });
+    const untouched = makeTask({ id: 't2', projectId: 'p1' });
+    const data = dataOf({ tasks: [moved, untouched] });
+
+    const next = reducer(data, { type: 'MOVE_TO_COLUMN', ids: ['t1'], column: 'inbox' });
+    const nextMoved = next.tasks.find(t => t.id === 't1')!;
+
+    expect(nextMoved).toMatchObject({
+      isInbox: true,
+      when: 'anytime',
+      upcomingAt: null,
+      projectId: null,
+      status: 'new'
+    });
+    expect(nextMoved.processedAt).toEqual(processedAt);
+    // Only the moved record changed.
+    expect(next.tasks.find(t => t.id === 't2')).toEqual(untouched);
+  });
+
+  it('today: sets when to today', () => {
+    const moved = makeTask({ id: 't1', when: 'someday' });
+    const data = dataOf({ tasks: [moved] });
+
+    const next = reducer(data, { type: 'MOVE_TO_COLUMN', ids: ['t1'], column: 'today' });
+
+    expect(next.tasks[0].when).toBe('today');
+    expect(next.tasks[0].upcomingAt).toBeNull();
+  });
+
+  it('anytime: sets when to anytime, keeping a previously-set upcomingAt (K11)', () => {
+    const existingDate = new Date('2026-02-14T12:00:00Z');
+    const moved = makeTask({ id: 't1', when: 'upcoming', upcomingAt: existingDate });
+    const data = dataOf({ tasks: [moved] });
+
+    const next = reducer(data, { type: 'MOVE_TO_COLUMN', ids: ['t1'], column: 'anytime' });
+
+    expect(next.tasks[0].when).toBe('anytime');
+    expect(next.tasks[0].upcomingAt).toEqual(existingDate);
+  });
+
+  it('someday: sets when to someday', () => {
+    const moved = makeProject({ id: 'p1', when: 'today' });
+    const data = dataOf({ projects: [moved] });
+
+    const next = reducer(data, { type: 'MOVE_TO_COLUMN', ids: ['p1'], column: 'someday' });
+
+    expect(next.projects[0].when).toBe('someday');
+  });
+
+  it('upcoming: sets when to upcoming and upcomingAt to the given date', () => {
+    const moved = makeTask({ id: 't1', when: 'anytime', upcomingAt: null });
+    const data = dataOf({ tasks: [moved] });
+    const date = new Date('2026-03-01T12:00:00Z');
+
+    const next = reducer(data, { type: 'MOVE_TO_COLUMN', ids: ['t1'], column: 'upcoming', date });
+
+    expect(next.tasks[0].when).toBe('upcoming');
+    expect(next.tasks[0].upcomingAt).toEqual(date);
+  });
+
+  it('done: marks completed (cascading to a project’s active tasks, like markItemsAs)', () => {
+    const project = makeProject({ id: 'p1' });
+    const activeTask = makeTask({ id: 't1', projectId: 'p1' });
+    const data = dataOf({ projects: [project], tasks: [activeTask] });
+
+    const next = reducer(data, { type: 'MOVE_TO_COLUMN', ids: ['p1'], column: 'done' });
+
+    expect(next.projects[0].status).toBe('completed');
+    expect(next.tasks[0].status).toBe('completed');
+  });
+
+  it('done ignores position — not reorderable (VIEWS_SPEC.md §1.3)', () => {
+    const moved = makeTask({ id: 't1', order: 'm0' });
+    const other = makeTask({ id: 't2', order: 'n0' });
+    const data = dataOf({ tasks: [moved, other] });
+
+    const next = reducer(data, {
+      type: 'MOVE_TO_COLUMN',
+      ids: ['t1'],
+      column: 'done',
+      position: { beforeId: 't2' }
+    });
+
+    expect(next.tasks.find(t => t.id === 't1')!.order).toBe('m0');
+  });
+
+  describe('position', () => {
+    // Real, valid `fractional-indexing` keys — a hand-rolled string like `'z0'`/`'b0'` isn't necessarily
+    // one (the library validates its own alphabet/integer-part encoding on every boundary it's given).
+    const [keyA, keyB, keyZ, keyZ1] = generateNKeysBetween(null, null, 4);
+
+    it('places the moved item between two neighbours', () => {
+      const before = makeTask({ id: 'a', order: keyA, when: 'today' });
+      const after = makeTask({ id: 'b', order: keyB, when: 'today' });
+      const moved = makeTask({ id: 'm', order: keyZ, when: 'anytime' });
+      const data = dataOf({ tasks: [before, moved, after] });
+
+      const next = reducer(data, {
+        type: 'MOVE_TO_COLUMN',
+        ids: ['m'],
+        column: 'today',
+        position: { afterId: 'a', beforeId: 'b' }
+      });
+
+      const order = next.tasks.find(t => t.id === 'm')!.order;
+      expect(order > keyA).toBe(true);
+      expect(order < keyB).toBe(true);
+    });
+
+    it('places at the top when there is no afterId', () => {
+      const first = makeTask({ id: 'a', order: keyB });
+      const moved = makeTask({ id: 'm', order: keyZ });
+      const data = dataOf({ tasks: [first, moved] });
+
+      const next = reducer(data, {
+        type: 'MOVE_TO_COLUMN',
+        ids: ['m'],
+        column: 'anytime',
+        position: { beforeId: 'a' }
+      });
+
+      expect(next.tasks.find(t => t.id === 'm')!.order < keyB).toBe(true);
+    });
+
+    it('places at the bottom when there is no beforeId', () => {
+      const last = makeTask({ id: 'a', order: keyA });
+      const moved = makeTask({ id: 'm', order: keyZ });
+      const data = dataOf({ tasks: [last, moved] });
+
+      const next = reducer(data, {
+        type: 'MOVE_TO_COLUMN',
+        ids: ['m'],
+        column: 'anytime',
+        position: { afterId: 'a' }
+      });
+
+      expect(next.tasks.find(t => t.id === 'm')!.order > keyA).toBe(true);
+    });
+
+    it('an empty column (no beforeId/afterId) still assigns an order key', () => {
+      const moved = makeTask({ id: 'm', order: keyZ });
+      const data = dataOf({ tasks: [moved] });
+
+      const next = reducer(data, {
+        type: 'MOVE_TO_COLUMN',
+        ids: ['m'],
+        column: 'anytime',
+        position: {}
+      });
+
+      expect(typeof next.tasks[0].order).toBe('string');
+    });
+
+    it('multiple moved ids keep their relative order', () => {
+      const before = makeTask({ id: 'a', order: keyA });
+      const after = makeTask({ id: 'b', order: keyB });
+      const first = makeTask({ id: 'm1', order: keyZ });
+      const second = makeTask({ id: 'm2', order: keyZ1 });
+      const data = dataOf({ tasks: [before, first, second, after] });
+
+      const next = reducer(data, {
+        type: 'MOVE_TO_COLUMN',
+        ids: ['m1', 'm2'],
+        column: 'anytime',
+        position: { afterId: 'a', beforeId: 'b' }
+      });
+
+      const order1 = next.tasks.find(t => t.id === 'm1')!.order;
+      const order2 = next.tasks.find(t => t.id === 'm2')!.order;
+      expect(keyA < order1).toBe(true);
+      expect(order1 < order2).toBe(true);
+      expect(order2 < keyB).toBe(true);
+    });
+
+    it('one dispatch changes only the moved record’s schedule and order fields', () => {
+      const neighbour = makeTask({ id: 'a', order: keyA, when: 'today' });
+      const moved = makeTask({ id: 'm', order: keyZ, when: 'anytime' });
+      const data = dataOf({ tasks: [neighbour, moved] });
+
+      const next = reducer(data, {
+        type: 'MOVE_TO_COLUMN',
+        ids: ['m'],
+        column: 'today',
+        position: { afterId: 'a' }
+      });
+
+      expect(next.tasks.find(t => t.id === 'a')).toEqual(neighbour);
+      const movedNext = next.tasks.find(t => t.id === 'm')!;
+      expect(movedNext.when).toBe('today');
+      expect(movedNext.order).not.toBe(keyZ);
+    });
   });
 });

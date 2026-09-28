@@ -11,6 +11,7 @@ import { useItemSelector, useThings } from '../state';
 import { useSortableSensors } from '../hooks/useSortableSensors';
 import { DragPreview } from '../components/DragPreview';
 import { appCollisionDetection } from './collision';
+import { computeBoardDropPosition } from './boardPosition';
 import { executeDrop, resolveDragIds, resolveDrop } from './resolveDrop';
 import type { DropEffect, DropHandlers, DropUi } from './resolveDrop';
 import type { DndData, DragSource, DropTarget } from './types';
@@ -94,7 +95,13 @@ export function AppDndProvider({ handlers, ui, children }: AppDndProviderProps) 
       return;
     }
 
-    const resolution = resolveDrop(ids, target, data, now);
+    // K5 (VIEWS_SPEC.md §1.3, KB16): a board card dropped on another column carries the drop's position
+    // (the neighbours it landed between), computed from this same event — `undefined` for every other
+    // drag origin (the sidebar/list never position a drop).
+    const position =
+      source.origin === 'board' ? computeBoardDropPosition(event, target, ids) : undefined;
+
+    const resolution = resolveDrop(ids, target, data, now, position);
     executeDrop(resolution, handlers, ui, onApplied);
   }
 

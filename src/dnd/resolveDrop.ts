@@ -22,10 +22,25 @@ export type DropEffect =
   | { type: 'delete' }
   | { type: 'addTag'; tagId: string };
 
+/** K5 (VIEWS_SPEC.md §1.3, KB16): a board drop's position — the neighbours (by id) it landed between in
+ * the target column. Carried alongside a resolution rather than baked into `DropEffect`/`DropHandlers`'s
+ * existing per-effect methods, so every non-board caller (the sidebar, tag chips) is unaffected: they
+ * never pass one, and `applyEffect` below only reaches for `handlers.moveToColumn` when one is present. */
+export interface DropPosition {
+  beforeId?: string;
+  afterId?: string;
+}
+
 export type DropResolution =
   | { kind: 'noop' }
   | { kind: 'reject'; message: string }
-  | { kind: 'apply'; effect: DropEffect; ids: string[]; restoreIds: string[] }
+  | {
+      kind: 'apply';
+      effect: DropEffect;
+      ids: string[];
+      restoreIds: string[];
+      position?: DropPosition;
+    }
   | {
       kind: 'confirm';
       effect: DropEffect;
@@ -35,8 +50,15 @@ export type DropResolution =
       message: string;
       confirmLabel: string;
       tone: 'default' | 'danger';
+      position?: DropPosition;
     }
-  | { kind: 'pickDate'; ids: string[]; restoreIds: string[]; selectedDate: Date | null };
+  | {
+      kind: 'pickDate';
+      ids: string[];
+      restoreIds: string[];
+      selectedDate: Date | null;
+      position?: DropPosition;
+    };
 
 /**
  * The set of item ids a drag operates on: the whole selection if the dragged item is part of it,
@@ -80,7 +102,12 @@ export function resolveDrop(
   ids: string[],
   target: DropTarget,
   data: ThingsData,
-  now: Date
+  now: Date,
+  /** K5 (KB16): a board drop's position, known only for a board-origin drag onto another column
+   * (`AppDndProvider`). Threaded straight into the `apply`/`confirm`/`pickDate` resolution for every
+   * target that's a board column (inbox/today/anytime/someday/upcoming/logbook) — ignored for the rest
+   * (project/trash/tag), which the board never targets. */
+  position?: DropPosition
 ): DropResolution {
   const items = ids
     .map(id => findItem(data, id))
@@ -151,7 +178,8 @@ export function resolveDrop(
         kind: 'apply',
         effect: { type: 'moveToInbox' },
         ids: tasks.filter(task => !alreadyInInbox(task)).map(task => task.id),
-        restoreIds
+        restoreIds,
+        position
       };
     }
 
@@ -173,7 +201,8 @@ export function resolveDrop(
         kind: 'apply',
         effect: { type: 'setWhen', when },
         ids: items.filter(item => !isNoopFor(item)).map(item => item.id),
-        restoreIds
+        restoreIds,
+        position
       };
     }
 
@@ -187,7 +216,8 @@ export function resolveDrop(
         kind: 'pickDate',
         ids: items.map(item => item.id),
         restoreIds,
-        selectedDate
+        selectedDate,
+        position
       };
     }
 
@@ -217,7 +247,8 @@ export function resolveDrop(
         title: 'Logbook',
         message,
         confirmLabel: 'Complete',
-        tone: 'default'
+        tone: 'default',
+        position
       };
     }
 
@@ -260,6 +291,24 @@ export function resolveDrop(
   }
 }
 
+/** A board drop's effect, as a `moveToColumn` `column` target — `resolveDrop`'s board-facing effects
+ * (`moveToInbox`/`setWhen`/`complete`) each map to exactly one; `moveToProject`/`delete`/`addTag` never
+ * carry a `position` (the board never targets a project, Trash or a tag), so they have none. */
+function boardColumnForEffect(
+  effect: DropEffect
+): 'inbox' | 'today' | 'anytime' | 'someday' | 'done' | null {
+  switch (effect.type) {
+    case 'moveToInbox':
+      return 'inbox';
+    case 'setWhen':
+      return effect.when;
+    case 'complete':
+      return 'done';
+    default:
+      return null;
+  }
+}
+
 export interface DropHandlers {
   moveTasksToProject(ids: string[], projectId: string): void;
   moveTasksToInbox(ids: string[]): void;
@@ -268,6 +317,13 @@ export interface DropHandlers {
   deleteItems(ids: string[]): void;
   undeleteItems(ids: string[]): void;
   addItemTag(id: string, tagId: string): void;
+  /** K5 (VIEWS_SPEC.md §1.3, KB16): the board's positioned drop — `applyEffect` reaches for this instead
+   * of the effect-specific method above whenever a resolution carries a `position`. */
+  moveToColumn(
+    ids: string[],
+    column: 'inbox' | 'today' | 'anytime' | 'someday' | 'upcoming' | 'done',
+    options: { date?: Date | null; position?: DropPosition }
+  ): void;
 }
 
 export interface DropUi {
@@ -276,17 +332,31 @@ export interface DropUi {
     req: { title: string; message: string; confirmLabel: string; tone: 'default' | 'danger' },
     onConfirm: () => void
   ): void;
-  pickDate(ids: string[], restoreIds: string[], selectedDate: Date | null): void;
+  pickDate(
+    ids: string[],
+    restoreIds: string[],
+    selectedDate: Date | null,
+    position?: DropPosition
+  ): void;
 }
 
 function applyEffect(
   effect: DropEffect,
   ids: string[],
   restoreIds: string[],
-  handlers: DropHandlers
+  handlers: DropHandlers,
+  position?: DropPosition
 ): void {
   if (restoreIds.length > 0) {
     handlers.undeleteItems(restoreIds);
+  }
+
+  if (position) {
+    const column = boardColumnForEffect(effect);
+    if (column) {
+      handlers.moveToColumn(ids, column, { position });
+      return;
+    }
   }
 
   switch (effect.type) {
@@ -326,7 +396,7 @@ export function executeDrop(
       return;
 
     case 'apply':
-      applyEffect(res.effect, res.ids, res.restoreIds, handlers);
+      applyEffect(res.effect, res.ids, res.restoreIds, handlers, res.position);
       onApplied?.(res.effect, res.ids);
       return;
 
@@ -334,14 +404,14 @@ export function executeDrop(
       ui.confirm(
         { title: res.title, message: res.message, confirmLabel: res.confirmLabel, tone: res.tone },
         () => {
-          applyEffect(res.effect, res.ids, res.restoreIds, handlers);
+          applyEffect(res.effect, res.ids, res.restoreIds, handlers, res.position);
           onApplied?.(res.effect, res.ids);
         }
       );
       return;
 
     case 'pickDate':
-      ui.pickDate(res.ids, res.restoreIds, res.selectedDate);
+      ui.pickDate(res.ids, res.restoreIds, res.selectedDate, res.position);
       return;
   }
 }

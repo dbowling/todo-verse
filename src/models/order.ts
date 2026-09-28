@@ -26,6 +26,19 @@ export function sortByOrder<T extends Ordered>(items: T[]): T[] {
   return [...items].sort(compareOrder);
 }
 
+/**
+ * `n` fresh keys sorting strictly between `prevKey` and `nextKey` (either may be `null` for "no lower"/
+ * "no upper" bound), in order — the general form `keyAfterLast` (`nextKey: null`, `n: 1`) is a special
+ * case of. Used by `moveToColumn` (K5, KB16) to place a positioned board drop's moved items between the
+ * two neighbours at the drop point, keeping several dragged ids' relative order.
+ */
+export function keysBetween(prevKey: string | null, nextKey: string | null, n: number): string[] {
+  if (n <= 0) {
+    return [];
+  }
+  return generateNKeysBetween(prevKey, nextKey, n);
+}
+
 /** A key that sorts after every item in `items` (for appending a new/moved item to the end of a list). */
 export function keyAfterLast(items: Ordered[]): string {
   const maxKey = items.reduce<string | null>(

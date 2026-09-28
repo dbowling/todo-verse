@@ -14,13 +14,14 @@ import {
   useTransitionStyles
 } from '@floating-ui/react';
 import type { Status, Task, When } from '../../models/types';
+import type { MoveToColumnPosition, MoveToColumnTarget } from '../../state/reducer';
 import { useItemSelector, useModal, useTaskEditor, useThings, useToast } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useGuardedKeyboard } from '../../hooks/useGuardedKeyboard';
 import { useLayout } from '../../hooks/useLayout';
 import { pop } from '../../motion';
 import { AppDndProvider } from '../../dnd';
-import type { DropHandlers, DropUi } from '../../dnd';
+import type { DropHandlers, DropPosition, DropUi } from '../../dnd';
 import { Icon } from '../Icon';
 import { SidebarNav } from '../SidebarNav';
 import { ActionsBar } from '../ActionsBar';
@@ -102,6 +103,11 @@ export interface AppContainerProps {
   setItemsDeadline?(ids: string[], deadline: Date | null): void;
   moveTasksToInbox?(ids: string[]): void;
   moveTasksToProject?(ids: string[], projectId: string | null): void;
+  moveToColumn?(
+    ids: string[],
+    column: MoveToColumnTarget,
+    options?: { date?: Date | null; position?: MoveToColumnPosition }
+  ): void;
   createTask?(): string;
   createProject?(): string;
   deleteItems?(ids: string[]): void;
@@ -117,6 +123,7 @@ export function AppContainer({
   setItemsDeadline,
   moveTasksToInbox,
   moveTasksToProject,
+  moveToColumn,
   createTask,
   createProject,
   deleteItems,
@@ -138,6 +145,7 @@ export function AppContainer({
   const doSetItemsDeadline = setItemsDeadline ?? actions.setItemsDeadline;
   const doMoveTasksToInbox = moveTasksToInbox ?? actions.moveTasksToInbox;
   const doMoveTasksToProject = moveTasksToProject ?? actions.moveTasksToProject;
+  const doMoveToColumn = moveToColumn ?? actions.moveToColumn;
   const doCreateTask = createTask ?? actions.createTask;
   const doCreateProject = createProject ?? actions.createProject;
   const doDeleteItems = deleteItems ?? actions.deleteItems;
@@ -279,9 +287,17 @@ export function AppContainer({
   // `when`) changes nothing.
   function openWhenDialogFor(
     ids: string[],
-    opts: { title: string; selectedDate?: Date | null; restoreIds?: string[] }
+    opts: {
+      title: string;
+      selectedDate?: Date | null;
+      restoreIds?: string[];
+      /** K5 (VIEWS_SPEC.md §1.3, KB16): a board drop's position, carried from `resolveDrop`'s `pickDate`
+       * resolution (`dndPickDate` below) — when present, picking a `when` here dispatches one
+       * `moveToColumn` (schedule fields + `order`) instead of the plain `setItemsWhen`. */
+      position?: DropPosition;
+    }
   ) {
-    const { title, selectedDate = null, restoreIds = [] } = opts;
+    const { title, selectedDate = null, restoreIds = [], position } = opts;
 
     openModal({
       title,
@@ -293,7 +309,11 @@ export function AppContainer({
             if (restoreIds.length > 0) {
               doUndeleteItems(restoreIds);
             }
-            doSetItemsWhen(ids, when, date ?? null);
+            if (position) {
+              doMoveToColumn(ids, when, { date: date ?? null, position });
+            } else {
+              doSetItemsWhen(ids, when, date ?? null);
+            }
             exitSelectionModeIfActive();
             closeModal();
           }}
@@ -384,7 +404,8 @@ export function AppContainer({
       markItemsAs: (ids, status) => doMarkItemsAs(ids, status),
       deleteItems: ids => doDeleteItems(ids),
       undeleteItems: ids => doUndeleteItems(ids),
-      addItemTag: (id, tagId) => doAddItemTag(id, tagId)
+      addItemTag: (id, tagId) => doAddItemTag(id, tagId),
+      moveToColumn: (ids, column, options) => doMoveToColumn(ids, column, options)
     }),
     [
       doMoveTasksToProject,
@@ -393,7 +414,8 @@ export function AppContainer({
       doMarkItemsAs,
       doDeleteItems,
       doUndeleteItems,
-      doAddItemTag
+      doAddItemTag,
+      doMoveToColumn
     ]
   );
 
@@ -424,11 +446,11 @@ export function AppContainer({
   );
 
   const dndPickDate = useCallback<DropUi['pickDate']>(
-    (ids, restoreIds, selectedDate) => {
-      openWhenDialogFor(ids, { title: 'Upcoming', selectedDate, restoreIds });
+    (ids, restoreIds, selectedDate, position) => {
+      openWhenDialogFor(ids, { title: 'Upcoming', selectedDate, restoreIds, position });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [openModal, closeModal, doSetItemsWhen, doUndeleteItems]
+    [openModal, closeModal, doSetItemsWhen, doMoveToColumn, doUndeleteItems]
   );
 
   const dndUi = useMemo<DropUi>(

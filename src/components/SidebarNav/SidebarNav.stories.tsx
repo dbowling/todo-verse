@@ -231,6 +231,7 @@ function noopHandlers(overrides: Partial<DropHandlers> = {}): DropHandlers {
     deleteItems: fn(),
     undeleteItems: fn(),
     addItemTag: fn(),
+    moveToColumn: fn(),
     ...overrides
   };
 }

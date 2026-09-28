@@ -7,7 +7,20 @@
 
 import type { Item, Project, Status, Tag, Task, ThingsData, When } from '../models/types';
 import { getProject, isProcessed, projectActiveTasks } from '../models/selectors';
-import { keyAfterLast, reorderKeys } from '../models/order';
+import { keyAfterLast, keysBetween, reorderKeys } from '../models/order';
+
+/** The board columns `moveToColumn` (K5, KB16) can target — everything `resolveDrop`'s board-facing
+ * effects (`moveToInbox`/`setWhen`/`complete`) cover. Mirrors `KanbanColumn.tsx`'s `BoardColumnId`
+ * (`'logbook'`'s `DropTarget` is this reducer's `'done'`), kept as a separate literal union here rather
+ * than imported so `src/state` doesn't depend on `src/components`. */
+export type MoveToColumnTarget = 'inbox' | 'today' | 'anytime' | 'someday' | 'upcoming' | 'done';
+
+/** A board drop's position (K5, KB16): the neighbours it landed between in the target column. Either or
+ * both may be omitted — no `afterId` means "at the top", no `beforeId` means "at the bottom/appended". */
+export interface MoveToColumnPosition {
+  beforeId?: string | null;
+  afterId?: string | null;
+}
 
 export type TaskPatch = Partial<
   Pick<
@@ -61,6 +74,18 @@ export type Action =
   | { type: 'SET_ITEM_TAGS'; id: string; tagIds: string[] }
   | { type: 'MOVE_TASKS_TO_INBOX'; ids: string[] }
   | { type: 'MOVE_TASKS_TO_PROJECT'; ids: string[]; projectId: string | null }
+  /** K5 (VIEWS_SPEC.md §1.3/§1.10, KB16): the board's positioned drop — applies the same schedule/status
+   * effect `resolveDrop`/`executeDrop` would for `column` (KB6: the board uses the sidebar's drop rules)
+   * *and* sets the moved items' `order` between `position`'s neighbours, in this one action/one `data`
+   * transition (so `ThingsProvider`'s `onLocalChange` diffs and syncs one record per moved item, not
+   * two). `date` is only meaningful for `column: 'upcoming'`. */
+  | {
+      type: 'MOVE_TO_COLUMN';
+      ids: string[];
+      column: MoveToColumnTarget;
+      date?: Date | null;
+      position?: MoveToColumnPosition;
+    }
   | {
       type: 'CREATE_TASK';
       id: string;
@@ -262,6 +287,82 @@ function setItemsWhen(data: ThingsData, ids: string[], when: When, date: Date | 
   return data;
 }
 
+/** `../app/routes/application.js` action `moveTasksToInbox`, factored out so `MOVE_TO_COLUMN` (K5) can
+ * reuse it as one of `moveToColumn`'s per-column effects, alongside the `MOVE_TASKS_TO_INBOX` case. */
+function moveTasksToInboxData(data: ThingsData, ids: string[]): ThingsData {
+  // K11 (DATA_MODEL.md §3.1, KB12): moving to the Inbox is stricter than Upcoming, so it clears a
+  // kept `upcomingAt` too (same rule as `setItemsWhen(..., 'today')`).
+  // K5 (DATA_MODEL.md §3.1/§3.2, KB15): also reopens a processed (completed or canceled) task —
+  // `status` back to `new`, `processedAt` kept — same as `setItemsWhen`. `projectId` is cleared in
+  // this same update, so there's no stale project left to reopen via `updateProjectIfNeeded`.
+  return ids.reduce(
+    (acc, id) =>
+      updateTaskById(acc, id, task => ({
+        ...task,
+        isInbox: true,
+        when: 'anytime',
+        upcomingAt: null,
+        projectId: null,
+        status: 'new'
+      })),
+    data
+  );
+}
+
+/** K5 (DATA_MODEL.md §3.3, KB16): places `ids` between `position`'s neighbours' current `order` keys,
+ * keeping the dragged ids' own relative order — `keysBetween`'s general form of `keyAfterLast`. A no-op
+ * (existing `order` kept) when `position` is omitted, e.g. a plain (non-positioned) board drop. */
+function applyOrderPosition(
+  data: ThingsData,
+  ids: string[],
+  position: MoveToColumnPosition | undefined
+): ThingsData {
+  if (!position) {
+    return data;
+  }
+
+  const prevKey = position.afterId ? (findItem(data, position.afterId)?.order ?? null) : null;
+  const nextKey = position.beforeId ? (findItem(data, position.beforeId)?.order ?? null) : null;
+  const keys = keysBetween(prevKey, nextKey, ids.length);
+
+  return ids.reduce(
+    (acc, id, index) => updateItemById(acc, id, item => ({ ...item, order: keys[index] })),
+    data
+  );
+}
+
+/** K5 (VIEWS_SPEC.md §1.3/§1.10, KB16): the board's positioned drop. Applies the same effect
+ * `resolveDrop`/`executeDrop` would for `column` (KB6: the board uses the sidebar's drop rules — `column`
+ * here is exactly one of those targets, `'logbook'` renamed `'done'`) and, in the same pass, sets the
+ * moved items' `order` between `position`'s neighbours (`applyOrderPosition`) — the reducer case this
+ * backs (`MOVE_TO_COLUMN`) returns one new `data` snapshot, so it's still one write per moved record. */
+function moveToColumn(
+  data: ThingsData,
+  ids: string[],
+  column: MoveToColumnTarget,
+  date: Date | null,
+  position: MoveToColumnPosition | undefined
+): ThingsData {
+  switch (column) {
+    case 'inbox':
+      data = moveTasksToInboxData(data, ids);
+      break;
+    case 'today':
+    case 'anytime':
+    case 'someday':
+      data = setItemsWhen(data, ids, column, null);
+      break;
+    case 'upcoming':
+      data = setItemsWhen(data, ids, 'upcoming', date);
+      break;
+    case 'done':
+      // VIEWS_SPEC.md §1.3: Done sorts by `processedAt`, not reorderable — a position is never applied.
+      return markItemsAs(data, ids, 'completed');
+  }
+
+  return applyOrderPosition(data, ids, position);
+}
+
 function addTagId(tagIds: string[], tagId: string): string[] {
   return tagIds.includes(tagId) ? tagIds : [...tagIds, tagId];
 }
@@ -333,23 +434,10 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       return updateItemById(data, action.id, item => ({ ...item, tagIds: [...action.tagIds] }));
 
     case 'MOVE_TASKS_TO_INBOX':
-      // K11 (DATA_MODEL.md §3.1, KB12): moving to the Inbox is stricter than Upcoming, so it clears a
-      // kept `upcomingAt` too (same rule as `setItemsWhen(..., 'today')`).
-      // K5 (DATA_MODEL.md §3.1/§3.2, KB15): also reopens a processed (completed or canceled) task —
-      // `status` back to `new`, `processedAt` kept — same as `setItemsWhen`. `projectId` is cleared in
-      // this same update, so there's no stale project left to reopen via `updateProjectIfNeeded`.
-      return action.ids.reduce(
-        (acc, id) =>
-          updateTaskById(acc, id, task => ({
-            ...task,
-            isInbox: true,
-            when: 'anytime',
-            upcomingAt: null,
-            projectId: null,
-            status: 'new'
-          })),
-        data
-      );
+      return moveTasksToInboxData(data, action.ids);
+
+    case 'MOVE_TO_COLUMN':
+      return moveToColumn(data, action.ids, action.column, action.date ?? null, action.position);
 
     case 'MOVE_TASKS_TO_PROJECT':
       return action.ids.reduce((acc, id) => {
