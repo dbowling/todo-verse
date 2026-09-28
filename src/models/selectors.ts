@@ -8,12 +8,24 @@
 
 import {
   differenceInCalendarDays,
+  endOfDay,
   isSameYear,
   isToday as dateIsToday,
   isYesterday,
   format
 } from 'date-fns';
 import type { Item, Project, Tag, Task, ThingsData, When } from './types';
+
+// ---------------------------------------------------------------------------
+// Urgency (E4, VIEWS_SPEC.md §2.1)
+// ---------------------------------------------------------------------------
+
+/** EM1/EM2: urgent when the deadline is on or before the end of the urgency window — always "the end of
+ * today" until Epic P's P4 makes the window a preference. Overdue items are urgent; no deadline is not.
+ * Derived, never stored (DATA_MODEL §2). */
+export function isUrgent(item: Pick<Item, 'deadline'>, now: Date): boolean {
+  return item.deadline !== null && item.deadline.getTime() <= endOfDay(now).getTime();
+}
 
 // ---------------------------------------------------------------------------
 // Lookups

@@ -28,6 +28,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
     subtasks: [],
@@ -51,6 +52,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
     ...overrides

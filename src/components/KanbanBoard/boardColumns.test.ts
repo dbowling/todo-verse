@@ -20,6 +20,7 @@ function task(overrides: Partial<Task>): Task {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: now,
     tagIds: [],
     subtasks: [],
@@ -43,6 +44,7 @@ function project(overrides: Partial<Project>): Project {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: now,
     tagIds: [],
     ...overrides

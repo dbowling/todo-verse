@@ -40,6 +40,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     upcomingAt: new Date('2026-09-20T12:00:00.000Z'),
     processedAt: new Date('2026-09-21T08:30:00.000Z'),
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T12:00:00.000Z'),
     tagIds: ['tag-1'],
     subtasks: [{ id: 'sub-1', name: 'Sub', isCompleted: true }],
@@ -63,6 +64,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     upcomingAt: null,
     processedAt: null,
     deletedAt: new Date('2026-09-22T00:00:00.000Z'),
+    importance: null,
     createdAt: new Date('2025-12-01T00:00:00.000Z'),
     tagIds: [],
     ...overrides
@@ -132,6 +134,66 @@ describe('migrations', () => {
     ];
     const result = applyMigrations({}, 0, steps);
     expect(result).toEqual({ a: 1, b: 2 });
+  });
+});
+
+describe('schema v2: importance (E4)', () => {
+  it('upgrades a v1 snapshot: every task and project gets importance null (undecided, EM3)', () => {
+    const data = makeData();
+    // What a v1 build saved: no `importance` on any record.
+    const stripped = JSON.parse(JSON.stringify(data)) as {
+      tasks: Array<Record<string, unknown>>;
+      projects: Array<Record<string, unknown>>;
+    };
+    for (const item of [...stripped.tasks, ...stripped.projects]) {
+      delete item.importance;
+    }
+    expect(stripped.tasks.length + stripped.projects.length).toBeGreaterThan(0);
+
+    const storage = createMemoryStorage();
+    storage.setItem(
+      'toverse.snapshot',
+      JSON.stringify({ schemaVersion: 1, savedAt: new Date().toISOString(), data: stripped })
+    );
+    const loaded = loadInitialData(createLocalStorageStore(storage), {
+      tasks: [],
+      projects: [],
+      tags: []
+    });
+
+    expect(loaded.tasks.length).toBe(data.tasks.length);
+    for (const item of [...loaded.tasks, ...loaded.projects]) {
+      expect(item.importance).toBeNull();
+    }
+    // Everything else survives untouched.
+    expect(loaded.tasks[0].name).toBe(data.tasks[0].name);
+    expect(loaded.tasks[0].deadline).toEqual(data.tasks[0].deadline);
+  });
+
+  it('keeps an importance that is already there and only touches version 1 snapshots', () => {
+    const upgraded = applyMigrations(
+      {
+        tasks: [{ id: 'a', importance: 'committed' }, { id: 'b' }],
+        projects: [{ id: 'p' }],
+        tags: []
+      },
+      1
+    );
+    expect(upgraded).toEqual({
+      tasks: [
+        { id: 'a', importance: 'committed' },
+        { id: 'b', importance: null }
+      ],
+      projects: [{ id: 'p', importance: null }],
+      tags: []
+    });
+
+    const current = { tasks: [{ id: 'a' }], projects: [], tags: [] };
+    expect(applyMigrations(current, CURRENT_SCHEMA_VERSION)).toBe(current);
+  });
+
+  it('is version 2', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(2);
   });
 });
 

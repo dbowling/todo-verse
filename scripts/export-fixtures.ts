@@ -44,6 +44,8 @@ function mapSharedFields(item: Task | Project) {
     upcomingAt: toDayField(item.upcomingAt),
     processedAt: toInstant(item.processedAt),
     deletedAt: toInstant(item.deletedAt),
+    // `null` (undecided, on purpose: VIEWS_SPEC EM3) <-> "" on the wire.
+    importance: item.importance ?? '',
     // `kind` is dropped (implicit in the collection); `createdAt` is dropped
     // (PocketBase manages `created` itself - see DATA_MODEL §6 Outbound).
     tags: item.tagIds

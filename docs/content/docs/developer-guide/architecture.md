@@ -30,6 +30,10 @@ The store is built for a multi-device backend:
   Compare keys with plain `<` and `>`, never `localeCompare`.
 - **Edits** are diffed into field-level patches (`diffThingsData`), so concurrent edits to different fields
   merge.
+- **Importance** (`importance` on tasks and projects) is `null | 'notImportant' | 'important' | 'committed'`.
+  `null` means "undecided" on purpose (the matrix's Unsorted tray): it is stored as an empty select on the
+  server and must never be read as `notImportant`. Urgency is not stored; `isUrgent` derives it from
+  `deadline`.
 
 The full rules are in
 [DATA_MODEL.md](https://github.com/dbowling/todo-verse/blob/main/DATA_MODEL.md).

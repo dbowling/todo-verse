@@ -184,6 +184,7 @@ describe('buildReplaceAll', () => {
           upcomingAt: null,
           processedAt: null,
           deletedAt: null,
+          importance: null,
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           tagIds: [],
           subtasks: []
@@ -203,6 +204,45 @@ describe('buildReplaceAll', () => {
     expect(data.tasks).toHaveLength(1);
     expect(data.tasks[0].name).toBe('draft renamed');
     expect(data.tasks[0].createdAt).toEqual(new Date('2026-01-01T00:00:00.000Z'));
+  });
+
+  it('a pending importance is read back as the client value: "" is null (undecided, EM3)', () => {
+    const local: ThingsData = {
+      tasks: [
+        {
+          kind: 'task',
+          id: 'tskimportance0',
+          name: 'draft',
+          notes: '',
+          order: 'a0',
+          status: 'new',
+          when: 'anytime',
+          isDeleted: false,
+          isInbox: true,
+          projectId: null,
+          deadline: null,
+          upcomingAt: null,
+          processedAt: null,
+          deletedAt: null,
+          importance: 'important',
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          tagIds: [],
+          subtasks: []
+        }
+      ],
+      projects: [],
+      tags: []
+    };
+    for (const [wire, expected] of [
+      ['', null],
+      ['committed', 'committed']
+    ] as const) {
+      const pending = fakePending({
+        'tasks/tskimportance0': { create: true, tombstone: false, fields: { importance: wire } }
+      });
+      const { data } = buildReplaceAll({ tasks: [], projects: [], tags: [] }, pending, local);
+      expect(data.tasks[0].importance).toBe(expected);
+    }
   });
 
   it('a pending create with a day-only field (deadline) reads back the correct local calendar day, far from UTC', () => {
@@ -231,6 +271,7 @@ describe('buildReplaceAll', () => {
             upcomingAt: null,
             processedAt: null,
             deletedAt: null,
+            importance: null,
             createdAt: new Date(2026, 2, 15),
             tagIds: [],
             subtasks: []

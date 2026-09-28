@@ -3,7 +3,7 @@
 // returns. Items are addressed by id everywhere (never by object reference).
 
 import type { Dispatch } from 'react';
-import type { Status, ThingsData, View, When } from '../models/types';
+import type { Importance, Status, ThingsData, View, When } from '../models/types';
 import { keyAfterLast } from '../models/order';
 import { generateId } from './id';
 import type {
@@ -19,6 +19,13 @@ export interface ThingsActions {
   setItemNotes(id: string, notes: string): void;
   markItemsAs(ids: string | string[], status: Status, childrenStatus?: Status): void;
   setItemsDeadline(ids: string | string[], deadline: Date | null): void;
+  /** E4: `importance: null` means "undecided" on purpose (VIEWS_SPEC EM3), not "leave unchanged". */
+  setImportance(ids: string | string[], importance: Importance): void;
+  /** E4: refuses (leaves the item alone) for an item with no deadline unless `deadline` is passed, which
+   * then fills it in — importance and deadline in one update. */
+  commit(ids: string | string[], deadline?: Date): void;
+  /** E4 (EM15): `important`, and no deadline when `removeDeadline` — one update per item. */
+  uncommit(ids: string | string[], options: { removeDeadline: boolean }): void;
   reorderItems(ids: string[]): void;
   deleteItems(ids: string | string[]): void;
   undeleteItems(ids: string | string[]): void;
@@ -74,6 +81,18 @@ export function createActions(
 
     setItemsDeadline(ids, deadline) {
       dispatch({ type: 'SET_ITEMS_DEADLINE', ids: castArray(ids), deadline });
+    },
+
+    setImportance(ids, importance) {
+      dispatch({ type: 'SET_ITEMS_IMPORTANCE', ids: castArray(ids), importance });
+    },
+
+    commit(ids, deadline) {
+      dispatch({ type: 'COMMIT_ITEMS', ids: castArray(ids), deadline });
+    },
+
+    uncommit(ids, { removeDeadline }) {
+      dispatch({ type: 'UNCOMMIT_ITEMS', ids: castArray(ids), removeDeadline });
     },
 
     reorderItems(ids) {

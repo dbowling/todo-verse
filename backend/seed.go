@@ -15,18 +15,20 @@ import (
 // and DATA_MODEL §5.3/§5.4): projectId -> project, tagIds -> tags, Date|null
 // -> "" or a date string, `kind` dropped.
 type SeedItem struct {
-	Id          string   `json:"id"`
-	Name        string   `json:"name"`
-	Notes       string   `json:"notes"`
-	Order       string   `json:"order"`
-	Status      string   `json:"status"`
-	When        string   `json:"when"`
-	IsDeleted   bool     `json:"isDeleted"`
-	Deadline    string   `json:"deadline"`
-	UpcomingAt  string   `json:"upcomingAt"`
-	ProcessedAt string   `json:"processedAt"`
-	DeletedAt   string   `json:"deletedAt"`
-	Tags        []string `json:"tags"`
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+	Notes       string `json:"notes"`
+	Order       string `json:"order"`
+	Status      string `json:"status"`
+	When        string `json:"when"`
+	IsDeleted   bool   `json:"isDeleted"`
+	Deadline    string `json:"deadline"`
+	UpcomingAt  string `json:"upcomingAt"`
+	ProcessedAt string `json:"processedAt"`
+	DeletedAt   string `json:"deletedAt"`
+	// "" means undecided on purpose (VIEWS_SPEC EM3).
+	Importance string   `json:"importance"`
+	Tags       []string `json:"tags"`
 }
 
 type SeedTag struct {
@@ -221,6 +223,7 @@ func setItemFields(record *core.Record, item SeedItem) {
 	record.Set("upcomingAt", item.UpcomingAt)
 	record.Set("processedAt", item.ProcessedAt)
 	record.Set("deletedAt", item.DeletedAt)
+	record.Set("importance", item.Importance)
 	tags := item.Tags
 	if tags == nil {
 		tags = []string{}

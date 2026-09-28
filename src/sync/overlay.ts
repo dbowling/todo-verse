@@ -4,7 +4,15 @@
 // returns a new `MetaState` and the `RemoteAction` (if any) the caller should apply — never mutates its
 // inputs, never touches storage or a real `ThingsSync`.
 
-import { fromDayField, isTombstone, recordKey, toProject, toTag, toTask } from './mappers';
+import {
+  fromDayField,
+  fromImportanceField,
+  isTombstone,
+  recordKey,
+  toProject,
+  toTag,
+  toTask
+} from './mappers';
 import type { PendingRecord, PendingView } from './outbox';
 import type { Project, Tag, Task, ThingsData } from '../models/types';
 import type { Collection, MetaState, ServerRecord } from './types';
@@ -192,6 +200,9 @@ function applyPendingToLocal(base: Task | Project, pending: PendingRecord): Task
       // reconstructs, which is wrong away from UTC (e.g. Pacific/Kiritimati, UTC+14: UTC noon is already
       // the *next* local day). Reuse the mapper's own day-field reader instead of duplicating the rule.
       out[key] = fromDayField(value as string);
+    } else if (key === 'importance') {
+      // `""` on the wire is `null` (undecided, on purpose: EM3), never a default.
+      out[key] = fromImportanceField(value as string);
     } else if (key === 'processedAt' || key === 'deletedAt') {
       out[key] = value ? new Date(value as string) : null;
     } else {

@@ -17,6 +17,7 @@ function task(overrides: Partial<Task> = {}): Task {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     tagIds: [],
     subtasks: [],

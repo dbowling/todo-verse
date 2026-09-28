@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Task } from '../models/types';
+import type { Importance, Task } from '../models/types';
 import { PROJECT_FIELD_KEYS, TAG_FIELD_KEYS, TASK_FIELD_KEYS } from '../state/fieldDiff';
 import type { ProjectsResponse, TagsResponse, TasksResponse } from './pb-types';
 import {
   fromDayField,
+  fromImportanceField,
   isTombstone,
   recordKey,
   toDayField,
+  toImportanceField,
   toProject,
   toRecordFields,
   toTag,
@@ -332,5 +334,56 @@ describe('day fields across time zones', () => {
     expect(fromDayField('')).toBeNull();
     expect(fromDayField(undefined)).toBeNull();
     expect(fromDayField(null)).toBeNull();
+  });
+});
+
+// E4 (DATA_MODEL.md §5.3): `importance` is an optional select; `""` on the wire is `null` on the client,
+// and `null` means "undecided" on purpose (VIEWS_SPEC EM3) — never a default and never `notImportant`.
+describe('importance (E4)', () => {
+  const values: Importance[] = [null, 'notImportant', 'important', 'committed'];
+
+  it('null <-> "" both ways, every other value verbatim', () => {
+    expect(toImportanceField(null)).toBe('');
+    expect(fromImportanceField('')).toBeNull();
+    for (const value of values) {
+      expect(fromImportanceField(toImportanceField(value))).toBe(value);
+    }
+  });
+
+  it('an unset, missing or unknown value is undecided, not a default', () => {
+    expect(fromImportanceField(undefined)).toBeNull();
+    expect(fromImportanceField(null)).toBeNull();
+    expect(fromImportanceField('urgent')).toBeNull();
+  });
+
+  it('records map to tasks and projects, including the empty select PocketBase returns when unset', () => {
+    for (const value of values) {
+      const wire = toImportanceField(value) as TasksResponse['importance'];
+      expect(toTask(fullTaskRecord({ importance: wire })).importance).toBe(value);
+      expect(toProject(fullProjectRecord({ importance: wire })).importance).toBe(value);
+    }
+    // A record from before the field existed has no `importance` key at all.
+    const legacy = fullTaskRecord();
+    delete (legacy as { importance?: unknown }).importance;
+    expect(toTask(legacy).importance).toBeNull();
+  });
+
+  it('client -> record -> client round trips every value, for tasks and projects', () => {
+    for (const value of values) {
+      const taskFields = toRecordFields('tasks', { importance: value });
+      expect(taskFields).toEqual({ importance: value ?? '' });
+      expect(toTask(fullTaskRecord(taskFields as Partial<TasksResponse>)).importance).toBe(value);
+
+      const projectFields = toRecordFields('projects', { importance: value });
+      expect(projectFields).toEqual({ importance: value ?? '' });
+      expect(
+        toProject(fullProjectRecord(projectFields as Partial<ProjectsResponse>)).importance
+      ).toBe(value);
+    }
+  });
+
+  it('is one of the synced fields', () => {
+    expect(TASK_FIELD_KEYS).toContain('importance');
+    expect(PROJECT_FIELD_KEYS).toContain('importance');
   });
 });
