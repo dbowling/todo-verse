@@ -3,7 +3,7 @@ import { subDays } from 'date-fns';
 import { expect, fireEvent, waitFor, within } from 'storybook/test';
 import { sampleData } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
-import { dragOnto, startMouseDrag, waitForDropTarget } from '../../test/drag';
+import { dragOnto, startMouseDrag, waitForDropHighlight, waitForDropTarget } from '../../test/drag';
 import { AppContainer } from './AppContainer';
 import { ViewOutlet } from '../Views';
 
@@ -192,6 +192,41 @@ export const ReorderWithinToday: Story = {
       expect(cards.indexOf('kanban-card-tsktaxdocs00000')).toBeLessThan(
         cards.indexOf('kanban-card-tskstandup00000')
       );
+    });
+  }
+};
+
+// K5 (VIEWS_SPEC.md §1.3/§1.10, KB16): a cross-column drop landing between two cards in the target
+// column lands exactly there (`moveToColumn`'s position), not just wherever its existing `order` key
+// happens to put it (K4's behavior). Today already has `tskstandup00000` then `tsktaxdocs00000`
+// (fixtures/sampleData.ts) -- dropping an Anytime card just above `tsktaxdocs00000`'s top edge should
+// insert it between the two.
+export const DropsBetweenTwoTodayCards: Story = {
+  play: async ({ canvasElement }) => {
+    const card = findCard(canvasElement, 'tskreadhabits00');
+    const todayColumn = findColumn(canvasElement, 'today');
+    const secondTodayCard = findCard(canvasElement, 'tsktaxdocs00000');
+
+    await startMouseDrag(card);
+
+    const secondRect = secondTodayCard.getBoundingClientRect();
+    fireEvent.mouseMove(document, {
+      clientX: secondRect.x + secondRect.width / 2,
+      // Just inside the top edge, above its vertical center -- registers as "insert before this card".
+      clientY: secondRect.y + 4
+    });
+    await waitForDropHighlight(todayColumn);
+    fireEvent.mouseUp(document);
+
+    await waitFor(() => {
+      const ids = Array.from(todayColumn.querySelectorAll('[data-testid^="kanban-card-"]')).map(
+        el => el.getAttribute('data-testid')
+      );
+      expect(ids).toEqual([
+        'kanban-card-tskstandup00000',
+        'kanban-card-tskreadhabits00',
+        'kanban-card-tsktaxdocs00000'
+      ]);
     });
   }
 };

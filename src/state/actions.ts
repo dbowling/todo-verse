@@ -6,7 +6,13 @@ import type { Dispatch } from 'react';
 import type { Status, ThingsData, View, When } from '../models/types';
 import { keyAfterLast } from '../models/order';
 import { generateId } from './id';
-import type { Action, ProjectPatch, TaskPatch } from './reducer';
+import type {
+  Action,
+  MoveToColumnPosition,
+  MoveToColumnTarget,
+  ProjectPatch,
+  TaskPatch
+} from './reducer';
 
 export interface ThingsActions {
   setItemName(id: string, name: string): void;
@@ -23,6 +29,14 @@ export interface ThingsActions {
   setItemTags(id: string, tagIds: string[]): void;
   moveTasksToInbox(ids: string | string[]): void;
   moveTasksToProject(ids: string | string[], projectId: string | null): void;
+  /** K5 (VIEWS_SPEC.md §1.3/§1.10, KB16): the board's positioned drop — same effect as
+   * `moveTasksToInbox`/`setItemsWhen`/`markItemsAs('completed')` for `column`, plus an `order` key
+   * placing the moved items between `position`'s neighbours, in one update per record. */
+  moveToColumn(
+    ids: string | string[],
+    column: MoveToColumnTarget,
+    options?: { date?: Date | null; position?: MoveToColumnPosition }
+  ): void;
   /** Creates a task using the current `view` to seed `isInbox`/`when`/`projectId`, as the Ember
    * `createTask` route action did with `router.currentRouteName`. Returns the new task's id. */
   createTask(): string;
@@ -100,6 +114,16 @@ export function createActions(
 
     moveTasksToProject(ids, projectId) {
       dispatch({ type: 'MOVE_TASKS_TO_PROJECT', ids: castArray(ids), projectId });
+    },
+
+    moveToColumn(ids, column, options = {}) {
+      dispatch({
+        type: 'MOVE_TO_COLUMN',
+        ids: castArray(ids),
+        column,
+        date: options.date,
+        position: options.position
+      });
     },
 
     createTask() {

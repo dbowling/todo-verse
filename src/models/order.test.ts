@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { compareOrder, keyAfterLast, reorderKeys, sortByOrder, type Ordered } from './order';
+import {
+  compareOrder,
+  keyAfterLast,
+  keysBetween,
+  reorderKeys,
+  sortByOrder,
+  type Ordered
+} from './order';
 
 function items(...orders: string[]): Ordered[] {
   return orders.map((order, index) => ({ id: `id-${index}`, order }));
@@ -123,5 +130,33 @@ describe('keyAfterLast', () => {
 
   it('returns a key for an empty list', () => {
     expect(typeof keyAfterLast([])).toBe('string');
+  });
+});
+
+// K5 (VIEWS_SPEC.md §1.3/§1.10, KB16): `moveToColumn`'s positioned drop uses this to place several
+// moved items between two neighbours in one pass.
+describe('keysBetween', () => {
+  it('returns n keys, in order, strictly between the two bounds', () => {
+    const lower = keyAfterLast([]);
+    const upper = keyAfterLast([{ id: 'x', order: lower }]);
+
+    const keys = keysBetween(lower, upper, 3);
+
+    expect(keys).toHaveLength(3);
+    expect(lower < keys[0]).toBe(true);
+    expect(keys[0] < keys[1]).toBe(true);
+    expect(keys[1] < keys[2]).toBe(true);
+    expect(keys[2] < upper).toBe(true);
+  });
+
+  it('treats a null bound as unbounded', () => {
+    const keys = keysBetween(null, null, 2);
+    expect(keys).toHaveLength(2);
+    expect(keys[0] < keys[1]).toBe(true);
+  });
+
+  it('returns an empty array for n <= 0', () => {
+    expect(keysBetween(null, null, 0)).toEqual([]);
+    expect(keysBetween(null, null, -1)).toEqual([]);
   });
 });

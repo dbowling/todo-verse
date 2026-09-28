@@ -73,7 +73,8 @@ function makeHandlers(): DropHandlers {
     markItemsAs: vi.fn(),
     deleteItems: vi.fn(),
     undeleteItems: vi.fn(),
-    addItemTag: vi.fn()
+    addItemTag: vi.fn(),
+    moveToColumn: vi.fn()
   };
 }
 
@@ -311,6 +312,15 @@ describe('resolveDrop: today/anytime/someday targets', () => {
     const data = dataOf({ tasks: [task] });
     expect(resolveDrop(['t1'], { type: 'today' }, data, NOW)).toMatchObject({ kind: 'apply' });
   });
+
+  // K5 (KB16): a board drop's position is threaded straight into the apply resolution.
+  it('carries a position through to the apply resolution', () => {
+    const task = makeTask({ id: 't1', when: 'anytime' });
+    const data = dataOf({ tasks: [task] });
+    const position = { afterId: 'a', beforeId: 'b' };
+    const res = resolveDrop(['t1'], { type: 'today' }, data, NOW, position);
+    expect(res).toMatchObject({ kind: 'apply', position });
+  });
 });
 
 describe('resolveDrop: upcoming target', () => {
@@ -319,6 +329,15 @@ describe('resolveDrop: upcoming target', () => {
     const data = dataOf({ tasks: [task] });
     const res = resolveDrop(['t1'], { type: 'upcoming' }, data, NOW);
     expect(res).toEqual({ kind: 'pickDate', ids: ['t1'], restoreIds: [], selectedDate: null });
+  });
+
+  // K5 (KB16): a board drop's position is threaded straight into the pickDate resolution too.
+  it('carries a position through to the pickDate resolution', () => {
+    const task = makeTask({ id: 't1' });
+    const data = dataOf({ tasks: [task] });
+    const position = { afterId: 'a' };
+    const res = resolveDrop(['t1'], { type: 'upcoming' }, data, NOW, position);
+    expect(res).toMatchObject({ kind: 'pickDate', position });
   });
 
   it('seeds the selected date from a single already-upcoming item', () => {
@@ -596,7 +615,93 @@ describe('executeDrop', () => {
       handlers,
       ui
     );
-    expect(ui.pickDate).toHaveBeenCalledWith(['t1'], ['t2'], date);
+    expect(ui.pickDate).toHaveBeenCalledWith(['t1'], ['t2'], date, undefined);
+  });
+
+  // K5 (VIEWS_SPEC.md §1.3, KB16): a resolution carrying a `position` calls `handlers.moveToColumn`
+  // instead of the effect-specific method, for each of the board's three effects.
+  it('apply with a position calls moveToColumn instead of the plain effect handler', () => {
+    const handlers = makeHandlers();
+    const ui = makeUi();
+    executeDrop(
+      {
+        kind: 'apply',
+        effect: { type: 'setWhen', when: 'today' },
+        ids: ['t1'],
+        restoreIds: [],
+        position: { afterId: 'a', beforeId: 'b' }
+      },
+      handlers,
+      ui
+    );
+    expect(handlers.moveToColumn).toHaveBeenCalledWith(['t1'], 'today', {
+      position: { afterId: 'a', beforeId: 'b' }
+    });
+    expect(handlers.setItemsWhen).not.toHaveBeenCalled();
+  });
+
+  it('apply with a position still restores deleted ids first', () => {
+    const handlers = makeHandlers();
+    const ui = makeUi();
+    executeDrop(
+      {
+        kind: 'apply',
+        effect: { type: 'moveToInbox' },
+        ids: ['t1'],
+        restoreIds: ['t1'],
+        position: { afterId: 'a' }
+      },
+      handlers,
+      ui
+    );
+    expect(handlers.undeleteItems).toHaveBeenCalledWith(['t1']);
+    expect(handlers.moveToColumn).toHaveBeenCalledWith(['t1'], 'inbox', {
+      position: { afterId: 'a' }
+    });
+  });
+
+  it('confirm with a position calls moveToColumn(..., "done") once confirmed', () => {
+    const handlers = makeHandlers();
+    const ui = makeUi();
+    executeDrop(
+      {
+        kind: 'confirm',
+        effect: { type: 'complete' },
+        ids: ['t1'],
+        restoreIds: [],
+        title: 'Logbook',
+        message: 'Complete it?',
+        confirmLabel: 'Complete',
+        tone: 'default',
+        position: { afterId: 'a' }
+      },
+      handlers,
+      ui
+    );
+    const onConfirm = (ui.confirm as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    onConfirm();
+    expect(handlers.moveToColumn).toHaveBeenCalledWith(['t1'], 'done', {
+      position: { afterId: 'a' }
+    });
+    expect(handlers.markItemsAs).not.toHaveBeenCalled();
+  });
+
+  it('pickDate forwards the position to ui.pickDate', () => {
+    const handlers = makeHandlers();
+    const ui = makeUi();
+    const date = new Date('2026-07-01T00:00:00Z');
+    executeDrop(
+      {
+        kind: 'pickDate',
+        ids: ['t1'],
+        restoreIds: [],
+        selectedDate: date,
+        position: { afterId: 'a' }
+      },
+      handlers,
+      ui
+    );
+    expect(ui.pickDate).toHaveBeenCalledWith(['t1'], [], date, { afterId: 'a' });
   });
 
   it('calls onApplied after an apply', () => {
