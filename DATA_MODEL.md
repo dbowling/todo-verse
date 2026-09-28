@@ -479,7 +479,8 @@ only for the owner's own override on an opt-in flag, F6):
 Seeded by `backend/migrations/1758700007_feature_flags.go`: `view.kanban` and `view.eisenhower`, both
 `enabled = false`. `backend/migrations/1758700008_feature_flags_opt_in.go` (F6) adds `userOptIn`/`title`/
 `details` and marks both flags opt-in with a title and details paragraph (FEATURE_FLAGS.md §6, "Ways of
-working").
+working"). `backend/migrations/1758700010_commitments_flag.go` (E1) seeds `item.commitments` the same way
+(off, opt-in, with title and details).
 
 ---
 

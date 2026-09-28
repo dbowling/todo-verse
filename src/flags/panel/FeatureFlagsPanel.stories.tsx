@@ -14,22 +14,26 @@ import { FeatureFlagsPanel } from './FeatureFlagsPanel';
 
 const CODE_DEFAULT: Record<FlagKey, FlagResult> = {
   'view.kanban': { value: false, source: 'code' },
-  'view.eisenhower': { value: false, source: 'code' }
+  'view.eisenhower': { value: false, source: 'code' },
+  'item.commitments': { value: false, source: 'code' }
 };
 
 const SYSTEM_ON: Record<FlagKey, FlagResult> = {
   'view.kanban': { value: true, source: 'system' },
-  'view.eisenhower': { value: false, source: 'code' }
+  'view.eisenhower': { value: false, source: 'code' },
+  'item.commitments': { value: false, source: 'code' }
 };
 
 const USER_OVERRIDE: Record<FlagKey, FlagResult> = {
   'view.kanban': { value: false, source: 'user' },
-  'view.eisenhower': { value: true, source: 'system' }
+  'view.eisenhower': { value: true, source: 'system' },
+  'item.commitments': { value: false, source: 'code' }
 };
 
 const DEV_OVERRIDE: Record<FlagKey, FlagResult> = {
   'view.kanban': { value: true, source: 'dev' },
-  'view.eisenhower': { value: false, source: 'code' }
+  'view.eisenhower': { value: false, source: 'code' },
+  'item.commitments': { value: false, source: 'code' }
 };
 
 const meta: Meta<typeof FeatureFlagsPanel> = {

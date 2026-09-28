@@ -113,7 +113,8 @@ describe('evaluateFlag', () => {
 describe('evaluateFlags', () => {
   const registry: Record<FlagKey, FlagDefinition> = {
     'view.kanban': { default: false, description: 'kanban' },
-    'view.eisenhower': { default: false, description: 'eisenhower' }
+    'view.eisenhower': { default: false, description: 'eisenhower' },
+    'item.commitments': { default: false, description: 'commitments' }
   };
 
   it('evaluates every registered key independently', () => {
@@ -123,7 +124,8 @@ describe('evaluateFlags', () => {
     };
     expect(evaluateFlags(registry, inputs)).toEqual({
       'view.kanban': { value: true, source: 'system' },
-      'view.eisenhower': { value: true, source: 'user' }
+      'view.eisenhower': { value: true, source: 'user' },
+      'item.commitments': { value: false, source: 'code' }
     });
   });
 
@@ -132,7 +134,7 @@ describe('evaluateFlags', () => {
       system: { 'view.matrix': true }
     };
     const result = evaluateFlags(registry, inputs);
-    expect(Object.keys(result)).toEqual(['view.kanban', 'view.eisenhower']);
+    expect(Object.keys(result)).toEqual(['view.kanban', 'view.eisenhower', 'item.commitments']);
     expect(result['view.kanban']).toEqual({ value: false, source: 'code' });
     expect(result['view.eisenhower']).toEqual({ value: false, source: 'code' });
   });
@@ -140,11 +142,13 @@ describe('evaluateFlags', () => {
   it("missing keys across every tier fall back to each flag's own code default", () => {
     const registryWithMixedDefaults: Record<FlagKey, FlagDefinition> = {
       'view.kanban': { default: true, description: 'kanban' },
-      'view.eisenhower': { default: false, description: 'eisenhower' }
+      'view.eisenhower': { default: false, description: 'eisenhower' },
+      'item.commitments': { default: false, description: 'commitments' }
     };
     expect(evaluateFlags(registryWithMixedDefaults, {})).toEqual({
       'view.kanban': { value: true, source: 'code' },
-      'view.eisenhower': { value: false, source: 'code' }
+      'view.eisenhower': { value: false, source: 'code' },
+      'item.commitments': { value: false, source: 'code' }
     });
   });
 });
