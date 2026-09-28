@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { startOfDay } from 'date-fns';
 import type { When } from '../../models/types';
 import { Icon } from '../Icon';
 import { Calendar } from '../Calendar';
@@ -16,9 +17,13 @@ export interface WhenOptionsProps {
   selectedDate?: Date | null;
   /** `(when, date?)` — `date` is only passed for `when === 'upcoming'`. */
   setWhen(when: When, date?: Date): void;
+  /** KB20 (VIEWS_SPEC.md §1.10): every When date picker offers today and later only — the calendar's
+   * `minDate` is derived from this rather than special-cased per call site. Defaults to `new Date()` so
+   * existing call sites/stories that don't pass it (yet) keep working. */
+  now?: Date;
 }
 
-export function WhenOptions({ selectedDate = null, setWhen }: WhenOptionsProps) {
+export function WhenOptions({ selectedDate = null, setWhen, now = new Date() }: WhenOptionsProps) {
   const [center, setCenter] = useState<Date | undefined>(undefined);
 
   return (
@@ -43,6 +48,7 @@ export function WhenOptions({ selectedDate = null, setWhen }: WhenOptionsProps) 
         center={center ?? selectedDate ?? undefined}
         onCenterChange={setCenter}
         onSelect={date => setWhen('upcoming', date)}
+        minDate={startOfDay(now)}
       />
     </div>
   );

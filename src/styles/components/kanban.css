@@ -9,6 +9,11 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  /* KB19 (VIEWS_SPEC.md §1.10): belt-and-suspenders alongside `.l-container__main`'s own `min-width: 0`
+     (`layout.css`) -- keeps this component bounded by its main-area ancestor even if it's ever mounted
+     somewhere else in the flex chain, so only `.c-kanban-board__scroller` below ever scrolls
+     horizontally. */
+  min-width: 0;
 }
 
 .c-kanban-board__scroller {
