@@ -60,3 +60,24 @@ Select several to-dos with <kbd>Shift</kbd>-click (a range) or <kbd>Cmd</kbd>-cl
 <kbd>Shift</kbd> and the arrow keys. The **actions bar** at the bottom then lets you schedule, move, set a
 deadline for, or delete them all together. On a phone, use **Select** instead (see
 [Using Toverse on a phone](/docs/user-guide/phone-and-touch/)).
+
+## Dragging to the sidebar
+
+Drag a to-do or project directly onto a sidebar target to move it or schedule it. If you have several items selected and drag one of them, the drop applies to the whole selection. Dropping an item where it already is does nothing. If you drag an item from Trash onto any target, it's restored first, then the drop is applied.
+
+| Target                   | Effect                                                   |
+| ------------------------ | -------------------------------------------------------- |
+| A project in the sidebar | Moves the to-dos into that project                       |
+| Inbox                    | Moves the to-dos back to the Inbox                       |
+| Today                    | Schedules the to-dos for today                           |
+| Anytime                  | Schedules the to-dos for Anytime                         |
+| Someday                  | Schedules the to-dos for Someday                         |
+| Upcoming                 | Opens the date picker; cancel changes nothing            |
+| Logbook                  | Shows a confirmation, then marks the to-dos as completed |
+| Trash                    | Shows a confirmation, then deletes the to-dos            |
+| A tag chip               | Adds the tag to the to-dos                               |
+
+**Projects can't be dropped onto a project or the Inbox**, since a project can't belong to another project or sit
+in the Inbox. A message explains why, and if any item in your selection can't go there, nothing moves.
+
+**Sidebar projects** can be dragged too: onto Today, Anytime, Someday, Upcoming (date picker), Logbook, Trash, or tag chips. They still reorder within the sidebar when you drag them up and down.

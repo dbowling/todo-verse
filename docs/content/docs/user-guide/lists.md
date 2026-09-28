@@ -45,8 +45,8 @@ them all for good.
 ## Projects
 
 Each project has its own list in the sidebar, showing its to-dos in Anytime, Upcoming and Someday sections, then
-its finished ones. Drag projects in the sidebar to reorder them.
+its finished ones. Drag projects in the sidebar to reorder them, or drag them onto another sidebar target to move or schedule them (see [Dragging to the sidebar](/docs/user-guide/to-dos-and-projects/#dragging-to-the-sidebar)).
 
 ## Reordering
 
-Drag any to-do up or down to put it where you want it. Your order is kept and synced to your other devices.
+Drag any to-do up or down to put it where you want it. Your order is kept and synced to your other devices. You can also drag to-dos onto sidebar targets to move or schedule them (see [Dragging to the sidebar](/docs/user-guide/to-dos-and-projects/#dragging-to-the-sidebar)).

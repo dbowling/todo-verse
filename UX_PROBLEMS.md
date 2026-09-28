@@ -4,10 +4,12 @@ Known user-experience problems waiting for refinement. Each entry says what happ
 can be picked up later as a roadmap task. Add new problems at the end with the next number; mark resolved ones
 with the commit or task that fixed them rather than deleting them.
 
-| #    | Problem                                      | Status | Found                       |
-| ---- | -------------------------------------------- | ------ | --------------------------- |
-| UX-1 | Today's tasks are listed again under Anytime | Open   | 2026-09-27, planning Epic K |
-| UX-2 | "Delegate" in a personal app                 | Open   | 2026-09-27, planning Epic E |
+| #    | Problem                                       | Status | Found                       |
+| ---- | --------------------------------------------- | ------ | --------------------------- |
+| UX-1 | Today's tasks are listed again under Anytime  | Open   | 2026-09-27, planning Epic K |
+| UX-2 | "Delegate" in a personal app                  | Open   | 2026-09-27, planning Epic E |
+| UX-3 | No keyboard drag onto sidebar and tag targets | Open   | 2026-09-28, sidebar-dnd     |
+| UX-4 | Phone: sidebar unreachable while dragging     | Open   | 2026-09-28, sidebar-dnd     |
 
 ## UX-1: Today's tasks are listed again under Anytime
 
@@ -47,3 +49,29 @@ still delegate: to an AI agent, or by asking someone for help.
 - Later, a real "delegated" state (who or what it went to), if delegation to agents becomes a feature.
 
 **Needs:** owner decisions on wording and the quick actions, then a task after E6.
+
+## UX-3: No keyboard drag onto sidebar and tag targets
+
+**What happens.** You can drag items with the mouse onto sidebar projects and list names (Inbox, Today, etc.) and tag chips to move, schedule, or tag them. There's no keyboard shortcut that does the same thing.
+
+**Workaround.** The actions bar (**Move**, **When**, **Delete**) does the same things from the keyboard, so it isn't a blocker. Tag chips have no keyboard equivalent for adding a tag to a whole selection.
+
+**Ideas for refinement.**
+
+- A two-key combo to enter "keyboard drag mode" (like `G D`, then arrow keys to pick a target)—but this is complex and may not be worth the effort.
+- Extend the actions bar with quick-action buttons that match the most common drags (move to a recent project, schedule for today, etc.).
+
+**Needs:** an owner decision on whether this is worth tackling or can stay as a known limitation.
+
+## UX-4: Phone: sidebar unreachable while dragging
+
+**What happens.** On a phone the sidebar is a drawer, closed while you work in a list, so the only drop targets you can reach during a drag are the **tag chips** in the list header. Sidebar projects and lists (Inbox, Today, Trash…) can't be reached.
+
+**Workaround.** Tap **Select**, then use the actions bar (**Move**, **When**, **Delete**).
+
+**Ideas for refinement.**
+
+- A small "quick project" menu (most recent projects) that appears above the list during a drag.
+- Dismiss the drawer on drag start but show a dismissible badge at the top of the list naming the dragged item and offering quick targets.
+
+**Needs:** owner decision on whether a refinement is worth tackling or if the current workaround is acceptable.

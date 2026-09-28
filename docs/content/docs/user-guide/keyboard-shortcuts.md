@@ -31,9 +31,13 @@ Press <kbd>?</kbd> anywhere in Toverse to see this list in the app.
 
 ## With the mouse
 
-| Action                 | Result                         |
-| ---------------------- | ------------------------------ |
-| Click                  | Select an item                 |
-| <kbd>Shift</kbd>-click | Select a range                 |
-| <kbd>Cmd</kbd>-click   | Add or remove one item         |
-| Double-click           | Edit a to-do or open a project |
+| Action                 | Result                                                          |
+| ---------------------- | --------------------------------------------------------------- |
+| Click                  | Select an item                                                  |
+| <kbd>Shift</kbd>-click | Select a range                                                  |
+| <kbd>Cmd</kbd>-click   | Add or remove one item                                          |
+| Double-click           | Edit a to-do or open a project                                  |
+| Drag                   | Reorder within a list, or drag to sidebar targets and tag chips |
+
+> [!NOTE]
+> There's no keyboard shortcut for dragging. To move or schedule multiple items without dragging, select them and use **Move** or **When** in the actions bar at the bottom.
