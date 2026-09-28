@@ -11,7 +11,7 @@ import { ViewOutlet } from '../Views';
 // `ThingsProvider` store, `AppContainer`'s single `AppDndProvider`, the app-level mock importance, and
 // the same modal the sidebar's drops use. One story per row of the §2.4 table, plus a drop on a sidebar
 // list and the I/T/U/A/S/D keys. `view.eisenhower` is opt-in, so every story pins it on (see
-// `ThingsApp.stories.tsx`'s `Matrix`).
+// `ThingsApp.stories.tsx`'s `Matrix`), and so is `item.commitments` (EM14: off, there are no commitments).
 //
 // Where the sample data (`fixtures/sampleData.ts` + `sampleImportance`) puts things:
 //   Do        tsktaxdocs00000 (committed, overdue)
@@ -26,7 +26,7 @@ const meta: Meta<typeof AppContainer> = {
   parameters: {
     layout: 'fullscreen',
     things: { initialData: sampleData, initialView: 'matrix' } satisfies ThingsStoryParameters,
-    flags: { 'view.eisenhower': true }
+    flags: { 'view.eisenhower': true, 'item.commitments': true }
   },
   render: () => (
     <AppContainer>
@@ -185,6 +185,26 @@ export const CommittedIntoNotImportantAsksFirst: Story = {
       within(cellOf(canvasElement, 'delegate')).queryByRole('img', { name: /^Committed, due/ })
     ).toBeNull();
     await until(() => dialog(canvasElement) === null, 'dialog has not closed');
+  }
+};
+
+// EM14: with `item.commitments` off a stored `committed` reads as `important`: no badge, and moving it
+// into Not important or Unsorted asks nothing — it just changes importance.
+export const CommittedDropsAskNothingWithCommitmentsOff: Story = {
+  parameters: { flags: { 'view.eisenhower': true, 'item.commitments': false } },
+  play: async ({ canvasElement }) => {
+    await inCell(canvasElement, 'do', 'tsktaxdocs00000');
+    expect(
+      within(cellOf(canvasElement, 'do')).queryByRole('img', { name: /^Committed/ })
+    ).toBeNull();
+
+    await drag(canvasElement, 'tsktaxdocs00000', 'delegate');
+    await inCell(canvasElement, 'delegate', 'tsktaxdocs00000');
+    expect(dialog(canvasElement)).toBeNull();
+
+    await drag(canvasElement, 'tsktaxdocs00000', 'unsorted');
+    await inCell(canvasElement, 'unsorted', 'tsktaxdocs00000');
+    expect(dialog(canvasElement)).toBeNull();
   }
 };
 

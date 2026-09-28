@@ -47,14 +47,14 @@ column.
 
 ## Dragging between quadrants
 
-| Drag a to-do…                  | What happens                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------------ |
-| into an Important quadrant     | It's marked important                                                          |
-| into a Not important quadrant  | It's marked not important (a committed to-do asks first)                       |
-| into Urgent, when it isn't yet | Toverse asks for a deadline, suggesting today                                  |
-| out of Urgent                  | Toverse asks for a later deadline, or to clear it                              |
-| into Unsorted                  | It goes back to undecided; its deadline is kept (a committed to-do asks first) |
-| within a quadrant              | It's reordered                                                                 |
+| Drag a to-do…                  | What happens                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| into an Important quadrant     | It's marked important                                                                               |
+| into a Not important quadrant  | It's marked not important (with Commitments on, a committed to-do asks first)                       |
+| into Urgent, when it isn't yet | Toverse asks for a deadline, suggesting today                                                       |
+| out of Urgent                  | Toverse asks for a later deadline, or to clear it                                                   |
+| into Unsorted                  | It goes back to undecided; its deadline is kept (with Commitments on, a committed to-do asks first) |
+| within a quadrant              | It's reordered                                                                                      |
 
 Drag several selected cards at once, or drop a card on a sidebar list or a tag (for example Someday) like any
 other to-do. The move letters (<kbd>I</kbd>, <kbd>T</kbd>, <kbd>U</kbd>, <kbd>A</kbd>, <kbd>S</kbd>,

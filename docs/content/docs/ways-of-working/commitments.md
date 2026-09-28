@@ -30,6 +30,9 @@ them, so they're never lost among everything else.
   reordering never mixes commitments in with everything else.
 - In the [Priority matrix](/docs/ways-of-working/priority-matrix/), a commitment counts as important, and
   moves from Schedule to Do on its own as its deadline arrives.
+- Turn Commitments off and there are no commitments anywhere, the matrix included: a committed item is simply
+  important (no badge, no sorting to the top), and nothing asks about uncommitting. Turn it back on and the
+  commitments are there again.
 
 > [!TIP]
 > If a commitment loses its deadline (say, another device cleared it while offline), the item shows "Committed

@@ -10,7 +10,7 @@ import { ConfirmPrompt } from '../ConfirmPrompt';
 import { useTaskEditorModal } from '../TaskForm';
 import { MatrixDeadlinePrompt } from './MatrixDeadlinePrompt';
 import { MatrixCard } from './MatrixCard';
-import { useMockImportance } from './MockImportanceProvider';
+import { useMatrixImportance } from './useMatrixImportance';
 import { isEmptyPlan, planMatrixDrop } from './matrixDrop';
 import {
   CELL_META,
@@ -151,7 +151,7 @@ function MatrixDndMonitor({
   setItemsDeadline
 }: MatrixDndMonitorProps) {
   const app = useAppDnd();
-  const { importanceOf, setImportance } = useMockImportance();
+  const { importanceOf, setImportance } = useMatrixImportance();
   const { openModal, closeModal } = useModal();
 
   function moveToCell(ids: string[], to: MatrixCellId) {
@@ -286,7 +286,7 @@ export function EisenhowerMatrix({
   setItemsDeadline
 }: EisenhowerMatrixProps) {
   const { actions } = useThings();
-  const { importanceOf } = useMockImportance();
+  const { importanceOf } = useMatrixImportance();
   const itemSelector = useItemSelector();
 
   const cells = groupIntoCells(items, importanceOf, now);

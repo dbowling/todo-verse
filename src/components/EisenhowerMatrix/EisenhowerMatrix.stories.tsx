@@ -20,7 +20,8 @@ const meta: Meta<typeof EisenhowerMatrix> = {
   component: EisenhowerMatrix,
   tags: ['autodocs'],
   parameters: {
-    things: { initialData: sampleData, initialView: 'today' } satisfies ThingsStoryParameters
+    things: { initialData: sampleData, initialView: 'today' } satisfies ThingsStoryParameters,
+    flags: { 'item.commitments': true }
   },
   args: {
     items: matrixScheduleItems('all', sampleData, now),
@@ -62,6 +63,75 @@ export const Default: Story = {
 
     expect(count(canvasElement, 'do')).toBe(1);
     expect(count(canvasElement, 'delegate')).toBe(0);
+  }
+};
+
+// EM14: `item.commitments` off — the committed task is just an important one: same quadrant, no badge.
+export const CommitmentsOff: Story = {
+  parameters: { flags: { 'item.commitments': false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const doCell = canvas.getByTestId('matrix-cell-do');
+    expect(within(doCell).getByTestId('kanban-card-tsktaxdocs00000')).toBeInTheDocument();
+    expect(canvas.queryByRole('img', { name: /^Committed/ })).toBeNull();
+  }
+};
+
+// EM14: committed-first sorting inside a cell follows the flag. Two important tasks with a far deadline
+// (so both are in Schedule); the second is committed, so it leads only while the flag is on.
+const soonCommitted: Task[] = [
+  {
+    ...(sampleData.tasks[0] as Task),
+    id: 'tskcmtplain0000',
+    name: 'Plain',
+    order: 'a0',
+    deadline: addDays(startOfDay(now), 9),
+    isInbox: false,
+    when: 'anytime',
+    tagIds: []
+  },
+  {
+    ...(sampleData.tasks[0] as Task),
+    id: 'tskcmtpromise00',
+    name: 'Promise',
+    order: 'a1',
+    deadline: addDays(startOfDay(now), 9),
+    isInbox: false,
+    when: 'anytime',
+    tagIds: []
+  }
+];
+const cmtImportance: Record<string, Importance> = {
+  tskcmtplain0000: 'important',
+  tskcmtpromise00: 'committed'
+};
+
+function scheduleOrder(canvasElement: HTMLElement): string[] {
+  return [
+    ...canvasElement.querySelectorAll('[data-testid="matrix-cell-schedule"] .c-kanban-card__title')
+  ].map(node => node.textContent ?? '');
+}
+
+export const CommittedSortsFirstWhenOn: Story = {
+  args: { items: soonCommitted, data: { ...sampleData, tasks: soonCommitted } },
+  decorators: [
+    Story => (
+      <MockImportanceProvider initial={cmtImportance}>
+        <Story />
+      </MockImportanceProvider>
+    )
+  ],
+  play: async ({ canvasElement }) => {
+    expect(scheduleOrder(canvasElement)).toEqual(['Promise', 'Plain']);
+  }
+};
+
+export const CommittedDoesNotSortFirstWhenOff: Story = {
+  ...CommittedSortsFirstWhenOn,
+  parameters: { flags: { 'item.commitments': false } },
+  play: async ({ canvasElement }) => {
+    expect(scheduleOrder(canvasElement)).toEqual(['Plain', 'Promise']);
+    expect(within(canvasElement).queryByRole('img', { name: /^Committed/ })).toBeNull();
   }
 };
 

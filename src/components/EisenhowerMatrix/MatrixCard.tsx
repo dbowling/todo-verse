@@ -103,7 +103,7 @@ export function MatrixCard({ item, data, now, markUrgent, onOpenTask }: MatrixCa
           <span className="c-matrix-card__flag c-matrix-card__flag--urgent">Urgent</span>
         </div>
       )}
-      <KanbanCard item={item} data={data} now={now} alwaysShowCommitted />
+      <KanbanCard item={item} data={data} now={now} />
     </div>
   );
 }

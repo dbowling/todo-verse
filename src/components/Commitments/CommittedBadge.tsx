@@ -6,8 +6,8 @@ import { useCommitments } from './useCommitments';
 
 // E1 (VIEWS_SPEC.md §2.5, EM5): the one committed marker, used next to an item's name on list rows, board
 // and matrix cards and the project header. Renders nothing unless the item is a commitment (committed and
-// with a deadline, §2.2), still open, and `item.commitments` is on. `force` skips only the flag: the
-// matrix (behind its own flag) has always marked committed cards.
+// with a deadline, §2.2), still open, and `item.commitments` is on.  EM14: the matrix is no
+// exception, with the flag off it shows no badge either.
 
 /** The check-in-circle glyph, in the current text colour. Also used by the commit controls. */
 export function CommittedMark({ size = 14 }: { size?: number }) {
@@ -28,12 +28,11 @@ export function CommittedMark({ size = 14 }: { size?: number }) {
 
 export interface CommittedBadgeProps {
   item: Pick<Item, 'id' | 'deadline' | 'status'>;
-  force?: boolean;
   className?: string;
 }
 
-export function CommittedBadge({ item, force = false, className }: CommittedBadgeProps) {
-  const { isCommitted } = useCommitments({ ignoreFlag: force });
+export function CommittedBadge({ item, className }: CommittedBadgeProps) {
+  const { isCommitted } = useCommitments();
   if (!item.deadline || !isCommitted(item) || isProcessed(item as Item)) {
     return null;
   }
