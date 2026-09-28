@@ -1,7 +1,9 @@
 .c-icon {
   fill: currentColor;
 
-  &--inbox {
+  /* KB21 (VIEWS_SPEC.md §1.10): the Board sidebar icon uses the Inbox icon's blue. */
+  &--inbox,
+  &--view-board {
     fill: #279be6;
   }
 

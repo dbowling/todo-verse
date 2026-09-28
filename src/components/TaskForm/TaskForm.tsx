@@ -330,6 +330,7 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
               <div className="c-dropdown__content-inner">
                 <WhenOptions
                   selectedDate={task.upcomingAt}
+                  now={now}
                   setWhen={(when, date) => {
                     setWhen(when, date);
                     setIsWhenOpen(false);

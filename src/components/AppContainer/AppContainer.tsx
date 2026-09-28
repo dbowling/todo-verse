@@ -124,7 +124,7 @@ export function AppContainer({
   addItemTag,
   children
 }: AppContainerProps) {
-  const { data, view, setView, actions } = useThings();
+  const { data, view, setView, actions, now } = useThings();
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
   const { modal, openModal, closeModal } = useModal();
@@ -288,6 +288,7 @@ export function AppContainer({
       body: (
         <WhenOptions
           selectedDate={selectedDate}
+          now={now}
           setWhen={(when, date) => {
             if (restoreIds.length > 0) {
               doUndeleteItems(restoreIds);

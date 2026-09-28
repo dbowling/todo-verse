@@ -132,6 +132,15 @@ export const Board: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByTestId('kanban-column-today')).toBeInTheDocument());
+
+    // KB19 (VIEWS_SPEC.md §1.10): the board must never widen the app -- only `.c-kanban-board__scroller`
+    // scrolls horizontally, the document itself never does.
+    const scroller = canvasElement.querySelector('.c-kanban-board__scroller');
+    await waitFor(() => expect(scroller).not.toBeNull());
+    const doc = canvasElement.ownerDocument;
+    const scrollingElement = doc.scrollingElement ?? doc.documentElement;
+    await expect(scrollingElement.scrollWidth).toBeLessThanOrEqual(scrollingElement.clientWidth);
+    await expect(scroller!.scrollWidth).toBeGreaterThan(scroller!.clientWidth);
   }
 };
 

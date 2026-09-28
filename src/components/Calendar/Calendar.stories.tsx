@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { addDays } from 'date-fns';
-import { fn } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { useState } from 'react';
 import { Calendar } from './Calendar';
 
@@ -26,10 +26,30 @@ export const WithSelection: Story = {
   }
 };
 
+// KB20 (VIEWS_SPEC.md §1.10): every When date picker disables days before `minDate` -- today and later
+// stay selectable. `minDate: new Date()` (not `startOfDay`) on purpose: the calendar disables by calendar
+// day (`isBefore(day, startOfDay(minDate))`), so passing "now" (some time today) must still leave today
+// itself clickable.
 export const WithMinDate: Story = {
   args: {
     selected: null,
     minDate: new Date()
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() =>
+      expect(canvas.getByText(new Date().getDate().toString())).toBeInTheDocument()
+    );
+
+    const disabledDays = canvasElement.querySelectorAll('.ember-power-calendar-day--disabled');
+    expect(disabledDays.length).toBeGreaterThan(0);
+
+    const todayCell = canvasElement.querySelector('.ember-power-calendar-day--today');
+    expect(todayCell).not.toHaveClass('ember-power-calendar-day--disabled');
+
+    // Clicking a disabled (past) day must not call `onSelect`.
+    await userEvent.click(disabledDays[0]);
+    expect(args.onSelect).not.toHaveBeenCalled();
   }
 };
 

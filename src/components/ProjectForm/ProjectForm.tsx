@@ -288,6 +288,7 @@ export function ProjectForm({
                 ) : isWhenSubmenuOpen ? (
                   <WhenOptions
                     selectedDate={project.upcomingAt}
+                    now={now}
                     setWhen={(when, date) => {
                       setProjectWhen(when, date);
                       setIsMoreOpen(false);
@@ -490,6 +491,7 @@ export function ProjectForm({
               <div className="c-dropdown__content-inner">
                 <WhenOptions
                   selectedDate={project.upcomingAt}
+                  now={now}
                   setWhen={(when, date) => {
                     setProjectWhen(when, date);
                     setIsWhenRowOpen(false);

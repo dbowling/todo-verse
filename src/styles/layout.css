@@ -24,6 +24,13 @@
 .l-container__main {
   position: relative;
   flex: 1 1;
+  /* KB19 (VIEWS_SPEC.md §1.10): a flex item's automatic min-width is its content's min-content size by
+     default, which for the Board view means the width of `.c-kanban-board__scroller`'s un-wrapped row of
+     columns (it lives many flex layers below, all `overflow: visible`, so that min-content size
+     propagates all the way up to here) -- forcing this row's only flexible item, and so the whole app,
+     wider than the viewport instead of letting `.c-kanban-board__scroller` own the horizontal scroll.
+     `min-width: 0` opts back into shrinking to the space `.l-container` actually has. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background-color: #fff;
