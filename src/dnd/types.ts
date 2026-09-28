@@ -9,7 +9,10 @@ export type DropTarget =
 export interface DragSource {
   itemId: string;
   itemKind: 'task' | 'project';
-  origin: 'list' | 'sidebar';
+  /** K4 (VIEWS_SPEC.md §1.3): `'board'` is a card dragged from `KanbanColumn` — sortable within its
+   * column (reorder) and, like a sidebar project row, also a drop target for its own column (so a
+   * cross-column drop landing on a card counts as a drop on that card's column). */
+  origin: 'list' | 'sidebar' | 'board';
 }
 
 /** The `data` payload dnd-kit's `useDraggable`/`useDroppable` carry on a drag/drop element. */

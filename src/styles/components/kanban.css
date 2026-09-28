@@ -107,6 +107,17 @@
   opacity: 0.85;
 }
 
+/* K4 (src/dnd): a column is a drop target (`useDropTarget`'s `dropClassName`), same treatment as the
+   sidebar's nav links/project rows (`sidebar-nav.css`). */
+.c-kanban-column.is-drop-target {
+  outline: 2px solid hsla(216, 83%, 60%, 1);
+  outline-offset: -2px;
+}
+
+.c-kanban-column.is-drop-invalid {
+  outline-color: hsl(0, 86%, 59%);
+}
+
 .c-kanban-column__header {
   position: sticky;
   top: 0;
@@ -187,6 +198,19 @@
 }
 
 /* Cards */
+
+/* K4: the `useSortable` node (`BoardSortableCard`, `KanbanColumn.tsx`) — a plain block wrapper around
+   `.c-kanban-card` (which keeps its own spacing/shadow) so dnd-kit's `transform`/`transition` land on a
+   dedicated element, mirroring `sortable-item.css`'s `.sortable-item`. */
+.c-kanban-card-wrap {
+  display: block;
+}
+
+.c-kanban-card-wrap.is-dragging {
+  position: relative;
+  z-index: var(--z-index-sortable-item);
+  opacity: 0.5;
+}
 
 .c-kanban-card {
   padding: rem(10px);

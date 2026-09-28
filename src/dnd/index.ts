@@ -7,4 +7,4 @@ export type { DndScopeProps } from './DndScope';
 export { DndScope } from './DndScope';
 export type { UseDropTargetOptions, UseDropTargetResult } from './useDropTarget';
 export { useDropTarget } from './useDropTarget';
-export { appCollisionDetection } from './collision';
+export { appCollisionDetection, restrictedClosestCenter } from './collision';
