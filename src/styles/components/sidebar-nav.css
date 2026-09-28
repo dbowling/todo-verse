@@ -2,7 +2,10 @@
   padding: rem(26px) rem(16px);
 }
 
+/* `display: block` so the `is-drop-target`/`is-drop-invalid` outline below wraps the row: as an inline
+   `<a>` around a block child it gets split into empty line boxes and the outline never shows. */
 .c-sidebar-nav__item-wrap {
+  display: block;
   text-decoration: none;
 }
 
