@@ -12,7 +12,7 @@ const meta: Meta<typeof MatrixView> = {
   tags: ['autodocs'],
   parameters: {
     things: { initialData: sampleData, initialView: 'matrix' } satisfies ThingsStoryParameters,
-    flags: { 'view.eisenhower': true }
+    flags: { 'view.eisenhower': true, 'item.commitments': true }
   }
 };
 

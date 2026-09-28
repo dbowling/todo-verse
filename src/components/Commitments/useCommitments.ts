@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import type { Item } from '../../models/types';
-import { useFlag } from '../../flags/useFlag';
-import { useMockImportance } from '../EisenhowerMatrix/MockImportanceProvider';
+import { useMatrixImportance } from '../EisenhowerMatrix/useMatrixImportance';
 import { isCommitment, isCommittedWithoutDeadline, sortCommittedFirst } from './commitmentsModel';
 
 // E1 (VIEWS_SPEC.md §2.5): everything a component needs to show or change a commitment, behind the
@@ -27,10 +26,9 @@ export interface Commitments {
   sortCommittedFirst<T extends Deadlined>(items: T[]): T[];
 }
 
-export function useCommitments(options: { ignoreFlag?: boolean } = {}): Commitments {
-  const flag = useFlag('item.commitments');
-  const enabled = flag || options.ignoreFlag === true;
-  const { importanceOf, setImportance } = useMockImportance();
+export function useCommitments(): Commitments {
+  // EM14: `importanceOf` already reads a stored `committed` as `important` while the flag is off.
+  const { importanceOf, setImportance, commitmentsOn: enabled } = useMatrixImportance();
 
   const isCommitted = useCallback(
     (item: Deadlined) => enabled && isCommitment(item, importanceOf),

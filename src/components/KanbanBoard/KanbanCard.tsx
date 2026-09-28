@@ -23,37 +23,16 @@ export interface KanbanCardProps {
   item: Item;
   data: ThingsData;
   now: Date;
-  /** E1: the committed badge follows `item.commitments`; the matrix passes `true` to always mark its
-   * committed cards, as it did before the flag existed. */
-  alwaysShowCommitted?: boolean;
 }
 
-export function KanbanCard({ item, data, now, alwaysShowCommitted }: KanbanCardProps) {
+export function KanbanCard({ item, data, now }: KanbanCardProps) {
   if (item.kind === 'project') {
-    return (
-      <KanbanProjectCard
-        project={item}
-        data={data}
-        now={now}
-        alwaysShowCommitted={alwaysShowCommitted}
-      />
-    );
+    return <KanbanProjectCard project={item} data={data} now={now} />;
   }
-  return (
-    <KanbanTaskCard task={item} data={data} now={now} alwaysShowCommitted={alwaysShowCommitted} />
-  );
+  return <KanbanTaskCard task={item} data={data} now={now} />;
 }
 
-function KanbanTaskCard({
-  task,
-  data,
-  alwaysShowCommitted
-}: {
-  task: Task;
-  data: ThingsData;
-  now: Date;
-  alwaysShowCommitted?: boolean;
-}) {
+function KanbanTaskCard({ task, data }: { task: Task; data: ThingsData; now: Date }) {
   const project = getProject(data, task.projectId);
   const tags = task.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
@@ -100,7 +79,7 @@ function KanbanTaskCard({
           {task.name || 'New To-Do'}
         </div>
 
-        <CommittedBadge item={task} force={alwaysShowCommitted} />
+        <CommittedBadge item={task} />
       </div>
 
       {hasMeta && (
@@ -136,13 +115,11 @@ function KanbanTaskCard({
 function KanbanProjectCard({
   project,
   data,
-  now,
-  alwaysShowCommitted
+  now
 }: {
   project: Extract<Item, { kind: 'project' }>;
   data: ThingsData;
   now: Date;
-  alwaysShowCommitted?: boolean;
 }) {
   const completed = isCompleted(project);
   const canceled = isCanceled(project);
@@ -175,7 +152,7 @@ function KanbanProjectCard({
           {project.name || 'New Project'}
         </div>
 
-        <CommittedBadge item={project} force={alwaysShowCommitted} />
+        <CommittedBadge item={project} />
       </div>
 
       <div className="c-kanban-card__meta">

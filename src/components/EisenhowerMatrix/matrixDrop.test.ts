@@ -2,7 +2,7 @@ import { addDays, startOfDay } from 'date-fns';
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../models/types';
 import { isEmptyPlan, planMatrixDrop } from './matrixDrop';
-import type { Importance } from './matrixModel';
+import { effectiveImportance, type Importance } from './matrixModel';
 
 const now = new Date(2026, 8, 28, 10, 30);
 const today = startOfDay(now);
@@ -148,5 +148,15 @@ describe('planMatrixDrop (VIEWS_SPEC.md §2.4)', () => {
 
   it('into Unsorted from Unsorted is nothing', () => {
     expect(isEmptyPlan(planMatrixDrop([task('a')], 'unsorted', importanceOf({}), now))).toBe(true);
+  });
+
+  it('EM14: with commitments off a stored committed item drops without an uncommit question', () => {
+    const off = (map: Record<string, Importance>) => (id: string) =>
+      effectiveImportance(map[id] ?? null, false);
+    for (const to of ['eliminate', 'unsorted'] as const) {
+      const plan = planMatrixDrop([task('a', later)], to, off({ a: 'committed' }), now);
+      expect(plan.uncommitIds).toEqual([]);
+      expect(plan.importance).toEqual({ a: to === 'unsorted' ? null : 'notImportant' });
+    }
   });
 });

@@ -1,7 +1,13 @@
 import { addDays, endOfDay, startOfDay, subDays } from 'date-fns';
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../models/types';
-import { cellFor, groupIntoCells, isUrgent, type Importance } from './matrixModel';
+import {
+  cellFor,
+  effectiveImportance,
+  groupIntoCells,
+  isUrgent,
+  type Importance
+} from './matrixModel';
 
 const now = new Date(2026, 8, 28, 10, 30);
 
@@ -74,5 +80,42 @@ describe('groupIntoCells', () => {
     const cells = groupIntoCells(items, () => null, now);
     expect(cells.unsorted.map(item => item.id)).toEqual(['a', 'b']);
     expect(cells.do).toHaveLength(0);
+  });
+});
+
+describe('effectiveImportance (EM14)', () => {
+  it('with commitments on, importance is what is stored', () => {
+    for (const value of [null, 'notImportant', 'important', 'committed'] as Importance[]) {
+      expect(effectiveImportance(value, true)).toBe(value);
+    }
+  });
+
+  it('with commitments off, committed reads as important and nothing else changes', () => {
+    expect(effectiveImportance('committed', false)).toBe('important');
+    expect(effectiveImportance('important', false)).toBe('important');
+    expect(effectiveImportance('notImportant', false)).toBe('notImportant');
+    expect(effectiveImportance(null, false)).toBeNull();
+  });
+
+  it('a committed item lands in the same quadrant either way, but only sorts first when on', () => {
+    const items = [task('a', { order: 'a0' }), task('b', { order: 'a1', deadline: now })];
+    const stored: Record<string, Importance> = { a: 'important', b: 'committed' };
+    const view = (on: boolean) =>
+      groupIntoCells(items, id => effectiveImportance(stored[id] ?? null, on), now);
+
+    expect(view(true).schedule.map(i => i.id)).toEqual(['a']);
+    expect(view(true).do.map(i => i.id)).toEqual(['b']);
+    expect(view(false).do.map(i => i.id)).toEqual(['b']);
+
+    const sameCell = [task('a', { order: 'a0' }), task('c', { order: 'a1' })];
+    const storedSame: Record<string, Importance> = { a: 'important', c: 'committed' };
+    const cell = (on: boolean) =>
+      groupIntoCells(
+        sameCell,
+        id => effectiveImportance(storedSame[id] ?? null, on),
+        now
+      ).schedule.map(i => i.id);
+    expect(cell(true)).toEqual(['c', 'a']);
+    expect(cell(false)).toEqual(['a', 'c']);
   });
 });
