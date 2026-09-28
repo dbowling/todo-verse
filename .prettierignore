@@ -5,3 +5,8 @@ coverage
 package-lock.json
 .idea
 .claude/worktrees/
+# Hugo docs site: build output, and Go templates Prettier can't parse
+docs/public
+docs/resources
+docs/.hugo_build.lock
+docs/layouts

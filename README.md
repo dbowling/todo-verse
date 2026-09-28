@@ -7,8 +7,9 @@ React + TypeScript port of the Ember components from the Things clone, with Stor
 
 ## Requirements
 
-- [mise](https://mise.jdx.dev), which installs the pinned Node.js (24 LTS, with npm) from `mise.toml`.
-  Without mise: Node.js ^20.19 or >=22.12.
+- [mise](https://mise.jdx.dev), which installs every pinned tool from `mise.toml` with one `mise install`:
+  Node.js (24 LTS, with npm), Go (PocketBase backend), Rust (Tauri shell) and Hugo (documentation site).
+  Without mise: Node.js ^20.19 or >=22.12, plus Go 1.27+ for the backend and Hugo (extended) for the docs.
 
 ## Install
 
@@ -35,6 +36,20 @@ npm ci
 | `npm run storybook`            | Storybook (http://localhost:6006), in-memory data, no backend needed                                                                             |
 | `npm test`                     | `vitest run` — unit tests and every story, headless, once                                                                                        |
 | `npm run test:storybook-build` | Build Storybook, then render every story from the build in headless Chromium (what Chromatic sees)                                               |
+
+## Documentation
+
+The documentation site in [`docs/`](docs/) (Hugo, Hextra theme) has the product overview, the **User Guide**, the
+opt-in **Ways of Working** and the **Developer Guide** (setup, commands, architecture, sync, backend, feature
+flags).
+
+| Command               | What it does                                                         |
+| --------------------- | -------------------------------------------------------------------- |
+| `mise run docs:serve` | Serve the site with live reload on http://localhost:1313             |
+| `mise run docs:build` | Build it into `docs/public`; fails on warnings and broken links (CI) |
+
+Specs and plans (`ROADMAP.md`, `DATA_MODEL.md`, `SYNC_DESIGN.md`, …) stay at the repository root; the site links
+to them.
 
 See [`CLAUDE.md`](CLAUDE.md) for the full command reference, directory map and conventions (agents and humans
 both start there), and [`ROADMAP.md`](ROADMAP.md) for the local-development setup and the plan.

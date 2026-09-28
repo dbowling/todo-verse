@@ -30,3 +30,8 @@ src-tauri/gen/schemas/
 .idea/*
 !.idea/codeStyles/
 !.idea/prettier.xml
+
+# Hugo docs site (docs/) build output
+docs/public/
+docs/resources/_gen/
+docs/.hugo_build.lock
