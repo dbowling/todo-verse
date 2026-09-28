@@ -1,4 +1,4 @@
-// Custom `CollisionDetection` for the shared `AppDndProvider` `DndContext`. Three dnd-kit pitfalls
+// Custom `CollisionDetection` for the shared `AppDndProvider` `DndContext`. dnd-kit pitfalls
 // this exists to avoid:
 //  - `closestCenter` alone would let a dragged list row register a "hit" on a droppable in a totally
 //    unrelated sortable container (e.g. the sidebar) just because it's the geometrically nearest
@@ -17,6 +17,11 @@
 //    card's own column* (self-hit, whether on a sibling card or the column body itself) must fall through
 //    to a plain reorder instead. `KanbanColumn.tsx` names each column's `SortableContext` id
 //    `board-column:<id>` for exactly this — see `boardColumnIdOf`/`targetMatchesBoardColumn` below.
+//  - E3: a matrix card is sortable within its cell and may also land on another cell or the Unsorted tray
+//    (droppables carrying `matrixCell`, `EisenhowerMatrix.tsx` — never a `target`, since the matrix
+//    resolves those drops itself). Sidebar targets still win when the pointer is over one; otherwise a
+//    hit on a *foreign* cell wins, and only inside the card's own cell does it fall through to the
+//    plain reorder. `matrix-cell:<id>` is each cell's `SortableContext` id, like `board-column:<id>`.
 import {
   pointerWithin,
   closestCenter,
@@ -35,6 +40,14 @@ function sortableContainerId(data: Record<string, unknown> | null | undefined): 
 }
 
 const BOARD_COLUMN_PREFIX = 'board-column:';
+const MATRIX_CELL_PREFIX = 'matrix-cell:';
+
+/** The matrix cell id encoded in a `matrix-cell:<id>` sortable container id, or `null` otherwise. */
+function matrixCellIdOf(containerId: unknown): string | null {
+  return typeof containerId === 'string' && containerId.startsWith(MATRIX_CELL_PREFIX)
+    ? containerId.slice(MATRIX_CELL_PREFIX.length)
+    : null;
+}
 
 /** The board column id encoded in a `board-column:<id>` sortable container id (`KanbanColumn.tsx`), or
  * `null` for anything else (a list's/the sidebar's own container ids never match this prefix). */
@@ -101,6 +114,18 @@ export const appCollisionDetection: CollisionDetection = args => {
   const targetHits = pointerWithin({ ...args, droppableContainers: targetContainers });
   if (targetHits.length > 0) {
     return targetHits;
+  }
+
+  if (source?.origin === 'matrix') {
+    const activeCell = matrixCellIdOf(sortableContainerId(active.data.current));
+    const foreignCells = droppableContainers.filter(container => {
+      const cell = dataOf(container)?.matrixCell;
+      return cell !== undefined && cell !== activeCell;
+    });
+    const cellHits = pointerWithin({ ...args, droppableContainers: foreignCells });
+    if (cellHits.length > 0) {
+      return cellHits;
+    }
   }
 
   return restrictedClosestCenter(args);

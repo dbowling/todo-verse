@@ -264,3 +264,11 @@
     min-height: var(--touch-target);
   }
 }
+
+/* E3: the deadline question a matrix drop can ask (`MatrixDeadlinePrompt`). */
+.c-matrix-prompt__message {
+  padding: rem(8px) rem(12px);
+  color: #777;
+  font-size: rem(14px);
+  line-height: 1.4;
+}
