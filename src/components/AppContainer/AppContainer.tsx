@@ -38,6 +38,7 @@ import { SettingsScreen } from '../Settings';
 import { WaysOfWorkingLive } from '../Settings/WaysOfWorkingLive';
 import { Toast } from '../Toast';
 import { ConfirmPrompt } from '../ConfirmPrompt';
+import { isMatrixListView, useToggleListMode } from '../EisenhowerMatrix';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
 // plus the modal wiring from `../app/templates/application.hbs` (`{{#from-elsewhere name="modal"}}`).
@@ -149,6 +150,7 @@ export function AppContainer({
   const { modal, openModal, closeModal } = useModal();
   const { toast, showToast, dismissToast } = useToast();
   const { compact } = useLayout();
+  const toggleListMode = useToggleListMode();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const doMarkItemsAs = markItemsAs ?? actions.markItemsAs;
@@ -397,7 +399,17 @@ export function AppContainer({
   // both platforms without checking which OS this is — see `useKeyboard.ts`.
   useGuardedKeyboard(
     {
-      'cmd+alt+KeyB': { flag: 'view.kanban', handler: () => setView('board') }
+      'cmd+alt+KeyB': { flag: 'view.kanban', handler: () => setView('board') },
+      // E2 (VIEWS_SPEC.md §2.6, EM10): ⌘⌥M flips the current list between List and Matrix, only while
+      // `view.eisenhower` is on and the current view is one of the five lists that have the toggle.
+      'cmd+alt+KeyM': {
+        flag: 'view.eisenhower',
+        handler: () => {
+          if (isMatrixListView(view)) {
+            toggleListMode(view);
+          }
+        }
+      }
     },
     { enabled: !isEditing }
   );

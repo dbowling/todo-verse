@@ -48,7 +48,10 @@ const ICON_NAMES: IconName[] = [
   'today',
   'trash',
   'uncompleted-project',
-  'upcoming'
+  'upcoming',
+  'view-board',
+  'view-list',
+  'view-matrix'
 ];
 
 export const AllIcons: Story = {

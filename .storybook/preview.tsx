@@ -2,6 +2,8 @@ import type { Preview } from '@storybook/react-vite';
 import type { ThingsData, View } from '../src/models/types';
 import { ThingsProvider } from '../src/state';
 import { MotionProvider } from '../src/motion';
+import { MatrixModeProvider } from '../src/components/EisenhowerMatrix/MatrixModeContext';
+import { MockImportanceProvider } from '../src/components/EisenhowerMatrix/MockImportanceProvider';
 import type { FlagValues } from '../src/flags/evaluate';
 import { FeatureFlagsProvider } from '../src/flags/FeatureFlagsProvider';
 import { FlagsControlContext, type FlagsControlContextValue } from '../src/flags/FlagsRoot';
@@ -121,7 +123,13 @@ const preview: Preview = {
       return (
         <MotionProvider>
           <ThingsProvider initialData={initialData} initialView={initialView}>
-            <Story />
+            {/* E2: the matrix's per-list List / Matrix choice and mock importance (EM10/EM13) are
+                app-level state; every story gets fresh ones, like `ThingsApp` mounts. */}
+            <MatrixModeProvider>
+              <MockImportanceProvider>
+                <Story />
+              </MockImportanceProvider>
+            </MatrixModeProvider>
           </ThingsProvider>
         </MotionProvider>
       );

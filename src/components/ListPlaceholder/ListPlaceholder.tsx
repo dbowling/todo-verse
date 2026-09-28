@@ -14,16 +14,21 @@ export type PlaceholderFolder =
   /** K1 (VIEWS_SPEC.md §1.6): the Kanban board's header reuses this component's `folder` prop for its
    * icon/title (`AppMain.tsx`) even though `BoardView` never actually shows the placeholder (its
    * `hasContent` is always `true`). */
-  | 'board';
+  | 'board'
+  /** E2 (VIEWS_SPEC.md §2.6, EM11): the matrix view's header, same idea as `'board'` above. */
+  | 'matrix';
 
 export interface ListPlaceholderProps {
   folder: PlaceholderFolder;
 }
 
-/** `'board'` has no `board.svg` of its own — it reuses the existing `view-board` icon. Exported so
+/** `'board'`/`'matrix'` have no icon of their own by that name — they use `view-board`/`view-matrix`. Exported so
  * `AppMain.tsx` can use the same mapping for the folder header's icon. */
 export function folderIconName(folder: Exclude<PlaceholderFolder, 'project'>): IconName {
-  return folder === 'board' ? 'view-board' : folder;
+  if (folder === 'board') {
+    return 'view-board';
+  }
+  return folder === 'matrix' ? 'view-matrix' : folder;
 }
 
 export function ListPlaceholder({ folder }: ListPlaceholderProps) {

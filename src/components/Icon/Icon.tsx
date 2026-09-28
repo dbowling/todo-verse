@@ -52,7 +52,8 @@ export type IconName =
   | 'uncompleted-project'
   | 'upcoming'
   | 'view-board'
-  | 'view-list';
+  | 'view-list'
+  | 'view-matrix';
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName;

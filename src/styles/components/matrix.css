@@ -1,0 +1,266 @@
+/* E2 (VIEWS_SPEC.md §2.3/§2.6): the Eisenhower matrix. Regular layout: the Unsorted tray is a 240px
+   column beside the grid; the grid is an axis header row/column around four cells. Compact: the tray
+   goes on top, the four quadrants stack in one column and the axis headers disappear (each cell's own
+   header says "Important · Urgent" etc.). Cards are `KanbanCard`s, styled by `kanban.css`. */
+.c-matrix {
+  display: flex;
+  align-items: flex-start;
+  gap: rem(16px);
+  flex: 1;
+  min-width: 0;
+}
+
+.c-matrix__tray {
+  flex: 0 0 rem(240px);
+  min-width: 0;
+}
+
+.c-matrix__grid {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: rem(28px) minmax(0, 1fr) minmax(0, 1fr);
+  gap: rem(12px);
+}
+
+.c-matrix__axis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(0, 0, 0, 0.4);
+  font-size: rem(12px);
+  font-weight: var(--semi-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.c-matrix__axis--row {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.c-matrix-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: rem(200px);
+  border-radius: rem(8px);
+  background: #f9fafa;
+}
+
+.c-matrix-cell--do {
+  background: hsla(0, 86%, 59%, 0.06);
+}
+
+.c-matrix-cell--schedule {
+  background: hsla(216, 83%, 60%, 0.07);
+}
+
+.c-matrix-cell--delegate {
+  background: hsla(45, 100%, 50%, 0.09);
+}
+
+.c-matrix-cell.is-drop-target {
+  outline: 2px solid hsla(216, 83%, 60%, 1);
+  outline-offset: -2px;
+}
+
+.c-matrix-cell__header {
+  display: flex;
+  align-items: baseline;
+  gap: rem(8px);
+  padding: rem(10px) rem(12px) rem(6px);
+  color: #555;
+}
+
+.c-matrix-cell__title {
+  font-weight: var(--semi-bold);
+}
+
+/* The hint names both axes; on regular layouts the axis headers already do, so it only shows in the
+   tray and on compact. */
+.c-matrix-cell__hint {
+  display: none;
+  flex: 1;
+  color: rgba(0, 0, 0, 0.4);
+  font-size: rem(12px);
+}
+
+.c-matrix-cell--unsorted .c-matrix-cell__hint {
+  display: block;
+}
+
+.c-matrix-cell__count {
+  margin-left: auto;
+  padding: 0 rem(6px);
+  border-radius: rem(10px);
+  background: rgba(0, 0, 0, 0.06);
+  color: #999;
+  font-size: rem(12px);
+  font-weight: var(--book);
+}
+
+.c-matrix-cell__body {
+  flex: 1;
+  min-height: 0;
+  max-height: rem(360px);
+  overflow-y: auto;
+  padding: rem(4px) rem(8px) rem(8px);
+}
+
+.c-matrix-cell--unsorted .c-matrix-cell__body {
+  max-height: rem(760px);
+}
+
+.c-matrix-cell__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: rem(120px);
+  color: rgba(0, 0, 0, 0.3);
+  font-size: rem(14px);
+  text-align: center;
+}
+
+.c-matrix-card__flags {
+  display: flex;
+  gap: rem(4px);
+  margin-bottom: rem(2px);
+}
+
+.c-matrix-card__flag {
+  padding: 0 rem(6px);
+  border-radius: rem(4px);
+  font-size: rem(10px);
+  font-weight: var(--semi-bold);
+  letter-spacing: 0.03em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.c-matrix-card__flag--committed {
+  background: hsla(216, 83%, 60%, 1);
+  color: var(--white);
+}
+
+.c-matrix-card__flag--urgent {
+  background: hsl(0, 86%, 59%);
+  color: var(--white);
+}
+
+@media (max-width: 767px) {
+  .c-matrix {
+    flex-direction: column;
+    align-items: stretch;
+    gap: rem(12px);
+  }
+
+  .c-matrix__tray {
+    flex: 0 0 auto;
+  }
+
+  .c-matrix__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-matrix__axis {
+    display: none;
+  }
+
+  .c-matrix-cell {
+    min-height: rem(120px);
+  }
+
+  .c-matrix-cell__hint {
+    display: block;
+  }
+
+  .c-matrix-cell__body,
+  .c-matrix-cell--unsorted .c-matrix-cell__body {
+    max-height: rem(300px);
+  }
+
+  .c-matrix-cell__empty {
+    height: rem(64px);
+  }
+}
+
+/* The Matrix view's filters (EM11). */
+.c-matrix-filters {
+  display: flex;
+  flex-direction: column;
+  gap: rem(8px);
+  margin-bottom: rem(16px);
+}
+
+.c-matrix-filters__chips,
+.c-matrix-filters__kind {
+  display: flex;
+  align-items: center;
+  gap: rem(4px);
+  overflow-x: auto;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.c-matrix-filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: rem(12px);
+}
+
+.c-matrix-filters__chip {
+  flex: 0 0 auto;
+  padding: rem(2px) rem(10px);
+  border: 1px solid transparent;
+  border-radius: rem(20px);
+  background: none;
+  color: #999;
+  font-size: rem(14px);
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    border-color: #b4b7ba;
+  }
+
+  &.is-selected {
+    border-color: transparent;
+    background: #b4b7ba;
+    color: #fff;
+  }
+}
+
+.c-matrix-filters__field {
+  display: flex;
+  align-items: center;
+  gap: rem(6px);
+  color: #999;
+  font-size: rem(14px);
+}
+
+.c-matrix-filters__select {
+  max-width: rem(220px);
+  padding: rem(2px) rem(8px);
+  border: 1px solid #ddd;
+  border-radius: rem(6px);
+  background: var(--white);
+  color: #555;
+  font-size: rem(14px);
+}
+
+@media (max-width: 767px) {
+  .c-matrix-filters__chip {
+    min-height: var(--touch-target);
+  }
+
+  .c-matrix-filters__select {
+    min-height: var(--touch-target);
+  }
+}

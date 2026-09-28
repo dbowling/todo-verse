@@ -63,6 +63,9 @@ export type View =
   /** K1 (VIEWS_SPEC.md §1.6, KB4): the Kanban board. Client-only UI state, never synced — see
    * DATA_MODEL.md §4. With the `view.kanban` flag off, this falls back to `'today'` (`ViewOutlet`). */
   | 'board'
+  /** E2 (VIEWS_SPEC.md §2.6, EM11): the Eisenhower matrix. Client-only UI state, never synced — see
+   * DATA_MODEL.md §4. With the `view.eisenhower` flag off, this falls back to `'today'` (`ViewOutlet`). */
+  | 'matrix'
   | 'logbook'
   | 'trash'
   | { project: string };

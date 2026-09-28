@@ -4,6 +4,7 @@ export * from './UpcomingView';
 export * from './AnytimeView';
 export * from './SomedayView';
 export * from './BoardView';
+export * from './MatrixView';
 export * from './LogbookView';
 export * from './TrashView';
 export * from './ProjectView';

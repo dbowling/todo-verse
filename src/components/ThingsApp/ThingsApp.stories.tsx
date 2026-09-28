@@ -148,3 +148,26 @@ export const MobileBoard: Story = {
   ...Board,
   globals: { viewport: { value: 'iphone16' } }
 };
+
+// E2 (VIEWS_SPEC.md §2.6, EM11): the matrix, in the real app shell, reached from its own sidebar item.
+// `view.eisenhower` is opt-in and off by default, so it is pinned here via `parameters.flags`.
+export const Matrix: Story = {
+  parameters: {
+    things: { initialData: sampleData, initialView: 'matrix' } satisfies ThingsStoryParameters,
+    flags: { 'view.eisenhower': true }
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByTestId('eisenhower-matrix')).toBeInTheDocument());
+
+    // The matrix never widens the app.
+    const doc = canvasElement.ownerDocument;
+    const scrollingElement = doc.scrollingElement ?? doc.documentElement;
+    await expect(scrollingElement.scrollWidth).toBeLessThanOrEqual(scrollingElement.clientWidth);
+  }
+};
+
+export const MobileMatrix: Story = {
+  ...Matrix,
+  globals: { viewport: { value: 'iphone16' } }
+};

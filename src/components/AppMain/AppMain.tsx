@@ -43,18 +43,22 @@ function tagsForView(view: View, data: ThingsData, now: Date): Tag[] {
   // the board has no single view predicate of its own, so its tag set is the union of the five list
   // views it groups into columns (Done/Logbook has no tag predicate of its own either, matching how the
   // Logbook view itself has no tags filter).
+  const isTagShownInAnyList = (tag: Tag) =>
+    isTagShownInInbox(tag, data, now) ||
+    isTagShownInToday(tag, data, now) ||
+    isTagShownInUpcoming(tag, data, now) ||
+    isTagShownInAnytime(tag, data, now) ||
+    isTagShownInSomeday(tag, data, now);
+
   const predicate: Partial<Record<string, (tag: Tag) => boolean>> = {
     inbox: tag => isTagShownInInbox(tag, data, now),
     today: tag => isTagShownInToday(tag, data, now),
     upcoming: tag => isTagShownInUpcoming(tag, data, now),
     anytime: tag => isTagShownInAnytime(tag, data, now),
     someday: tag => isTagShownInSomeday(tag, data, now),
-    board: tag =>
-      isTagShownInInbox(tag, data, now) ||
-      isTagShownInToday(tag, data, now) ||
-      isTagShownInUpcoming(tag, data, now) ||
-      isTagShownInAnytime(tag, data, now) ||
-      isTagShownInSomeday(tag, data, now)
+    board: isTagShownInAnyList,
+    // E2 (VIEWS_SPEC.md §2.6, EM11): the matrix view's tag chips are the board's, for the same reason.
+    matrix: isTagShownInAnyList
   };
 
   const fn = predicate[view];
