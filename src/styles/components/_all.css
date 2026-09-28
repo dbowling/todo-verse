@@ -32,3 +32,5 @@
 @import 'sync-issue';
 @import 'login-screen';
 @import 'settings';
+@import 'toast';
+@import 'confirm-prompt';

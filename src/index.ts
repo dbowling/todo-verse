@@ -28,6 +28,7 @@ export * from './components/AppContainer';
 export * from './components/AppHeader';
 export * from './components/AppMain';
 export * from './components/Calendar';
+export * from './components/ConfirmPrompt';
 export * from './components/DeadlineInfo';
 export * from './components/DeadlineOptions';
 export * from './components/Drawer';
@@ -57,6 +58,7 @@ export * from './components/TaskInfo';
 export * from './components/TextArea';
 export * from './components/TextInput';
 export * from './components/ThingsApp';
+export * from './components/Toast';
 export * from './components/WhenOptions';
 
 // Views

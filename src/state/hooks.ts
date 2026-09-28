@@ -5,11 +5,13 @@ import {
   TagsFilterContext,
   TaskEditorContext,
   ThingsContext,
+  ToastContext,
   type ItemSelectorContextValue,
   type ModalContextValue,
   type TagsFilterContextValue,
   type TaskEditorContextValue,
-  type ThingsContextValue
+  type ThingsContextValue,
+  type ToastContextValue
 } from './ThingsProvider';
 
 function useRequiredContext<T>(context: React.Context<T | null>, name: string): T {
@@ -43,6 +45,12 @@ export function useTagsFilter(): TagsFilterContextValue {
 /** `ember-elsewhere` (`to-elsewhere name="modal"`) + `modal-dialog.js` */
 export function useModal(): ModalContextValue {
   return useRequiredContext(ModalContext, 'useModal');
+}
+
+/** No Ember original, new for the sidebar/tag drop targets (WP2) — a single transient toast
+ * notification, replacing whatever's currently shown. */
+export function useToast(): ToastContextValue {
+  return useRequiredContext(ToastContext, 'useToast');
 }
 
 /** `../app/services/clock.js` — current `Date`, refreshed every 30s. Backed by `useThings().now` so

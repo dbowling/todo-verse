@@ -284,6 +284,7 @@ These are UI state held in `ThingsProvider`. They are listed so they don't get m
 | Task being edited | `useTaskEditor()`   | A draft copy of a Task, written back through `updateTask`                                                                         |
 | Tags filter       | `useTagsFilter()`   | Selected tag ids plus a "No Tag" flag. Could optionally be saved as a user preference                                             |
 | Open modal        | `useModal()`        | —                                                                                                                                 |
+| Toast             | `useToast()`        | One transient notification at a time (e.g. a rejected drag-and-drop drop); a new one replaces the old                             |
 | Clock             | `useClock()`        | Refreshes every 30 s for relative dates                                                                                           |
 
 ---

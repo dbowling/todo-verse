@@ -14,6 +14,7 @@ import { createActions, type ThingsActions } from './actions';
 import type { Change } from './diff';
 import { diffThingsData } from './diff';
 import { diffChangedFields, TASK_PATCH_KEYS } from './fieldDiff';
+import { generateId } from './id';
 import { REMOTE_ACTION_TYPES, reducer, type Action, type TaskPatch } from './reducer';
 
 // ---------------------------------------------------------------------------
@@ -170,6 +171,34 @@ export interface ModalContextValue {
 export const ModalContext = createContext<ModalContextValue | null>(null);
 
 // ---------------------------------------------------------------------------
+// `useToast` — no Ember original, new for the sidebar/tag drop targets (WP2). A single transient
+// notification (e.g. "That project is no longer available" for a rejected drop), never a queue: a new
+// `showToast` replaces whatever's showing. `id` changes on every `showToast` call (even with the same
+// message) so `Toast`'s auto-dismiss timer restarts and `AnimatePresence` treats it as a fresh mount.
+// ---------------------------------------------------------------------------
+
+export interface ToastState {
+  id: string;
+  message: string;
+  tone: 'warning' | 'info';
+}
+
+export interface ShowToastOptions {
+  tone?: ToastState['tone'];
+}
+
+export interface ToastContextValue {
+  toast: ToastState | null;
+  showToast(message: string, options?: ShowToastOptions): void;
+  /** Dismisses the current toast. `id` is an optional guard — if the toast has already been replaced (a
+   * different id is showing, e.g. a stale auto-dismiss timer firing after a newer toast appeared), the
+   * call is a no-op. */
+  dismissToast(id?: string): void;
+}
+
+export const ToastContext = createContext<ToastContextValue | null>(null);
+
+// ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
 
@@ -288,6 +317,9 @@ export function ThingsProvider({
 
   // modal
   const [modal, setModal] = useState<Modal | null>(null);
+
+  // toast
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   // clock.js — shared with `useClock()`, refreshed every 30s.
   const [now, setNow] = useState(() => new Date());
@@ -495,12 +527,25 @@ export function ThingsProvider({
     [modal]
   );
 
+  const toastValue = useMemo<ToastContextValue>(
+    () => ({
+      toast,
+      showToast: (message: string, options?: ShowToastOptions) =>
+        setToast({ id: generateId(), message, tone: options?.tone ?? 'warning' }),
+      dismissToast: (id?: string) =>
+        setToast(prev => (prev && (id === undefined || prev.id === id) ? null : prev))
+    }),
+    [toast]
+  );
+
   return (
     <ThingsContext.Provider value={thingsValue}>
       <ItemSelectorContext.Provider value={itemSelectorValue}>
         <TagsFilterContext.Provider value={tagsFilterValue}>
           <TaskEditorContext.Provider value={taskEditorValue}>
-            <ModalContext.Provider value={modalValue}>{children}</ModalContext.Provider>
+            <ModalContext.Provider value={modalValue}>
+              <ToastContext.Provider value={toastValue}>{children}</ToastContext.Provider>
+            </ModalContext.Provider>
           </TaskEditorContext.Provider>
         </TagsFilterContext.Provider>
       </ItemSelectorContext.Provider>
