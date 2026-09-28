@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, within } from 'storybook/test';
 import { sampleData, sampleProject } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ThingsApp } from './ThingsApp';
@@ -60,6 +61,28 @@ export const Project: Story = {
       initialData: sampleData,
       initialView: { project: sampleProject.id }
     } satisfies ThingsStoryParameters
+  }
+};
+
+// Regression check for the bug where `useWaysOfWorking` (via `useFlagsControl`) threw
+// "useFlagsControl must be used within a <FlagsRoot>" in Storybook — `.storybook/preview.tsx`'s flags
+// decorator now supplies a `FlagsControlContext` of its own (see its `makeFlagsControlContextValue`).
+// Opening Settings and reaching "Ways of working" is enough to exercise that hook; in Storybook
+// `useSyncStatus()` is null (no `SyncContext`), so it renders the "needs an account" message rather than
+// any flag cards (FEATURE_FLAGS.md §6, `useWaysOfWorking.ts`'s `unavailable`).
+export const SettingsWaysOfWorking: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+
+    const settingsButton = await canvas.findByRole('button', { name: 'Settings' });
+    settingsButton.click();
+
+    expect(
+      await body.findByText(
+        'Ways of working needs an account. Sign in to customize how Toverse works.'
+      )
+    ).toBeInTheDocument();
   }
 };
 

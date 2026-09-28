@@ -4,6 +4,9 @@ import { ThingsProvider } from '../src/state';
 import { MotionProvider } from '../src/motion';
 import type { FlagValues } from '../src/flags/evaluate';
 import { FeatureFlagsProvider } from '../src/flags/FeatureFlagsProvider';
+import { FlagsControlContext, type FlagsControlContextValue } from '../src/flags/FlagsRoot';
+import { devOverrideValue } from '../src/flags/sources/devOverrides';
+import { resolveFlagMeta } from '../src/flags/meta';
 import { flagKeys, registry } from '../src/flags/registry';
 import { memorySystemFlags, memoryUserFlags } from '../src/flags/sources/memory';
 import '../src/styles/index.css';
@@ -46,6 +49,28 @@ const viewportOptions = {
 // decorator below leaves the key out of `dev` entirely, falling through to the memory source's
 // system/user tiers (or a story's `parameters.flags` pin) rather than forcing a value.
 type FlagToolbarValue = 'default' | 'on' | 'off';
+
+// FEATURE_FLAGS.md §6 ("Ways of working"): `useWaysOfWorking` calls `useFlagsControl`, which throws
+// outside a `<FlagsRoot>` (`FlagsRoot.tsx`). Stories don't render a `FlagsRoot` (its own
+// `FeatureFlagsProvider` would shadow the toolbar/memory-source flags set up below), so this builds a
+// standalone `FlagsControlContextValue` for the flags decorator to provide instead — read-only from the
+// toolbar's `dev` tier, with no live `system`/`user`/opt-in writer (Storybook has no PocketBase source,
+// matching `unavailable` in `useWaysOfWorking.ts`).
+function makeFlagsControlContextValue(dev: FlagValues): FlagsControlContextValue {
+  return {
+    devOverrides: dev,
+    getDevOverride: key => devOverrideValue(dev, key),
+    // The toolbar (FF5's per-flag Default/On/Off control, via `globalTypes` below) owns the dev tier
+    // here, not a dev panel — nothing in a story calls this today, so a no-op is enough.
+    setDevOverride: () => {},
+    // No PocketBase source in Storybook (F4) — nothing ever calls this.
+    setPbFlags: () => {},
+    getFlagMeta: key => resolveFlagMeta(registry[key], undefined),
+    // F8: no live opt-in writer in Storybook, same as local mode — `useWaysOfWorking.ts`'s `unavailable`.
+    optInWriter: null,
+    setOptInWriter: () => {}
+  };
+}
 
 export const globalTypes = Object.fromEntries(
   flagKeys.map(key => [
@@ -112,13 +137,15 @@ const preview: Preview = {
       }
 
       return (
-        <FeatureFlagsProvider
-          system={memorySystemFlags}
-          user={{ ...memoryUserFlags, ...pinned }}
-          dev={dev}
-        >
-          <Story />
-        </FeatureFlagsProvider>
+        <FlagsControlContext.Provider value={makeFlagsControlContextValue(dev)}>
+          <FeatureFlagsProvider
+            system={memorySystemFlags}
+            user={{ ...memoryUserFlags, ...pinned }}
+            dev={dev}
+          >
+            <Story />
+          </FeatureFlagsProvider>
+        </FlagsControlContext.Provider>
       );
     }
   ]

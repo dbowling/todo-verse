@@ -66,11 +66,13 @@ export interface FlagsControlContextValue {
 
 export const FlagsControlContext = createContext<FlagsControlContextValue | null>(null);
 
-/** F4's `setPbFlags`/F3's `setDevOverride`, for `SyncedApp` and the dev panel. Throws outside a
- * `<FlagsRoot>` — every render tree that uses flags at all (`main.tsx`, and every story via
- * `.storybook/preview.tsx`'s own decorator) provides one. Stories use `FeatureFlagsProvider` directly
- * instead of `FlagsRoot` (FF5's toolbar already covers the dev tier there), so this hook is only for
- * `SyncedApp`/`DevMenu`'s real (non-Storybook) call sites. */
+/** F4's `setPbFlags`/F3's `setDevOverride`, for `SyncedApp`, the dev panel, and (via `useWaysOfWorking`)
+ * the Settings screen's "Ways of working" section. Throws outside a `<FlagsRoot>` — every render tree
+ * that uses flags at all provides one: `main.tsx` wraps the real app in `<FlagsRoot>`, and
+ * `.storybook/preview.tsx`'s flags decorator provides a standalone `FlagsControlContextValue` of its own
+ * instead (stories still use `FeatureFlagsProvider` directly for the actual flag evaluation — FF5's
+ * toolbar already covers the dev tier there — but `useWaysOfWorking` needs *some* context value to read,
+ * even a Storybook one with no live PocketBase source). */
 export function useFlagsControl(): FlagsControlContextValue {
   const context = useContext(FlagsControlContext);
   if (!context) {
