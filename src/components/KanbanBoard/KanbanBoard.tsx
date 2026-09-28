@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import type { ThingsData } from '../../models/types';
+import { useThings } from '../../state';
 import { useLayout } from '../../hooks/useLayout';
+import { DndScope } from '../../dnd';
 import { KanbanColumn, COLUMN_META } from './KanbanColumn';
 import type { BoardColumn, BoardColumnId } from './boardColumns';
 
@@ -9,18 +11,30 @@ export interface KanbanBoardProps {
   columns: BoardColumn[];
   data: ThingsData;
   now: Date;
+  /** Defaults to `useThings().actions.reorderItems`, mirroring `ItemsList`/`SidebarNav`'s own prop —
+   * lets stand-alone stories pass a spy without a real store action. */
+  reorderItems?(ids: string[]): void;
 }
 
-// K1/K2 (VIEWS_SPEC.md §1.2/§1.5/§1.8): the six-column board, from already-grouped columns (see
-// `boardColumns.ts`) -- pure/presentational, no store, no drag and drop (K4/K5 add those). Regular
-// layout: a fixed-width (272px), horizontally scrolling row of columns, each scrolling vertically on its
-// own with a sticky header. Compact (MOBILE_SPEC.md §4): one ~85vw column at a time with scroll-snap and
-// a tab row (name + count) that jumps to a column on tap.
+// K1/K2 (VIEWS_SPEC.md §1.2/§1.5/§1.8): the six-column board, fed already-grouped columns (see
+// `boardColumns.ts`). Regular layout: a fixed-width (272px), horizontally scrolling row of columns, each
+// scrolling vertically on its own with a sticky header. Compact (MOBILE_SPEC.md §4): one ~85vw column at
+// a time with scroll-snap and a tab row (name + count) that jumps to a column on tap.
+//
+// K4 (VIEWS_SPEC.md §1.3, KB11): columns are `src/dnd` drop targets and cards are sortable drag sources
+// (`KanbanColumn.tsx`), joining the app's single shared `DndContext` (`AppDndProvider`) rather than
+// owning one of their own. `DndScope` is what lets this component's own stand-alone stories keep
+// reordering without that provider — see `ItemsList`/`SidebarNav` for the same pattern. Auto-scroll near
+// the scroller's left/right edge while dragging is dnd-kit's own default `DndContext` behavior (it walks
+// up the dragged node's scrollable ancestors, which includes `.c-kanban-board__scroller`) — nothing extra
+// to wire up here.
 //
 // K1 rework: the board is its own sidebar item now, not opened "from" a list, so there's no longer a
 // `currentColumn` to accent or scroll to on mount -- the board (and, on compact, its tab row) always
 // starts at its first column.
-export function KanbanBoard({ columns, data, now }: KanbanBoardProps) {
+export function KanbanBoard({ columns, data, now, reorderItems }: KanbanBoardProps) {
+  const { actions } = useThings();
+  const doReorderItems = reorderItems ?? actions.reorderItems;
   const { compact } = useLayout();
   const [activeTab, setActiveTab] = useState<BoardColumnId>(columns[0]?.id ?? 'inbox');
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -84,44 +98,52 @@ export function KanbanBoard({ columns, data, now }: KanbanBoardProps) {
   }
 
   return (
-    <div className="c-kanban-board">
-      {compact && (
-        <div className="c-kanban-board__tabs" role="tablist" aria-label="Board columns">
+    <DndScope>
+      <div className="c-kanban-board">
+        {compact && (
+          <div className="c-kanban-board__tabs" role="tablist" aria-label="Board columns">
+            {columns.map(column => (
+              <button
+                key={column.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === column.id}
+                className={clsx('c-kanban-board__tab', activeTab === column.id && 'is-active')}
+                onClick={() => handleTabClick(column.id)}
+              >
+                {COLUMN_META[column.id].label}
+                <span className="c-kanban-board__tab-count">{column.items.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="c-kanban-board__scroller" ref={scrollerRef}>
           {columns.map(column => (
-            <button
+            <div
               key={column.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === column.id}
-              className={clsx('c-kanban-board__tab', activeTab === column.id && 'is-active')}
-              onClick={() => handleTabClick(column.id)}
+              data-column-id={column.id}
+              ref={element => {
+                if (element) {
+                  columnRefs.current[column.id] = element;
+                } else {
+                  delete columnRefs.current[column.id];
+                }
+              }}
+              className="c-kanban-board__column-wrap"
             >
-              {COLUMN_META[column.id].label}
-              <span className="c-kanban-board__tab-count">{column.items.length}</span>
-            </button>
+              <KanbanColumn
+                id={column.id}
+                items={column.items}
+                data={data}
+                now={now}
+                reorderItems={doReorderItems}
+              />
+            </div>
           ))}
         </div>
-      )}
-
-      <div className="c-kanban-board__scroller" ref={scrollerRef}>
-        {columns.map(column => (
-          <div
-            key={column.id}
-            data-column-id={column.id}
-            ref={element => {
-              if (element) {
-                columnRefs.current[column.id] = element;
-              } else {
-                delete columnRefs.current[column.id];
-              }
-            }}
-            className="c-kanban-board__column-wrap"
-          >
-            <KanbanColumn id={column.id} items={column.items} data={data} now={now} />
-          </div>
-        ))}
       </div>
-    </div>
+    </DndScope>
   );
 }
 

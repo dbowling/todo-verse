@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, fn, waitFor, within } from 'storybook/test';
 import { sampleData } from '../../fixtures/sampleData';
 import type { Task } from '../../models/types';
 import { tap } from '../../test/touch';
+import { startMouseDrag, waitForDropTarget } from '../../test/drag';
 import { KanbanBoard } from './KanbanBoard';
 import { groupIntoColumns, BOARD_COLUMN_IDS } from './boardColumns';
 import { COLUMN_META } from './KanbanColumn';
@@ -127,5 +128,40 @@ export const Mobile: Story = {
     // (CONVERSION_SPEC.md rule 6).
     await waitFor(() => expect(someTab).toHaveAttribute('aria-selected', 'true'));
     await waitFor(() => expect(inboxTab).toHaveAttribute('aria-selected', 'false'));
+  }
+};
+
+// K4 (VIEWS_SPEC.md §1.3, KB11): "stand-alone stories use `DndScope`" -- no `AppDndProvider` here, so a
+// cross-column drop couldn't resolve (nothing supplies `resolveDrop`'s handlers/ui), but within-column
+// reordering works the same as any other sortable list, via `DndScope`'s own local `DndContext`.
+export const ReorderWithinColumn: Story = {
+  args: { reorderItems: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const today = canvas.getByTestId('kanban-column-today');
+    const firstWrap = within(today)
+      .getByTestId('kanban-card-tskstandup00000')
+      .closest('.c-kanban-card-wrap') as HTMLElement;
+    const secondWrap = within(today)
+      .getByTestId('kanban-card-tsktaxdocs00000')
+      .closest('.c-kanban-card-wrap') as HTMLElement;
+
+    // Let the test harness's own viewport/layout settle (it can still fire a `resize` shortly after
+    // mount) before starting the drag -- dnd-kit's sensors cancel an in-progress drag on `resize`
+    // (mirrors `SidebarNav.stories.tsx`'s `MouseDragReorders`).
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    await startMouseDrag(firstWrap);
+    const secondRect = secondWrap.getBoundingClientRect();
+    fireEvent.mouseMove(document, {
+      clientX: secondRect.x + 10,
+      clientY: secondRect.y + secondRect.height - 2
+    });
+    await waitForDropTarget(secondWrap);
+    fireEvent.mouseUp(document);
+
+    await waitFor(() =>
+      expect(args.reorderItems).toHaveBeenCalledWith(['tsktaxdocs00000', 'tskstandup00000'])
+    );
   }
 };

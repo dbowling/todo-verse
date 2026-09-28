@@ -1,0 +1,163 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, fireEvent, waitFor, within } from 'storybook/test';
+import { sampleData } from '../../fixtures/sampleData';
+import type { ThingsStoryParameters } from '../../../.storybook/preview';
+import { dragOnto, startMouseDrag, waitForDropTarget } from '../../test/drag';
+import { AppContainer } from './AppContainer';
+import { ViewOutlet } from '../Views';
+
+// K4 (VIEWS_SPEC.md §1.3, KB11): the board's drag and drop, exercised through the real app shell — a
+// real `ThingsProvider` store, `AppContainer`'s single `AppDndProvider`, and the same
+// toast/`ConfirmPrompt`/`WhenOptions` UI the sidebar's drops trigger (`AppContainer.DragDrop.stories.tsx`
+// has the lower-level sidebar/list equivalents; these are the board's). `view.kanban` is opt-in and off
+// by default, so every story here pins it on via `parameters.flags` (see `ThingsApp.stories.tsx`'s
+// `Board` story for why: the toolbar's per-flag control isn't addressable by a dotted flag key in a
+// linked-to story's URL).
+
+const meta: Meta<typeof AppContainer> = {
+  title: 'Components/AppContainer/BoardDragDrop',
+  component: AppContainer,
+  tags: ['autodocs'],
+  parameters: {
+    layout: 'fullscreen',
+    things: { initialData: sampleData, initialView: 'board' } satisfies ThingsStoryParameters,
+    flags: { 'view.kanban': true }
+  },
+  render: () => (
+    <AppContainer>
+      <ViewOutlet />
+    </AppContainer>
+  )
+};
+
+export default meta;
+
+type Story = StoryObj<typeof AppContainer>;
+
+function findCard(canvasElement: HTMLElement, itemId: string): HTMLElement {
+  return canvasElement
+    .querySelector(`[data-testid="kanban-card-${itemId}"]`)!
+    .closest('.c-kanban-card-wrap') as HTMLElement;
+}
+
+function findColumn(canvasElement: HTMLElement, columnId: string): HTMLElement {
+  return canvasElement.querySelector(`[data-testid="kanban-column-${columnId}"]`) as HTMLElement;
+}
+
+async function waitPastClickSuppression() {
+  await new Promise(resolve => setTimeout(resolve, 100));
+}
+
+export const AnytimeToTodayMovesColumns: Story = {
+  play: async ({ canvasElement }) => {
+    const card = findCard(canvasElement, 'tskreadhabits00');
+    const todayColumn = findColumn(canvasElement, 'today');
+
+    await startMouseDrag(card);
+    await dragOnto(todayColumn);
+
+    // Moved out of Anytime, into Today.
+    await waitFor(() => {
+      const anytimeColumn = findColumn(canvasElement, 'anytime');
+      expect(
+        within(anytimeColumn).queryByTestId('kanban-card-tskreadhabits00')
+      ).not.toBeInTheDocument();
+      expect(within(todayColumn).getByTestId('kanban-card-tskreadhabits00')).toBeInTheDocument();
+    });
+  }
+};
+
+export const ProjectToInboxWarnsAndStays: Story = {
+  play: async ({ canvasElement }) => {
+    // `prjwebsite00000` ("Website Redesign") is `when: 'anytime'`, so it's an Anytime column card —
+    // KB6 (VIEWS_SPEC.md §1.1): the board uses the sidebar's drop rules, so a project dropped on the
+    // Inbox column is rejected the same way it would be dropped on the sidebar's Inbox nav link.
+    const card = findCard(canvasElement, 'prjwebsite00000');
+    const inboxColumn = findColumn(canvasElement, 'inbox');
+
+    await startMouseDrag(card);
+    await dragOnto(inboxColumn);
+
+    const toast = await within(canvasElement.ownerDocument.body).findByText(
+      "A project can't be moved to the Inbox"
+    );
+    expect(toast).toBeInTheDocument();
+
+    // Stayed in Anytime.
+    const anytimeColumn = findColumn(canvasElement, 'anytime');
+    expect(within(anytimeColumn).getByTestId('kanban-card-prjwebsite00000')).toBeInTheDocument();
+  }
+};
+
+export const DropOnDoneAsksToConfirm: Story = {
+  play: async ({ canvasElement }) => {
+    const card = findCard(canvasElement, 'tskweekendcamp0');
+    const doneColumn = findColumn(canvasElement, 'done');
+
+    await startMouseDrag(card);
+    await dragOnto(doneColumn);
+
+    const body = within(canvasElement.ownerDocument.body);
+    await body.findByText("Complete 'Plan weekend camping trip'?");
+
+    const confirmButton = body.getByText('Complete');
+    await waitPastClickSuppression();
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => {
+      expect(within(doneColumn).getByTestId('kanban-card-tskweekendcamp0')).toBeInTheDocument();
+    });
+  }
+};
+
+export const DropOnUpcomingOpensDateDialog: Story = {
+  play: async ({ canvasElement }) => {
+    const card = findCard(canvasElement, 'tskreadhabits00');
+    const upcomingColumn = findColumn(canvasElement, 'upcoming');
+
+    await startMouseDrag(card);
+    await dragOnto(upcomingColumn);
+
+    const body = within(canvasElement.ownerDocument.body);
+    await body.findByText('Upcoming', { selector: '.c-dialog__title' });
+
+    // Cancelling leaves the card where it was (still in Anytime, dialog closed).
+    const cancelButton = body.getByRole('button', { name: 'Close' });
+    await waitPastClickSuppression();
+    fireEvent.click(cancelButton);
+
+    await waitFor(() =>
+      expect(canvasElement.ownerDocument.querySelector('.c-dialog')).not.toBeInTheDocument()
+    );
+    const anytimeColumn = findColumn(canvasElement, 'anytime');
+    expect(within(anytimeColumn).getByTestId('kanban-card-tskreadhabits00')).toBeInTheDocument();
+  }
+};
+
+export const ReorderWithinToday: Story = {
+  play: async ({ canvasElement }) => {
+    const todayColumn = findColumn(canvasElement, 'today');
+    const first = findCard(canvasElement, 'tskstandup00000');
+    const second = findCard(canvasElement, 'tsktaxdocs00000');
+
+    await startMouseDrag(first);
+    const secondRect = second.getBoundingClientRect();
+    fireEvent.mouseMove(document, {
+      clientX: secondRect.x + 10,
+      clientY: secondRect.y + secondRect.height - 2
+    });
+    await waitForDropTarget(second);
+    fireEvent.mouseUp(document);
+
+    // Reordered in place -- both still in Today, order swapped (asserted via DOM order, since this is
+    // the real store/reducer, not a spy).
+    await waitFor(() => {
+      const cards = Array.from(todayColumn.querySelectorAll('[data-testid^="kanban-card-"]')).map(
+        el => el.getAttribute('data-testid')
+      );
+      expect(cards.indexOf('kanban-card-tsktaxdocs00000')).toBeLessThan(
+        cards.indexOf('kanban-card-tskstandup00000')
+      );
+    });
+  }
+};
