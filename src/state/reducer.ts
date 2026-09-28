@@ -218,6 +218,21 @@ function undeleteItems(data: ThingsData, ids: string[]): ThingsData {
   return data;
 }
 
+/** K11 (DATA_MODEL.md §3.1, KB12, app-wide): `upcomingAt` is cleared only by a move to somewhere
+ * *stricter* than Upcoming (Today, Inbox) — Anytime and Someday keep it (hidden, never shown outside
+ * Upcoming — see the selectors gating every `upcomingAt` display on `isTaskShownInUpcoming`/
+ * `isProjectShownInUpcoming` or their project-view equivalents), so rescheduling back into Upcoming can
+ * preselect it (`resolveDrop`'s `pickDate.selectedDate`). */
+function nextUpcomingAt(current: Item, when: When, date: Date | null): Date | null {
+  if (when === 'upcoming') {
+    return date;
+  }
+  if (when === 'today') {
+    return null;
+  }
+  return current.upcomingAt;
+}
+
 /** `../app/routes/application.js` action `setItemsWhen`, mirroring `task.setWhen`/mixin `setWhen`. */
 function setItemsWhen(data: ThingsData, ids: string[], when: When, date: Date | null): ThingsData {
   for (const id of ids) {
@@ -235,11 +250,12 @@ function setItemsWhen(data: ThingsData, ids: string[], when: When, date: Date | 
       data = markItemsAs(data, [id], 'new');
     }
 
-    data = updateItemById(data, id, current =>
-      current.kind === 'task'
-        ? { ...current, when, upcomingAt: date, isInbox: false }
-        : { ...current, when, upcomingAt: date }
-    );
+    data = updateItemById(data, id, current => {
+      const upcomingAt = nextUpcomingAt(current, when, date);
+      return current.kind === 'task'
+        ? { ...current, when, upcomingAt, isInbox: false }
+        : { ...current, when, upcomingAt };
+    });
   }
 
   return data;
@@ -316,12 +332,15 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       return updateItemById(data, action.id, item => ({ ...item, tagIds: [...action.tagIds] }));
 
     case 'MOVE_TASKS_TO_INBOX':
+      // K11 (DATA_MODEL.md §3.1, KB12): moving to the Inbox is stricter than Upcoming, so it clears a
+      // kept `upcomingAt` too (same rule as `setItemsWhen(..., 'today')`).
       return action.ids.reduce(
         (acc, id) =>
           updateTaskById(acc, id, task => ({
             ...task,
             isInbox: true,
             when: 'anytime',
+            upcomingAt: null,
             projectId: null
           })),
         data

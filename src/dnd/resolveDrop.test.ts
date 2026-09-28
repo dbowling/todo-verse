@@ -315,6 +315,16 @@ describe('resolveDrop: upcoming target', () => {
     expect(res).toEqual({ kind: 'pickDate', ids: ['t1'], restoreIds: [], selectedDate: date });
   });
 
+  // K11 (DATA_MODEL.md §3.1, KB12): `upcomingAt` is kept (not cleared) on a move to Anytime/Someday, so
+  // rescheduling back into Upcoming preselects it even though the item isn't currently upcoming.
+  it('seeds the selected date from a single item that kept its date while anytime', () => {
+    const date = new Date('2026-07-01T00:00:00Z');
+    const task = makeTask({ id: 't1', when: 'anytime', upcomingAt: date });
+    const data = dataOf({ tasks: [task] });
+    const res = resolveDrop(['t1'], { type: 'upcoming' }, data, NOW);
+    expect(res).toEqual({ kind: 'pickDate', ids: ['t1'], restoreIds: [], selectedDate: date });
+  });
+
   it('does not seed a date for a multi-item drop', () => {
     const date = new Date('2026-07-01T00:00:00Z');
     const task1 = makeTask({ id: 't1', when: 'upcoming', upcomingAt: date });

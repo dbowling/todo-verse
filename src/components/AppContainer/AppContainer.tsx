@@ -301,11 +301,20 @@ export function AppContainer({
     });
   }
 
+  // K11 (DATA_MODEL.md §3.1, KB12): a single selected item's kept `upcomingAt` (Anytime/Someday, or
+  // already Upcoming) preselects the calendar here too, same as `resolveDrop`'s `pickDate` and
+  // `TaskForm`/`ProjectForm`'s own When dropdown.
   function openWhenDialog() {
     if (!hasSelected) {
       return;
     }
-    openWhenDialogFor(itemSelector.items, { title: 'When' });
+    const ids = itemSelector.items;
+    const single =
+      ids.length === 1
+        ? (data.tasks.find(item => item.id === ids[0]) ??
+          data.projects.find(item => item.id === ids[0]))
+        : null;
+    openWhenDialogFor(ids, { title: 'When', selectedDate: single?.upcomingAt ?? null });
   }
 
   function openDeadlineDialog() {

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Project, Task, ThingsData } from '../models/types';
 import { createActions } from './actions';
 import { reducer, type Action } from './reducer';
+import { resolveDrop } from '../dnd/resolveDrop';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -122,6 +123,123 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
     expect(nextTask.upcomingAt).toEqual(new Date('2026-03-01T12:00:00Z'));
     expect(nextTask.status).toBe('new');
     expect(nextTask.isDeleted).toBe(false);
+  });
+
+  // K11 (DATA_MODEL.md §3.1, KB12): `upcomingAt` is cleared only by a move to somewhere stricter than
+  // Upcoming (Today, Inbox) — Anytime/Someday keep it, and completing/canceling never touches it.
+  describe('setItemsWhen / moveTasksToInbox keep or clear upcomingAt per K11', () => {
+    const existingDate = new Date('2026-02-14T12:00:00Z');
+    const newDate = new Date('2026-03-01T12:00:00Z');
+
+    it('moving to today clears upcomingAt', () => {
+      const task = makeTask({ id: 't1', when: 'upcoming', upcomingAt: existingDate });
+      const data = dataOf({ tasks: [task] });
+
+      const next = reducer(data, {
+        type: 'SET_ITEMS_WHEN',
+        ids: ['t1'],
+        when: 'today',
+        date: null
+      });
+
+      expect(next.tasks[0].when).toBe('today');
+      expect(next.tasks[0].upcomingAt).toBeNull();
+    });
+
+    it('moving to anytime keeps a previously-set upcomingAt', () => {
+      const task = makeTask({ id: 't1', when: 'upcoming', upcomingAt: existingDate });
+      const data = dataOf({ tasks: [task] });
+
+      const next = reducer(data, {
+        type: 'SET_ITEMS_WHEN',
+        ids: ['t1'],
+        when: 'anytime',
+        date: null
+      });
+
+      expect(next.tasks[0].when).toBe('anytime');
+      expect(next.tasks[0].upcomingAt).toEqual(existingDate);
+    });
+
+    it('moving to someday keeps a previously-set upcomingAt', () => {
+      const project = makeProject({ id: 'p1', when: 'upcoming', upcomingAt: existingDate });
+      const data = dataOf({ projects: [project] });
+
+      const next = reducer(data, {
+        type: 'SET_ITEMS_WHEN',
+        ids: ['p1'],
+        when: 'someday',
+        date: null
+      });
+
+      expect(next.projects[0].when).toBe('someday');
+      expect(next.projects[0].upcomingAt).toEqual(existingDate);
+    });
+
+    it('moving to upcoming sets upcomingAt to the given date', () => {
+      const task = makeTask({ id: 't1', when: 'anytime', upcomingAt: null });
+      const data = dataOf({ tasks: [task] });
+
+      const next = reducer(data, {
+        type: 'SET_ITEMS_WHEN',
+        ids: ['t1'],
+        when: 'upcoming',
+        date: newDate
+      });
+
+      expect(next.tasks[0].when).toBe('upcoming');
+      expect(next.tasks[0].upcomingAt).toEqual(newDate);
+    });
+
+    it('moveTasksToInbox clears upcomingAt', () => {
+      const task = makeTask({ id: 't1', when: 'anytime', upcomingAt: existingDate });
+      const data = dataOf({ tasks: [task] });
+
+      const next = reducer(data, { type: 'MOVE_TASKS_TO_INBOX', ids: ['t1'] });
+
+      expect(next.tasks[0].isInbox).toBe(true);
+      expect(next.tasks[0].upcomingAt).toBeNull();
+    });
+
+    it('completing an item leaves its kept upcomingAt untouched', () => {
+      const task = makeTask({ id: 't1', when: 'anytime', upcomingAt: existingDate });
+      const data = dataOf({ tasks: [task] });
+
+      const next = reducer(data, { type: 'MARK_ITEMS_AS', ids: ['t1'], status: 'completed' });
+
+      expect(next.tasks[0].status).toBe('completed');
+      expect(next.tasks[0].upcomingAt).toEqual(existingDate);
+    });
+
+    it('canceling an item leaves its kept upcomingAt untouched', () => {
+      const task = makeTask({ id: 't1', when: 'anytime', upcomingAt: existingDate });
+      const data = dataOf({ tasks: [task] });
+
+      const next = reducer(data, { type: 'MARK_ITEMS_AS', ids: ['t1'], status: 'canceled' });
+
+      expect(next.tasks[0].status).toBe('canceled');
+      expect(next.tasks[0].upcomingAt).toEqual(existingDate);
+    });
+
+    // Round trip: Upcoming -> Anytime (kept, hidden) -> back into Upcoming, where `resolveDrop`'s
+    // `pickDate.selectedDate` preselects the kept date (see `src/dnd/resolveDrop.test.ts` for the
+    // resolveDrop-level version of this).
+    it('round trip: upcoming -> anytime -> resolveDrop preselects the kept date', () => {
+      const task = makeTask({ id: 't1', when: 'upcoming', upcomingAt: newDate });
+      let data = dataOf({ tasks: [task] });
+
+      data = reducer(data, { type: 'SET_ITEMS_WHEN', ids: ['t1'], when: 'anytime', date: null });
+      expect(data.tasks[0].when).toBe('anytime');
+      expect(data.tasks[0].upcomingAt).toEqual(newDate);
+
+      const resolution = resolveDrop(
+        ['t1'],
+        { type: 'upcoming' },
+        data,
+        new Date('2026-01-01T00:00:00Z')
+      );
+      expect(resolution).toMatchObject({ kind: 'pickDate', selectedDate: newDate });
+    });
   });
 
   it('DESTROY_DELETED_ITEMS removes tasks of deleted projects, even if the task itself is not deleted', () => {
