@@ -134,7 +134,16 @@ describe('planMatrixDrop (VIEWS_SPEC.md §2.4)', () => {
     );
     expect(plan.importance).toEqual({ a: null, b: null });
     expect(plan.deadline).toBeNull();
-    expect(plan.uncommitIds).toEqual([]);
+  });
+
+  it('into Unsorted: a committed item asks first, since this uncommits it', () => {
+    const plan = planMatrixDrop(
+      [task('a', today), task('b')],
+      'unsorted',
+      importanceOf({ a: 'committed', b: 'important' }),
+      now
+    );
+    expect(plan.uncommitIds).toEqual(['a']);
   });
 
   it('into Unsorted from Unsorted is nothing', () => {

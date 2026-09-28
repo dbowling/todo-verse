@@ -16,7 +16,8 @@ import {
 export interface MatrixDropPlan {
   /** The importance each moved item ends up with — only items whose importance changes. */
   importance: Record<string, Importance>;
-  /** Committed items this drop uncommits by moving them into a Not-important quadrant: ask first. */
+  /** Committed items this drop uncommits by moving them into a Not-important quadrant or the Unsorted
+   * tray: ask first. */
   uncommitIds: string[];
   /** A deadline the drop needs the user to choose, for these items, before anything is applied:
    * `urgent` — into an Urgent quadrant while not urgent (today, the end of the window, or earlier);
@@ -60,7 +61,7 @@ export function planMatrixDrop(
     if (next !== current) {
       plan.importance[item.id] = next;
     }
-    if (current === 'committed' && meta.important === false) {
+    if (current === 'committed' && next !== 'committed') {
       plan.uncommitIds.push(item.id);
     }
 

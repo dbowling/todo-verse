@@ -294,13 +294,23 @@ export const CommittedCannotClearItsDeadline: Story = {
 };
 
 // §2.4 "into Unsorted": importance null, the deadline untouched (so an urgent item is marked in the tray).
+// A committed item asks first (owner, 2026-09-28); cancelling leaves it, confirming moves it.
 export const IntoUnsortedKeepsTheDeadline: Story = {
   play: async ({ canvasElement }) => {
     await inCell(canvasElement, 'do', 'tsktaxdocs00000');
     await drag(canvasElement, 'tsktaxdocs00000', 'unsorted');
 
+    await dialogOpen(canvasElement);
+    expect(body(canvasElement).getByText(/Uncommit 'Submit tax documents'\?/)).toBeInTheDocument();
+    await closeDialog(canvasElement);
+    expect(hasCard(canvasElement, 'do', 'tsktaxdocs00000')).toBe(true);
+
+    await drag(canvasElement, 'tsktaxdocs00000', 'unsorted');
+    await dialogOpen(canvasElement);
+    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Uncommit' }));
+
     await inCell(canvasElement, 'unsorted', 'tsktaxdocs00000');
-    expect(dialog(canvasElement)).toBeNull();
+    await until(() => dialog(canvasElement) === null, 'dialog has not closed');
     const card = findCard(canvasElement, 'tsktaxdocs00000');
     expect(card.querySelector('.c-kanban-card__deadline')).toBeInTheDocument();
     expect(card.querySelector('.c-matrix-card__flag--urgent')).toBeInTheDocument();
