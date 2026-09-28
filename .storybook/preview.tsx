@@ -2,7 +2,6 @@ import type { Preview } from '@storybook/react-vite';
 import type { ThingsData, View } from '../src/models/types';
 import { ThingsProvider } from '../src/state';
 import { MotionProvider } from '../src/motion';
-import { ViewModeProvider } from '../src/components/ViewSwitcher/ViewModeContext';
 import type { FlagValues } from '../src/flags/evaluate';
 import { FeatureFlagsProvider } from '../src/flags/FeatureFlagsProvider';
 import { FlagsControlContext, type FlagsControlContextValue } from '../src/flags/FlagsRoot';
@@ -122,12 +121,7 @@ const preview: Preview = {
       return (
         <MotionProvider>
           <ThingsProvider initialData={initialData} initialView={initialView}>
-            {/* K1 (VIEWS_SPEC.md §1.6): every story shares one `ViewModeProvider`, matching
-                `ThingsApp.tsx` -- a story that mounts both a view and its own switcher (e.g.
-                `TodayView.stories.tsx`) needs them reading the same List/Board state. */}
-            <ViewModeProvider>
-              <Story />
-            </ViewModeProvider>
+            <Story />
           </ThingsProvider>
         </MotionProvider>
       );

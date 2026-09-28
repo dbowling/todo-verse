@@ -60,6 +60,9 @@ export type View =
   | 'upcoming'
   | 'anytime'
   | 'someday'
+  /** K1 (VIEWS_SPEC.md §1.6, KB4): the Kanban board. Client-only UI state, never synced — see
+   * DATA_MODEL.md §4. With the `view.kanban` flag off, this falls back to `'today'` (`ViewOutlet`). */
+  | 'board'
   | 'logbook'
   | 'trash'
   | { project: string };

@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { format, isTomorrow, isSameYear, differenceInCalendarDays } from 'date-fns';
 import clsx from 'clsx';
 import type { Item, ThingsData } from '../../models/types';
@@ -14,6 +14,10 @@ export const COLUMN_META: Record<BoardColumnId, { label: string; icon: IconName 
   someday: { label: 'Someday', icon: 'someday' },
   done: { label: 'Done', icon: 'logbook' }
 };
+
+// KB13 (VIEWS_SPEC.md §1.1/§1.2): Anytime shows its first 25 cards, then a "Show N more" button that
+// reveals the rest until you leave the board.
+const ANYTIME_CAP = 25;
 
 // VIEWS_SPEC.md §1.2 notes: "a small date divider when the date changes ('Tomorrow', 'Wed 30',
 // 'October 4'), like the Upcoming list's groups but per day" -- unlike `upcomingGroup`
@@ -40,21 +44,22 @@ interface KanbanColumnProps {
   items: Item[];
   data: ThingsData;
   now: Date;
-  isCurrent?: boolean;
 }
 
-export function KanbanColumn({ id, items, data, now, isCurrent }: KanbanColumnProps) {
+export function KanbanColumn({ id, items, data, now }: KanbanColumnProps) {
   const meta = COLUMN_META[id];
   const emptyText = id === 'inbox' ? 'Inbox Zero' : 'Nothing here';
 
+  // KB13: local state, not persisted -- resets whenever this column (and so the board it belongs to)
+  // unmounts, e.g. navigating away and back.
+  const [showAllAnytime, setShowAllAnytime] = useState(false);
+  const isCapped = id === 'anytime' && !showAllAnytime && items.length > ANYTIME_CAP;
+  const visibleItems = isCapped ? items.slice(0, ANYTIME_CAP) : items;
+  const hiddenCount = items.length - visibleItems.length;
+
   return (
     <div
-      className={clsx(
-        'c-kanban-column',
-        `c-kanban-column--${id}`,
-        isCurrent && 'is-current',
-        id === 'done' && 'is-muted'
-      )}
+      className={clsx('c-kanban-column', `c-kanban-column--${id}`, id === 'done' && 'is-muted')}
       data-testid={`kanban-column-${id}`}
     >
       <div className="c-kanban-column__header">
@@ -67,9 +72,19 @@ export function KanbanColumn({ id, items, data, now, isCurrent }: KanbanColumnPr
         {items.length === 0 ? (
           <div className="c-kanban-column__empty">{emptyText}</div>
         ) : id === 'upcoming' ? (
-          <UpcomingCards items={items} data={data} now={now} />
+          <UpcomingCards items={visibleItems} data={data} now={now} />
         ) : (
-          items.map(item => <KanbanCard key={item.id} item={item} data={data} now={now} />)
+          visibleItems.map(item => <KanbanCard key={item.id} item={item} data={data} now={now} />)
+        )}
+
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            className="c-kanban-column__show-more"
+            onClick={() => setShowAllAnytime(true)}
+          >
+            Show {hiddenCount} more
+          </button>
         )}
 
         {id === 'done' && (
