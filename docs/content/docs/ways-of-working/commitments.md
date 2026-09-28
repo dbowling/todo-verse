@@ -3,11 +3,10 @@ title: Commitments
 weight: 3
 ---
 
-{{< badge content="Planned" color="blue" >}}
+{{< badge content="In development" color="yellow" >}}
 
 > [!NOTE]
-> This page describes Commitments as designed. They will appear as a **Commitments** card in Settings → Ways of
-> working once they ship.
+> Commitments are a **preview**. Turn on **Commitments** in Settings → Ways of working to try them.
 
 Some to-dos are more than ideas: they're promises, to someone else or to yourself. **Commitments** let you mark
 them, so they're never lost among everything else.

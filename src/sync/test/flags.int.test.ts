@@ -33,6 +33,13 @@ const SEEDED_META: FlagMetaValues = {
     details:
       'Sort your to-dos into a grid by urgency and importance, so the ones that are both stand out ' +
       'from the ones that are neither. Good for a quick gut-check on where to spend today.'
+  },
+  'item.commitments': {
+    userOptIn: true,
+    title: 'Commitments',
+    details:
+      'Mark a to-do or project as a promise. A commitment needs a deadline, shows a small ' +
+      'badge wherever it appears, and sorts to the top of Today and of its project.'
   }
 };
 
@@ -65,7 +72,7 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       await source.start();
       await waitFor(() => values.length > 0, { message: 'the initial fetch never applied' });
       expect(values.at(-1)).toEqual({
-        system: { 'view.kanban': false, 'view.eisenhower': false },
+        system: { 'view.kanban': false, 'view.eisenhower': false, 'item.commitments': false },
         user: {},
         meta: SEEDED_META
       });
@@ -105,7 +112,7 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       // The system default is still `false` underneath — `evaluate.ts` is what actually picks the user
       // tier over it; this module only needs to hand both tiers over correctly.
       expect(values.at(-1)).toEqual({
-        system: { 'view.kanban': false, 'view.eisenhower': false },
+        system: { 'view.kanban': false, 'view.eisenhower': false, 'item.commitments': false },
         user: { 'view.kanban': true },
         meta: SEEDED_META
       });

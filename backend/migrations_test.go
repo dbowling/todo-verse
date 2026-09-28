@@ -354,7 +354,7 @@ func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
 	}
 
 	// Seeded flags (FEATURE_FLAGS.md §2, §6 step 1), both off but opt-in with user-facing copy (F6).
-	for _, key := range []string{"view.kanban", "view.eisenhower"} {
+	for _, key := range []string{"view.kanban", "view.eisenhower", "item.commitments"} {
 		record, err := app.FindFirstRecordByFilter("feature_flags", "key = {:key}", map[string]any{"key": key})
 		if err != nil {
 			t.Errorf("expected a seeded feature_flags record for %q: %v", key, err)

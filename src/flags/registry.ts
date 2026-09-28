@@ -41,6 +41,16 @@ export const registry = {
     details:
       'Sort your to-dos into a grid by urgency and importance, so the ones that are both stand out ' +
       'from the ones that are neither. Good for a quick gut-check on where to spend today.'
+  },
+  'item.commitments': {
+    default: false,
+    description:
+      'Commitments (Epic E, E1): mark a to-do or project as a promise with a deadline, badge it and sort it first.',
+    userOptIn: true,
+    title: 'Commitments',
+    details:
+      'Mark a to-do or project as a promise. A commitment needs a deadline, shows a small ' +
+      'badge wherever it appears, and sorts to the top of Today and of its project.'
   }
 } as const satisfies Record<string, FlagDefinition>;
 
