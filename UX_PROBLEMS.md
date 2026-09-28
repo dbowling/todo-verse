@@ -61,7 +61,9 @@ still delegate: to an AI agent, or by asking someone for help.
 - A two-key combo to enter "keyboard drag mode" (like `G D`, then arrow keys to pick a target)—but this is complex and may not be worth the effort.
 - Extend the actions bar with quick-action buttons that match the most common drags (move to a recent project, schedule for today, etc.).
 
-**Needs:** an owner decision on whether this is worth tackling or can stay as a known limitation.
+**Decision (2026-09-28).** Single-letter keys move the selected items (I Inbox, T Today, U Upcoming, A Anytime,
+S Someday, D Done), in lists, on the board and in the matrix: VIEWS_SPEC KB17, built in K5. Tags and projects still
+have no key; the actions bar covers them.
 
 ## UX-4: Phone: sidebar unreachable while dragging
 
