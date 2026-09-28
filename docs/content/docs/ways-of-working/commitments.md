@@ -6,21 +6,26 @@ weight: 3
 {{< badge content="In development" color="yellow" >}}
 
 > [!NOTE]
-> Commitments are a **preview**. Turn on **Commitments** in Settings → Ways of working to try them.
+> Commitments are a **preview**. Turn on **Commitments** in Settings → Ways of working to try them. Which
+> to-dos are committed is **not saved yet**: it's remembered only until you reload the page, and doesn't sync
+> between devices. Deadlines you set while committing are real and do sync.
 
 Some to-dos are more than ideas: they're promises, to someone else or to yourself. **Commitments** let you mark
 them, so they're never lost among everything else.
 
 ## Committing to a to-do or project
 
-- Choose **Commit** in the to-do's editor, its actions menu, or a project's header.
-- A commitment needs a deadline. If there isn't one yet, Toverse asks for it first; cancel and nothing changes.
+- Choose **Commit** in the to-do's editor, in the **More** menu of the bar that appears when you select items,
+  or in the **More** menu of a project's header. Select several items to commit them together.
+- A commitment needs a deadline. If there isn't one yet, Toverse asks for it first (today or later); cancel and
+  nothing changes. While an item is committed its deadline can be changed but not removed.
 - **Uncommit** takes the promise back. The item stays marked important; it just stops being a commitment.
 
 ## What changes when you commit
 
-- A small **committed badge** appears next to the item everywhere it's shown: lists, the board, the priority
-  matrix and search results.
+- A small **committed badge** (a check mark, labelled "Committed, due" and the date) appears next to the item
+  in lists, on the board, in the priority matrix and in a project's header. Search results will get it when
+  search ships.
 - Committed items sort **to the top of Today** and of their project. Dragging keeps them in their group, so
   reordering never mixes commitments in with everything else.
 - In the [Priority matrix](/docs/ways-of-working/priority-matrix/), a commitment counts as important, and

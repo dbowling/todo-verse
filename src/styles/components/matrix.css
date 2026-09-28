@@ -138,11 +138,6 @@
   text-transform: uppercase;
 }
 
-.c-matrix-card__flag--committed {
-  background: hsla(216, 83%, 60%, 1);
-  color: var(--white);
-}
-
 .c-matrix-card__flag--urgent {
   background: hsl(0, 86%, 59%);
   color: var(--white);

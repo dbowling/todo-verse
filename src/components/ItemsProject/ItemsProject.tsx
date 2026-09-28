@@ -21,6 +21,7 @@ import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProjectCheckbox } from '../ProjectCheckbox';
 import { SyncIssueIndicator } from '../SyncIssueIndicator';
+import { CommittedBadge } from '../Commitments';
 
 // Ports `../app/components/items-project.js` + `../app/templates/components/items-project.hbs`.
 //
@@ -186,6 +187,8 @@ export function ItemsProject({
         >
           {item.name || placeholder}
         </div>
+
+        <CommittedBadge item={item} />
 
         {item.notes && <Icon name="has-notes" className="c-item__has-icon" />}
 

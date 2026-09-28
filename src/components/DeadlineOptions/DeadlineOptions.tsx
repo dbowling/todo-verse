@@ -6,9 +6,18 @@ import { Calendar } from '../Calendar';
 export interface DeadlineOptionsProps {
   value: Date | null;
   setDeadline(date: Date | null): void;
+  /** E1: days before this date are disabled (a commitment's deadline is today or later). */
+  minDate?: Date;
+  /** E1: `false` hides "Remove deadline" (a commitment needs a deadline). Defaults to `true`. */
+  canRemove?: boolean;
 }
 
-export function DeadlineOptions({ value, setDeadline }: DeadlineOptionsProps) {
+export function DeadlineOptions({
+  value,
+  setDeadline,
+  minDate,
+  canRemove = true
+}: DeadlineOptionsProps) {
   const [center, setCenter] = useState<Date | undefined>(undefined);
 
   return (
@@ -18,13 +27,16 @@ export function DeadlineOptions({ value, setDeadline }: DeadlineOptionsProps) {
         center={center ?? value ?? undefined}
         onCenterChange={setCenter}
         onSelect={date => setDeadline(date)}
+        minDate={minDate}
       />
 
-      <div className="c-options__section">
-        <div className="c-options__action" onClick={() => setDeadline(null)}>
-          Remove deadline
+      {canRemove && (
+        <div className="c-options__section">
+          <div className="c-options__action" onClick={() => setDeadline(null)}>
+            Remove deadline
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

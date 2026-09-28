@@ -47,7 +47,7 @@ export const Default: Story = {
     // `tsktaxdocs00000` is overdue (urgent) and committed in the sample importance: Do, with its badge.
     const doCell = canvas.getByTestId('matrix-cell-do');
     expect(within(doCell).getByTestId('kanban-card-tsktaxdocs00000')).toBeInTheDocument();
-    expect(within(doCell).getByText('Committed')).toBeInTheDocument();
+    expect(within(doCell).getByRole('img', { name: /^Committed, due/ })).toBeInTheDocument();
 
     // Important, no deadline: Schedule. Not important, no deadline: Eliminate. Undecided: the tray.
     expect(

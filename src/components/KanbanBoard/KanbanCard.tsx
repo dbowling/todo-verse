@@ -10,6 +10,7 @@ import {
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProgressPie } from '../ProgressPie';
+import { CommittedBadge } from '../Commitments';
 
 // K2 (VIEWS_SPEC.md §1.4): cards only -- non-functional checkbox, no click/selection/opening (K5 wires
 // that up, alongside drag). Reuses `ItemsTask`/`ItemsProject`'s own class names (`c-checkbox`,
@@ -22,16 +23,37 @@ export interface KanbanCardProps {
   item: Item;
   data: ThingsData;
   now: Date;
+  /** E1: the committed badge follows `item.commitments`; the matrix passes `true` to always mark its
+   * committed cards, as it did before the flag existed. */
+  alwaysShowCommitted?: boolean;
 }
 
-export function KanbanCard({ item, data, now }: KanbanCardProps) {
+export function KanbanCard({ item, data, now, alwaysShowCommitted }: KanbanCardProps) {
   if (item.kind === 'project') {
-    return <KanbanProjectCard project={item} data={data} now={now} />;
+    return (
+      <KanbanProjectCard
+        project={item}
+        data={data}
+        now={now}
+        alwaysShowCommitted={alwaysShowCommitted}
+      />
+    );
   }
-  return <KanbanTaskCard task={item} data={data} now={now} />;
+  return (
+    <KanbanTaskCard task={item} data={data} now={now} alwaysShowCommitted={alwaysShowCommitted} />
+  );
 }
 
-function KanbanTaskCard({ task, data }: { task: Task; data: ThingsData; now: Date }) {
+function KanbanTaskCard({
+  task,
+  data,
+  alwaysShowCommitted
+}: {
+  task: Task;
+  data: ThingsData;
+  now: Date;
+  alwaysShowCommitted?: boolean;
+}) {
   const project = getProject(data, task.projectId);
   const tags = task.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
@@ -77,6 +99,8 @@ function KanbanTaskCard({ task, data }: { task: Task; data: ThingsData; now: Dat
         >
           {task.name || 'New To-Do'}
         </div>
+
+        <CommittedBadge item={task} force={alwaysShowCommitted} />
       </div>
 
       {hasMeta && (
@@ -112,11 +136,13 @@ function KanbanTaskCard({ task, data }: { task: Task; data: ThingsData; now: Dat
 function KanbanProjectCard({
   project,
   data,
-  now
+  now,
+  alwaysShowCommitted
 }: {
   project: Extract<Item, { kind: 'project' }>;
   data: ThingsData;
   now: Date;
+  alwaysShowCommitted?: boolean;
 }) {
   const completed = isCompleted(project);
   const canceled = isCanceled(project);
@@ -148,6 +174,8 @@ function KanbanProjectCard({
         >
           {project.name || 'New Project'}
         </div>
+
+        <CommittedBadge item={project} force={alwaysShowCommitted} />
       </div>
 
       <div className="c-kanban-card__meta">

@@ -147,7 +147,9 @@ export const CommittedStaysCommittedBetweenImportantQuadrants: Story = {
     fireEvent.click(body(canvasElement).getByText('Due today'));
 
     await inCell(canvasElement, 'do', 'tsktaxdocs00000');
-    expect(within(cellOf(canvasElement, 'do')).getByText('Committed')).toBeInTheDocument();
+    expect(
+      within(cellOf(canvasElement, 'do')).getByRole('img', { name: /^Committed, due/ })
+    ).toBeInTheDocument();
   }
 };
 
@@ -179,7 +181,9 @@ export const CommittedIntoNotImportantAsksFirst: Story = {
     fireEvent.click(body(canvasElement).getByRole('button', { name: 'Uncommit' }));
 
     await inCell(canvasElement, 'delegate', 'tsktaxdocs00000');
-    expect(within(cellOf(canvasElement, 'delegate')).queryByText('Committed')).toBeNull();
+    expect(
+      within(cellOf(canvasElement, 'delegate')).queryByRole('img', { name: /^Committed, due/ })
+    ).toBeNull();
     await until(() => dialog(canvasElement) === null, 'dialog has not closed');
   }
 };

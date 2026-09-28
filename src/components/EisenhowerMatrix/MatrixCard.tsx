@@ -7,13 +7,11 @@ import type { Item, ThingsData } from '../../models/types';
 import { useItemSelector, useThings } from '../../state';
 import type { DndData } from '../../dnd';
 import { KanbanCard } from '../KanbanBoard/KanbanCard';
-import type { Importance } from './matrixModel';
 
 export interface MatrixCardProps {
   item: Item;
   data: ThingsData;
   now: Date;
-  importance: Importance;
   /** In the Unsorted tray: urgent items are marked, so ones waiting for triage stand out (VIEWS_SPEC.md
    * §2.3). */
   markUrgent: boolean;
@@ -30,14 +28,7 @@ export interface MatrixCardProps {
 // board's own click/⇧-click/⌘-click selection (K5, KB18) so the I/T/U/A/S/D move keys and the actions bar
 // work on it. Cards carry no `.js-item`, for the reason `KanbanBoard.tsx` gives: `AppMain`'s own ↑/↓
 // handling would otherwise double-handle the keys.
-export function MatrixCard({
-  item,
-  data,
-  now,
-  importance,
-  markUrgent,
-  onOpenTask
-}: MatrixCardProps) {
+export function MatrixCard({ item, data, now, markUrgent, onOpenTask }: MatrixCardProps) {
   const itemSelector = useItemSelector();
   const { setView } = useThings();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -90,7 +81,6 @@ export function MatrixCard({
   }
 
   const selected = itemSelector.isSelected(item.id);
-  const committed = importance === 'committed';
 
   return (
     <div
@@ -108,17 +98,12 @@ export function MatrixCard({
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
     >
-      {(committed || markUrgent) && (
+      {markUrgent && (
         <div className="c-matrix-card__flags">
-          {committed && (
-            <span className="c-matrix-card__flag c-matrix-card__flag--committed">Committed</span>
-          )}
-          {markUrgent && (
-            <span className="c-matrix-card__flag c-matrix-card__flag--urgent">Urgent</span>
-          )}
+          <span className="c-matrix-card__flag c-matrix-card__flag--urgent">Urgent</span>
         </div>
       )}
-      <KanbanCard item={item} data={data} now={now} />
+      <KanbanCard item={item} data={data} now={now} alwaysShowCommitted />
     </div>
   );
 }

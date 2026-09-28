@@ -8,8 +8,9 @@ weight: 2
 > [!NOTE]
 > The Priority matrix is a **preview**. It appears once you turn on **Priority matrix** in Settings → Ways of
 > working. Which to-dos are important is **not saved yet**: what you sort is remembered only until you reload
-> the page, and doesn't sync between devices. Deadlines you set from the matrix are real and do sync. Committing
-> to a to-do, saving importance and widening the urgent window are still to come.
+> the page, and doesn't sync between devices. Deadlines you set from the matrix are real and do sync. Saving
+> importance and widening the urgent window are still to come. With [Commitments](/docs/ways-of-working/commitments/)
+> turned on you can also commit to a to-do from its editor.
 
 The Priority matrix (often called the **Eisenhower matrix**) sorts your to-dos and projects by two questions: _is
 it urgent?_ and _is it important?_ The ones that are both stand out from the ones that are neither, which makes
