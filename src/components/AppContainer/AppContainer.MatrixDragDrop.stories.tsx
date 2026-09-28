@@ -164,18 +164,21 @@ export const IntoNotImportantSetsNotImportant: Story = {
   }
 };
 
-// §2.4: "a committed item asks first, since this uncommits it". Cancelling keeps it where it was.
+// §2.4 / EM15: "a committed item asks first, since this uncommits it" — the one uncommit dialog. Cancelling
+// keeps it where it was; Keep deadline moves it (into Delegate it is already urgent, so no deadline
+// question follows).
 export const CommittedIntoNotImportantAsksFirst: Story = {
   play: async ({ canvasElement }) => {
     await inCell(canvasElement, 'do', 'tsktaxdocs00000');
     await drag(canvasElement, 'tsktaxdocs00000', 'delegate');
 
     await dialogOpen(canvasElement);
+    // Delegate is for urgent items, so the deadline stays: nothing to remove.
     expect(body(canvasElement).getByText(/Uncommit 'Submit tax documents'\?/)).toBeInTheDocument();
+    expect(body(canvasElement).queryByRole('button', { name: 'Remove deadline' })).toBeNull();
     await closeDialog(canvasElement);
     expect(hasCard(canvasElement, 'do', 'tsktaxdocs00000')).toBe(true);
 
-    // Again, and confirm: it lands in Delegate (already urgent, so no deadline question) uncommitted.
     await drag(canvasElement, 'tsktaxdocs00000', 'delegate');
     await dialogOpen(canvasElement);
     fireEvent.click(body(canvasElement).getByRole('button', { name: 'Uncommit' }));
@@ -185,6 +188,90 @@ export const CommittedIntoNotImportantAsksFirst: Story = {
       within(cellOf(canvasElement, 'delegate')).queryByRole('img', { name: /^Committed, due/ })
     ).toBeNull();
     await until(() => dialog(canvasElement) === null, 'dialog has not closed');
+  }
+};
+
+// EM15: into Not important / Not urgent the same dialog offers Keep deadline (default), Remove deadline
+// and Cancel — one dialog, merged with the drop's own question. Keep: the drop's own deadline question
+// follows when the item is urgent (it is: overdue); Remove: the deadline is gone, so nothing more asks.
+export const CommittedIntoEliminateKeepsOrRemovesTheDeadline: Story = {
+  play: async ({ canvasElement }) => {
+    await inCell(canvasElement, 'do', 'tsktaxdocs00000');
+    await drag(canvasElement, 'tsktaxdocs00000', 'eliminate');
+
+    await dialogOpen(canvasElement);
+    expect(
+      body(canvasElement).getByText("Uncommit 'Submit tax documents'. Also remove its deadline?")
+    ).toBeInTheDocument();
+    await until(
+      () =>
+        document.activeElement ===
+        body(canvasElement).getByRole('button', { name: 'Keep deadline' }),
+      'Keep deadline is not focused'
+    );
+    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Remove deadline' }));
+
+    // Removed: no "pick a later date" question, the card is just in Eliminate without a deadline.
+    await inCell(canvasElement, 'eliminate', 'tsktaxdocs00000');
+    await until(() => dialog(canvasElement) === null, 'dialog has not closed');
+    expect(
+      findCard(canvasElement, 'tsktaxdocs00000').querySelector('.c-kanban-card__deadline')
+    ).toBeNull();
+  }
+};
+
+export const CommittedIntoEliminateKeepDeadlineKeepsIt: Story = {
+  parameters: {
+    things: {
+      initialData: dataWithDeadlines({ tsktaxdocs00000: addDays(today, 3) }),
+      initialView: 'matrix'
+    } satisfies ThingsStoryParameters
+  },
+  play: async ({ canvasElement }) => {
+    await inCell(canvasElement, 'schedule', 'tsktaxdocs00000');
+    await drag(canvasElement, 'tsktaxdocs00000', 'eliminate');
+
+    await dialogOpen(canvasElement);
+    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Keep deadline' }));
+
+    // Already not urgent (three days out): it lands in Eliminate with its deadline and no badge.
+    await inCell(canvasElement, 'eliminate', 'tsktaxdocs00000');
+    await until(() => dialog(canvasElement) === null, 'dialog has not closed');
+    const card = findCard(canvasElement, 'tsktaxdocs00000');
+    expect(card.querySelector('.c-kanban-card__deadline')).toBeInTheDocument();
+    expect(card.querySelector('[data-testid="committed-badge"]')).toBeNull();
+  }
+};
+
+export const CommittedIntoEliminateKeepThenAsksForALaterDate: Story = {
+  play: async ({ canvasElement }) => {
+    await inCell(canvasElement, 'do', 'tsktaxdocs00000');
+    await drag(canvasElement, 'tsktaxdocs00000', 'eliminate');
+
+    await dialogOpen(canvasElement);
+    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Keep deadline' }));
+
+    // Overdue is still urgent, so the drop's own deadline question follows (one dialog each, in turn).
+    await until(
+      () => body(canvasElement).queryByTestId('matrix-deadline-prompt') !== null,
+      'no deadline question'
+    );
+    expect(body(canvasElement).getByText('Remove deadline')).toBeInTheDocument();
+    await closeDialog(canvasElement);
+    expect(hasCard(canvasElement, 'do', 'tsktaxdocs00000')).toBe(true);
+  }
+};
+
+export const CommittedIntoEliminateCancel: Story = {
+  play: async ({ canvasElement }) => {
+    await inCell(canvasElement, 'do', 'tsktaxdocs00000');
+    await drag(canvasElement, 'tsktaxdocs00000', 'eliminate');
+
+    await dialogOpen(canvasElement);
+    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Cancel' }));
+    await until(() => dialog(canvasElement) === null, 'dialog has not closed');
+    expect(hasCard(canvasElement, 'do', 'tsktaxdocs00000')).toBe(true);
+    expect(dialog(canvasElement)).toBeNull();
   }
 };
 
@@ -325,19 +412,39 @@ export const IntoUnsortedKeepsTheDeadline: Story = {
     await drag(canvasElement, 'tsktaxdocs00000', 'unsorted');
 
     await dialogOpen(canvasElement);
-    expect(body(canvasElement).getByText(/Uncommit 'Submit tax documents'\?/)).toBeInTheDocument();
+    expect(
+      body(canvasElement).getByText("Uncommit 'Submit tax documents'. Also remove its deadline?")
+    ).toBeInTheDocument();
     await closeDialog(canvasElement);
     expect(hasCard(canvasElement, 'do', 'tsktaxdocs00000')).toBe(true);
 
     await drag(canvasElement, 'tsktaxdocs00000', 'unsorted');
     await dialogOpen(canvasElement);
-    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Uncommit' }));
+    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Keep deadline' }));
 
     await inCell(canvasElement, 'unsorted', 'tsktaxdocs00000');
     await until(() => dialog(canvasElement) === null, 'dialog has not closed');
     const card = findCard(canvasElement, 'tsktaxdocs00000');
     expect(card.querySelector('.c-kanban-card__deadline')).toBeInTheDocument();
     expect(card.querySelector('.c-matrix-card__flag--urgent')).toBeInTheDocument();
+  }
+};
+
+// EM15: "Remove deadline" on the way into Unsorted: back to undecided with no deadline at all (so it is
+// not marked urgent in the tray either).
+export const IntoUnsortedRemovingTheDeadline: Story = {
+  play: async ({ canvasElement }) => {
+    await inCell(canvasElement, 'do', 'tsktaxdocs00000');
+    await drag(canvasElement, 'tsktaxdocs00000', 'unsorted');
+
+    await dialogOpen(canvasElement);
+    fireEvent.click(body(canvasElement).getByRole('button', { name: 'Remove deadline' }));
+
+    await inCell(canvasElement, 'unsorted', 'tsktaxdocs00000');
+    await until(() => dialog(canvasElement) === null, 'dialog has not closed');
+    const card = findCard(canvasElement, 'tsktaxdocs00000');
+    expect(card.querySelector('.c-kanban-card__deadline')).toBeNull();
+    expect(card.querySelector('.c-matrix-card__flag--urgent')).toBeNull();
   }
 };
 

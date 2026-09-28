@@ -38,7 +38,12 @@ import { SettingsScreen } from '../Settings';
 import { WaysOfWorkingLive } from '../Settings/WaysOfWorkingLive';
 import { Toast } from '../Toast';
 import { ConfirmPrompt } from '../ConfirmPrompt';
-import { CommitDeadlinePrompt, useCommitments } from '../Commitments';
+import {
+  CommitDeadlinePrompt,
+  uncommitDisplayName,
+  useAskUncommit,
+  useCommitments
+} from '../Commitments';
 import { isMatrixListView, useToggleListMode } from '../EisenhowerMatrix';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
@@ -153,6 +158,7 @@ export function AppContainer({
   const { compact } = useLayout();
   const toggleListMode = useToggleListMode();
   const commitments = useCommitments();
+  const askUncommit = useAskUncommit();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const doMarkItemsAs = markItemsAs ?? actions.markItemsAs;
@@ -275,8 +281,20 @@ export function AppContainer({
     if (!hasSelected) {
       return;
     }
-    commitments.uncommit(itemSelector.items);
-    exitSelectionModeIfActive();
+    // EM15: ask whether to keep the deadline; cancelling changes nothing (and keeps the selection).
+    const ids = itemSelector.items;
+    const items = [...data.tasks, ...data.projects].filter(item => ids.includes(item.id));
+    askUncommit(
+      items.map(uncommitDisplayName),
+      removeDeadline => {
+        if (removeDeadline) {
+          doSetItemsDeadline(ids, null);
+        }
+        commitments.uncommit(ids);
+        exitSelectionModeIfActive();
+      },
+      { anyDeadline: items.some(item => item.deadline !== null) }
+    );
   }
 
   function moveSelectedTasksToInbox() {

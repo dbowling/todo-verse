@@ -72,6 +72,21 @@ const row = (root: HTMLElement, id: string) =>
 const badgeIn = (root: HTMLElement, id: string) =>
   row(root, id)?.querySelector('[data-testid="committed-badge"]') ?? null;
 
+const rowHasDeadline = (root: HTMLElement, id: string) =>
+  row(root, id)?.querySelector('.c-item__deadline') != null;
+
+const uncommitPrompt = () => document.querySelector('[data-testid="uncommit-prompt"]');
+
+async function promptOpen() {
+  await until(() => uncommitPrompt() !== null, 'no uncommit prompt');
+}
+
+async function promptClosed() {
+  await until(() => uncommitPrompt() === null, 'uncommit prompt still open');
+}
+
+const promptButton = (name: string) => body().getByRole('button', { name });
+
 const itemIds = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLElement>('.js-item')).map(el => el.dataset.itemId);
 
@@ -228,10 +243,20 @@ export const CommitATaskWithoutADeadlineCancel: Story = {
   }
 };
 
+// EM15: uncommitting asks once — "Keep deadline" (the default, focused), "Remove deadline" or Cancel.
 export const UncommitATask: Story = {
   play: async ({ canvasElement }) => {
     const form = await openEditor(canvasElement, TAX);
     await userEvent.click(within(form).getByRole('button', { name: 'Uncommit' }));
+    await promptOpen();
+    expect(
+      body().getByText("Uncommit 'Submit tax documents'. Also remove its deadline?")
+    ).toBeInTheDocument();
+    await until(
+      () => document.activeElement === promptButton('Keep deadline'),
+      'Keep deadline is not focused'
+    );
+    await userEvent.click(promptButton('Keep deadline'));
     await until(
       () => within(form).queryByRole('button', { name: 'Commit' }) !== null,
       'still committed'
@@ -239,9 +264,42 @@ export const UncommitATask: Story = {
 
     await closeEditor(canvasElement, TAX);
     expect(badgeIn(canvasElement, TAX)).toBeNull();
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(true);
     // No longer sorted first: the stand-up (`a2`) comes before it (`a3`) again.
     const ids = itemIds(canvasElement);
     expect(ids.indexOf(STANDUP)).toBeLessThan(ids.indexOf(TAX));
+  }
+};
+
+export const UncommitATaskRemovingTheDeadline: Story = {
+  play: async ({ canvasElement }) => {
+    const form = await openEditor(canvasElement, TAX);
+    await userEvent.click(within(form).getByRole('button', { name: 'Uncommit' }));
+    await promptOpen();
+    await userEvent.click(promptButton('Remove deadline'));
+    await until(
+      () => within(form).queryByRole('button', { name: 'Commit' }) !== null,
+      'still committed'
+    );
+
+    await closeEditor(canvasElement, TAX);
+    expect(badgeIn(canvasElement, TAX)).toBeNull();
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(false);
+  }
+};
+
+export const UncommitATaskCancel: Story = {
+  play: async ({ canvasElement }) => {
+    const form = await openEditor(canvasElement, TAX);
+    await userEvent.click(within(form).getByRole('button', { name: 'Uncommit' }));
+    await promptOpen();
+    await userEvent.click(promptButton('Cancel'));
+    await promptClosed();
+
+    expect(within(form).getByRole('button', { name: 'Uncommit' })).toBeInTheDocument();
+    await closeEditor(canvasElement, TAX);
+    expect(badgeIn(canvasElement, TAX)).not.toBeNull();
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(true);
   }
 };
 
@@ -250,12 +308,43 @@ export const UncommitATaskMobile: Story = {
   play: async ({ canvasElement }) => {
     const form = await openEditor(canvasElement, TAX, true);
     tap(within(form).getByRole('button', { name: 'Uncommit' }));
+    await promptOpen();
+    tap(promptButton('Keep deadline'));
     await until(
       () => within(form).queryByRole('button', { name: 'Commit' }) !== null,
       'still committed'
     );
     await closeEditor(canvasElement, TAX);
     expect(badgeIn(canvasElement, TAX)).toBeNull();
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(true);
+  }
+};
+
+export const UncommitATaskRemovingTheDeadlineMobile: Story = {
+  ...compact,
+  play: async ({ canvasElement }) => {
+    const form = await openEditor(canvasElement, TAX, true);
+    tap(within(form).getByRole('button', { name: 'Uncommit' }));
+    await promptOpen();
+    tap(promptButton('Remove deadline'));
+    await until(
+      () => within(form).queryByRole('button', { name: 'Commit' }) !== null,
+      'still committed'
+    );
+    await closeEditor(canvasElement, TAX);
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(false);
+  }
+};
+
+export const UncommitATaskCancelMobile: Story = {
+  ...compact,
+  play: async ({ canvasElement }) => {
+    const form = await openEditor(canvasElement, TAX, true);
+    tap(within(form).getByRole('button', { name: 'Uncommit' }));
+    await promptOpen();
+    tap(promptButton('Cancel'));
+    await promptClosed();
+    expect(within(form).getByRole('button', { name: 'Uncommit' })).toBeInTheDocument();
   }
 };
 
@@ -276,7 +365,7 @@ export const CommittedWithoutADeadlineWarns: Story = {
     expect(within(form).getByTestId('commitment-note')).toHaveTextContent(
       'Committed without a deadline: set one or uncommit'
     );
-    // Uncommitting clears the note.
+    // Uncommitting clears the note (no deadline to keep or remove, so no question either, EM15).
     await userEvent.click(within(form).getByRole('button', { name: 'Uncommit' }));
     await until(() => within(form).queryByTestId('commitment-note') === null, 'note still shown');
     await closeEditor(canvasElement, STANDUP);
@@ -314,15 +403,54 @@ export const CommitFromTheActionsBar: Story = {
   }
 };
 
+async function chooseUncommitFromTheBar(root: HTMLElement) {
+  await userEvent.click(row(root, TAX)!);
+  await until(() => root.querySelector('.c-actions-bar') !== null, 'no actions bar');
+  await openMoreMenu(root);
+  expect(body().queryByText('Commit')).toBeNull();
+  fireEvent.click(await body().findByText('Uncommit'));
+  await promptOpen();
+}
+
 export const UncommitFromTheActionsBar: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(row(canvasElement, TAX)!);
-    await until(() => canvasElement.querySelector('.c-actions-bar') !== null, 'no actions bar');
-    await openMoreMenu(canvasElement);
-    expect(body().queryByText('Commit')).toBeNull();
-    fireEvent.click(await body().findByText('Uncommit'));
+    await chooseUncommitFromTheBar(canvasElement);
+    fireEvent.click(promptButton('Keep deadline'));
 
     await until(() => badgeIn(canvasElement, TAX) === null, 'badge still shown');
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(true);
+  }
+};
+
+export const UncommitFromTheActionsBarRemovingTheDeadline: Story = {
+  play: async ({ canvasElement }) => {
+    await chooseUncommitFromTheBar(canvasElement);
+    fireEvent.click(promptButton('Remove deadline'));
+
+    await until(() => badgeIn(canvasElement, TAX) === null, 'badge still shown');
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(false);
+  }
+};
+
+export const UncommitFromTheActionsBarCancel: Story = {
+  play: async ({ canvasElement }) => {
+    await chooseUncommitFromTheBar(canvasElement);
+    fireEvent.click(promptButton('Cancel'));
+    await promptClosed();
+
+    expect(badgeIn(canvasElement, TAX)).not.toBeNull();
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(true);
+  }
+};
+
+export const UncommitFromTheActionsBarMobile: Story = {
+  ...compact,
+  play: async ({ canvasElement }) => {
+    await chooseUncommitFromTheBar(canvasElement);
+    tap(promptButton('Remove deadline'));
+
+    await until(() => badgeIn(canvasElement, TAX) === null, 'badge still shown');
+    expect(rowHasDeadline(canvasElement, TAX)).toBe(false);
   }
 };
 
@@ -401,10 +529,64 @@ export const CommitAProjectWithADeadline: Story = {
     fireEvent.click(await body().findByText('Commit'));
     await until(() => headerBadge(canvasElement) !== null, 'no header badge');
 
-    // And back.
+    // And back (EM15: asks first; keeping the deadline is the default).
     await openProjectMenu(canvasElement);
     fireEvent.click(await body().findByText('Uncommit'));
+    await promptOpen();
+    fireEvent.click(promptButton('Keep deadline'));
     await until(() => headerBadge(canvasElement) === null, 'badge still shown');
+    expect(canvasElement.querySelector('.c-item-form__deadline')).not.toBeNull();
+  }
+};
+
+const committedWebsite: Story['render'] = () => (
+  <MockImportanceProvider initial={{ [WEBSITE]: 'committed' }}>
+    <AppContainer>
+      <ViewOutlet />
+    </AppContainer>
+  </MockImportanceProvider>
+);
+
+async function chooseUncommitFromTheHeader(root: HTMLElement) {
+  await until(() => headerBadge(root) !== null, 'no header badge');
+  await openProjectMenu(root);
+  fireEvent.click(await body().findByText('Uncommit'));
+  await promptOpen();
+}
+
+export const UncommitAProjectRemovingTheDeadline: Story = {
+  parameters: projectView(WEBSITE),
+  render: committedWebsite,
+  play: async ({ canvasElement }) => {
+    await chooseUncommitFromTheHeader(canvasElement);
+    expect(
+      body().getByText("Uncommit 'Website Redesign'. Also remove its deadline?")
+    ).toBeInTheDocument();
+    fireEvent.click(promptButton('Remove deadline'));
+
+    await until(() => headerBadge(canvasElement) === null, 'badge still shown');
+    await until(
+      () => canvasElement.querySelector('.c-item-form__deadline') === null,
+      'deadline still shown'
+    );
+  }
+};
+
+export const UncommitAProjectRemovingTheDeadlineMobile: Story = {
+  ...UncommitAProjectRemovingTheDeadline,
+  ...compact
+};
+
+export const UncommitAProjectCancel: Story = {
+  parameters: projectView(WEBSITE),
+  render: committedWebsite,
+  play: async ({ canvasElement }) => {
+    await chooseUncommitFromTheHeader(canvasElement);
+    fireEvent.click(promptButton('Cancel'));
+    await promptClosed();
+
+    expect(headerBadge(canvasElement)).not.toBeNull();
+    expect(canvasElement.querySelector('.c-item-form__deadline')).not.toBeNull();
   }
 };
 

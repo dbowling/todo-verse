@@ -31,6 +31,26 @@ export const Danger: Story = {
   }
 };
 
+export const WithASecondaryAction: Story = {
+  args: {
+    message: "Uncommit 'Buy milk'. Also remove its deadline?",
+    confirmLabel: 'Keep deadline',
+    secondaryLabel: 'Remove deadline',
+    onSecondary: fn()
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    // Cancel, the secondary action, then the primary (focused) one.
+    const labels = canvas.getAllByRole('button').map(button => button.textContent);
+    expect(labels).toEqual(['Cancel', 'Remove deadline', 'Keep deadline']);
+    await waitFor(() => expect(canvas.getByText('Keep deadline')).toHaveFocus());
+    fireEvent.click(canvas.getByText('Remove deadline'));
+    await waitFor(() => expect(args.onSecondary).toHaveBeenCalled());
+    expect(args.onConfirm).not.toHaveBeenCalled();
+    expect(args.onCancel).not.toHaveBeenCalled();
+  }
+};
+
 export const ConfirmCallsOnConfirm: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
