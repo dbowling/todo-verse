@@ -1,4 +1,4 @@
-/* No Ember original, new for the sidebar/tag drop targets (WP2) — see
+/* No Ember original, new for the sidebar/tag drop targets — see
    `src/components/ConfirmPrompt/ConfirmPrompt.tsx`. Rendered as a `ModalDialog`/`Sheet` body via
    `useModal().openModal`, so this only needs to style its own message + buttons row. */
 

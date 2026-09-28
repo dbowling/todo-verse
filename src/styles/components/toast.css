@@ -1,4 +1,4 @@
-/* No Ember original, new for the sidebar/tag drop targets (WP2) — see `src/components/Toast/Toast.tsx`.
+/* No Ember original, new for the sidebar/tag drop targets — see `src/components/Toast/Toast.tsx`.
    Pinned above everything except the full-screen dialog (`--z-index-fs-dialog`), so a drop rejection
    toast is visible even while the drawer or a `ModalDialog` is open. */
 

@@ -1,9 +1,9 @@
-// Custom `CollisionDetection` for the shared `AppDndProvider` `DndContext` (WP3). Two dnd-kit pitfalls
+// Custom `CollisionDetection` for the shared `AppDndProvider` `DndContext`. Two dnd-kit pitfalls
 // this exists to avoid:
 //  - `closestCenter` alone would let a dragged list row register a "hit" on a droppable in a totally
 //    unrelated sortable container (e.g. the sidebar) just because it's the geometrically nearest
 //    element, corrupting reorder. Restricting it to the active item's own sortable container id fixes
-//    that ("closestCenter must not pick targets across lists" in the WP3 brief).
+//    that ("closestCenter must not pick targets across lists").
 //  - a sidebar project row is *both* a sortable (for reordering the sidebar) and a drop target (`{type:
 //    'project', projectId}`, for list rows dropped onto it). When the thing being dragged is itself a
 //    sidebar project, that project-drop-target reading must be suppressed — dragging one sidebar project

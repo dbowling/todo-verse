@@ -47,7 +47,7 @@
     color: #fff;
   }
 
-  /* WP3: a list row hovering this chip — dropping adds the tag (`useDropTarget`'s `dropClassName`). */
+  /* A list row hovering this chip — dropping adds the tag (`useDropTarget`'s `dropClassName`). */
   &.is-drop-target {
     border-color: hsla(216, 83%, 60%, 1);
     background: hsla(216, 83%, 60%, 0.1);

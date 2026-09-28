@@ -10,7 +10,7 @@ export async function waitForDropTarget(element: Element) {
   );
 }
 
-// WP3: the helpers below drive the sidebar/tag-filter drop-target play functions
+// The helpers below drive the sidebar/tag-filter drop-target play functions
 // (`AppDndProvider`/`useDropTarget`), as opposed to `waitForDropTarget` above, which is specifically
 // about the sortable-reorder transform. Every step is `await`ed, per `CONVERSION_SPEC.md` rule 6 —
 // `npm test` runs development React (flushes synchronously), but `storybook build`/Chromatic run

@@ -351,7 +351,7 @@ export function AppContainer({
 
   const tooltip = useFloatingButtonTooltip();
 
-  // WP4: `AppDndProvider`'s `handlers`/`ui`, wiring the sidebar/tag-filter drop targets (`resolveDrop`,
+  // `AppDndProvider`'s `handlers`/`ui`, wiring the sidebar/tag-filter drop targets (`resolveDrop`,
   // `executeDrop`) onto this component's existing `do*` actions and dialogs — `ui.warn` shows a `Toast`,
   // `ui.confirm` opens a `ConfirmPrompt` in the regular modal, and `ui.pickDate` reuses
   // `openWhenDialogFor` (the `upcoming` target's date picker; canceling changes nothing).

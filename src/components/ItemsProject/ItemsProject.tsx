@@ -58,7 +58,7 @@ export function ItemsProject({
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // WP3: see the matching comment in `ItemsTask.tsx` — defers `selectOnly` on an already-selected row
+  // See the matching comment in `ItemsTask.tsx` — defers `selectOnly` on an already-selected row
   // (part of a multi-selection) to the following click, so a drag started from this mousedown can still
   // snapshot the whole selection.
   const deferSelectOnlyRef = useRef(false);

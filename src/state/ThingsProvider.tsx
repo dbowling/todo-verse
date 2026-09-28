@@ -171,7 +171,7 @@ export interface ModalContextValue {
 export const ModalContext = createContext<ModalContextValue | null>(null);
 
 // ---------------------------------------------------------------------------
-// `useToast` — no Ember original, new for the sidebar/tag drop targets (WP2). A single transient
+// `useToast` — no Ember original, new for the sidebar/tag drop targets. A single transient
 // notification (e.g. "That project is no longer available" for a rejected drop), never a queue: a new
 // `showToast` replaces whatever's showing. `id` changes on every `showToast` call (even with the same
 // message) so `Toast`'s auto-dismiss timer restarts and `AnimatePresence` treats it as a fresh mount.

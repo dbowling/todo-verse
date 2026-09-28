@@ -160,7 +160,7 @@ export const TouchLongPressActivatesDrag: Story = {
   }
 };
 
-// WP3: `SidebarNav`'s projects section no longer owns its `DndContext` — `AppDndProvider` does, shared
+// `SidebarNav`'s projects section no longer owns its `DndContext` — `AppDndProvider` does, shared
 // with the lists and tag filter — and its nav links/project rows are also `src/dnd/types.ts` drop
 // targets. These stories exercise that: reordering still works under the real provider, a list row
 // dropped on a project/trash/nav-link runs the corresponding `resolveDrop` effect, and a sidebar project
@@ -308,7 +308,7 @@ export const DropTargetsUnderAppProvider: Story = {
         expect.any(Function)
       )
     );
-    // Confirming is the caller's job (`ConfirmPrompt`'s `onConfirm`, wired up in WP4) — the drop itself
+    // Confirming is the caller's job (`ConfirmPrompt`'s `onConfirm`, wired up in `AppContainer`) — the drop itself
     // never deletes anything.
   }
 };

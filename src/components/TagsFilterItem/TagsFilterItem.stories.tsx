@@ -61,7 +61,7 @@ export const DesktopRegression: Story = {
   }
 };
 
-// WP3: a tag chip is a `src/dnd/types.ts` drop target (`useDropTarget`) — a list row dropped on it adds
+// A tag chip is a `src/dnd/types.ts` drop target (`useDropTarget`) — a list row dropped on it adds
 // the tag (Owner decisions: "Tag filter chips add the tag"). `tskweekendcamp0` has no tags in the fixture
 // data, so dropping it here is a real `apply addTag`, not a no-op.
 function noopHandlers(overrides: Partial<DropHandlers> = {}): DropHandlers {

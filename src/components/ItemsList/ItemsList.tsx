@@ -45,7 +45,7 @@ import { ItemsTask } from '../ItemsTask';
 // `@items` is expected pre-sorted by the caller (the `.hbs` call sites do `sort-by "order"` before
 // handing items to `items-list`), so this component renders them in the given order.
 //
-// WP3 (sidebar/tag drop targets): the `DndContext` this component used to own moved up to
+// Sidebar/tag drop targets: the `DndContext` this component used to own moved up to
 // `AppDndProvider`, shared by every list/sidebar/tag-filter drop target in the app, so a row dragged out
 // of this list can be dropped on a sidebar project, a nav link or a tag chip. `DndScope` keeps this
 // component working unchanged in its own story (no `AppDndProvider` ancestor) by supplying a local

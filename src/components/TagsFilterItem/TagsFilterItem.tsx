@@ -6,7 +6,7 @@ import { useDropTarget } from '../../dnd';
 
 // Ports `../app/components/tags-filter-item.js` + `../app/templates/components/tags-filter-item.hbs`.
 //
-// WP3: a tag chip is also a `src/dnd/types.ts` drop target (`{type: 'tag', tagId}`) — a list row dropped
+// A tag chip is also a `src/dnd/types.ts` drop target (`{type: 'tag', tagId}`) — a list row dropped
 // on it adds the tag (Owner decisions: "Tag filter chips add the tag"). "All"/"No Tag" (rendered
 // separately by `TagsFilter`) are never targets, so only this component gets `useDropTarget`.
 export interface TagsFilterItemProps {

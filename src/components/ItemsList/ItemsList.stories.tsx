@@ -257,7 +257,7 @@ export const TouchLongPressActivatesDrag: Story = {
   }
 };
 
-// WP3: `ItemsList` no longer owns its `DndContext` — `AppDndProvider` does, shared with the sidebar and
+// `ItemsList` no longer owns its `DndContext` — `AppDndProvider` does, shared with the sidebar and
 // tag filter. These stories exercise that: reordering still works when wrapped in the real provider
 // (rather than `DndScope`'s stand-alone fallback), two lists sharing one `DndContext` don't cross-reorder
 // into each other, and a row in a non-sortable list (`isSortable={false}`) can still be dragged onto an

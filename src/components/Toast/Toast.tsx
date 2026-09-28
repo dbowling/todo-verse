@@ -4,7 +4,7 @@ import { m } from 'motion/react';
 import clsx from 'clsx';
 import { slideUp } from '../../motion';
 
-// No Ember original, new for the sidebar/tag drop targets (WP2). A single transient notification —
+// No Ember original, new for the sidebar/tag drop targets. A single transient notification —
 // `useToast()`'s `showToast`/`dismissToast` own *when* one shows; this component only renders it and
 // owns the auto-dismiss timer. Portaled to `document.body` like `ModalDialog`/`Sheet`/`Drawer`, so it
 // always sits above the current view regardless of where it's rendered from (`AppContainer`).

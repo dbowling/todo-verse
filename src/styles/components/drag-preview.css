@@ -1,4 +1,4 @@
-/* No Ember original, new for the sidebar/tag drop targets (WP3) — see
+/* No Ember original, new for the sidebar/tag drop targets — see
    `src/components/DragPreview/DragPreview.tsx`. Rendered inside `AppDndProvider`'s `DragOverlay`, which
    follows the pointer, so this only needs to style its own chip. */
 

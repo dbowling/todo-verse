@@ -8,7 +8,7 @@
   transition-duration: 0s;
   z-index: var(--z-index-sortable-item);
   position: relative;
-  /* WP3: dim the row left behind while it's being dragged to an app-level drop target (sidebar
+  /* Dim the row left behind while it's being dragged to an app-level drop target (sidebar
      project, nav link, tag chip) — the `DragOverlay`/`DragPreview` is what follows the pointer. */
   opacity: 0.4;
 }

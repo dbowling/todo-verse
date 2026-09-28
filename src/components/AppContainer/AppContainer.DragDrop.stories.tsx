@@ -6,11 +6,11 @@ import { dragOnto, moveMouseOver, startMouseDrag, waitForDropTarget } from '../.
 import { AppContainer } from './AppContainer';
 import { ViewOutlet } from '../Views';
 
-// WP4: integration stories exercising the sidebar/tag-filter drop targets end to end — a real
+// Integration stories exercising the sidebar/tag-filter drop targets end to end — a real
 // `ThingsProvider` store (via `parameters.things`, `sampleData`), `AppContainer`'s own wiring of
 // `AppDndProvider`'s `handlers`/`ui` onto its `do*` actions and dialogs, and the real `Toast`/
 // `ConfirmPrompt`/`WhenOptions` UI those drops trigger. See `SidebarNav.stories.tsx` and
-// `ItemsList.stories.tsx` for the lower-level, spy-based versions of the same drops (WP3); these assert
+// `ItemsList.stories.tsx` for the lower-level, spy-based versions of the same drops; these assert
 // on the resulting store/DOM state instead, the way a person using the app would observe it.
 //
 // Only `prjwebsite00000` ("Website Redesign") is `isActive` in `sampleData` (the other two projects are
@@ -155,7 +155,7 @@ export const SelectionToToday: Story = {
 
     // `first` is already part of the (multi-item) selection, so the drag applies to the whole
     // selection, not just `first` — the "already-selected row" mousedown defers `selectOnly` rather than
-    // collapsing it (WP3).
+    // collapsing it.
     await startMouseDrag(first);
     await dragOnto(todayLink);
 

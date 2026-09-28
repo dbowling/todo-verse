@@ -47,7 +47,7 @@ export function useModal(): ModalContextValue {
   return useRequiredContext(ModalContext, 'useModal');
 }
 
-/** No Ember original, new for the sidebar/tag drop targets (WP2) — a single transient toast
+/** No Ember original, new for the sidebar/tag drop targets — a single transient toast
  * notification, replacing whatever's currently shown. */
 export function useToast(): ToastContextValue {
   return useRequiredContext(ToastContext, 'useToast');

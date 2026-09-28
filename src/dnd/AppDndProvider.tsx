@@ -15,13 +15,13 @@ import { executeDrop, resolveDragIds, resolveDrop } from './resolveDrop';
 import type { DropEffect, DropHandlers, DropUi } from './resolveDrop';
 import type { DndData, DragSource, DropTarget } from './types';
 
-// The app-wide drag-and-drop provider (WP3): one real `DndContext` shared by every sortable list (list
+// The app-wide drag-and-drop provider: one real `DndContext` shared by every sortable list (list
 // rows, sidebar projects) and every drop target (sidebar nav links, sidebar project rows, tag filter
 // chips), so a drag can start in one region and end in another. `DndScope` (see `DndScope.tsx`) is what
 // lets `ItemsList`/`SidebarNav` keep working stand-alone (in stories, without this provider): it renders
 // its own local `DndContext` only when this one isn't present.
 //
-// `AppContainer`'s wiring (which `handlers`/`ui` implementations to pass) is WP4 — this component only
+// `AppContainer` does the wiring (which `handlers`/`ui` implementations to pass) — this component only
 // takes them as props so stories can pass `vi.fn()`/`fn()` spies directly.
 
 export interface AppDndContextValue {

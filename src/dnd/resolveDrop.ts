@@ -2,7 +2,7 @@
 // the current data, decides whether the drop is a no-op, invalid, needs a confirmation or a date picker,
 // or should just apply. See the plan's "Validation rules (resolveDrop)" table — this file is a direct
 // port of that table into code, kept free of React/dnd-kit/UI concerns so it can be unit tested in
-// isolation and reused by both the sidebar and list drop targets (WP3).
+// isolation and reused by both the sidebar and list drop targets.
 
 import type { Item, Project, Status, Task, ThingsData, When } from '../models/types';
 import {

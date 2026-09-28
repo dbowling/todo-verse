@@ -5,7 +5,7 @@ import { ModalHost } from '../../test/ModalHost';
 import { useModal } from '../../state';
 import { ConfirmPrompt } from './ConfirmPrompt';
 
-// No Ember original, new for the sidebar/tag drop targets (WP2).
+// No Ember original, new for the sidebar/tag drop targets.
 
 const meta: Meta<typeof ConfirmPrompt> = {
   title: 'Components/ConfirmPrompt',

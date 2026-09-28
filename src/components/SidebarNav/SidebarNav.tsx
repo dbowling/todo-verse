@@ -30,7 +30,7 @@ import { ProgressPie } from '../ProgressPie';
 
 // Ports `../app/components/sidebar-nav.js` + `../app/templates/components/sidebar-nav.hbs`.
 //
-// WP3 (sidebar/tag drop targets): the projects section's `DndContext` moved up to `AppDndProvider`,
+// Sidebar/tag drop targets: the projects section's `DndContext` moved up to `AppDndProvider`,
 // shared app-wide (`DndScope` keeps it working stand-alone in this component's own story — see
 // `ItemsList.tsx` for the same pattern and why reordering now goes through a `useDndMonitor`-hosting
 // child rather than a prop directly on this component). Nav links (`Inbox`/`Today`/…) and each project

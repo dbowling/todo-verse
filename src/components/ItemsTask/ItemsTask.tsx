@@ -92,7 +92,7 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // WP3: a plain mousedown on a row that's already part of a multi-selection would otherwise collapse
+  // A plain mousedown on a row that's already part of a multi-selection would otherwise collapse
   // that selection down to just this row (`selectOnly` below) before a drag ever gets a chance to read
   // it — so `resolveDragIds` would only ever see one item. Deferring `selectOnly` to the matching click
   // lets a drag start (and snapshot the *whole* selection, via `AppDndProvider`'s `onDragStart`) while a

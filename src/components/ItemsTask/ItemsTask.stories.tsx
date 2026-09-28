@@ -44,7 +44,7 @@ function withSelected(taskId: string) {
   };
 }
 
-// WP3: shows the live selection size so a play function can tell "selection deferred to click" apart
+// Shows the live selection size so a play function can tell "selection deferred to click" apart
 // from "selection already collapsed" — both leave the clicked row `is-selected`, so the row's class
 // alone can't distinguish them.
 function SelectionCount() {
@@ -241,7 +241,7 @@ export const WithSyncIssueCompact: Story = {
   decorators: [withSyncIssue(sampleTask.id)]
 };
 
-// WP3: a plain mousedown on a row that's already part of a multi-selection must not collapse the
+// A plain mousedown on a row that's already part of a multi-selection must not collapse the
 // selection right away — deferring it to the click lets a drag (started right after this mousedown)
 // still act on the whole selection (`resolveDragIds`).
 export const MouseDownOnSelectedKeepsSelection: Story = {

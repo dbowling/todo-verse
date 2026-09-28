@@ -4,7 +4,7 @@ import { useToast } from '../../state';
 import { ToastHost } from '../../test/ToastHost';
 import { Toast } from './Toast';
 
-// No Ember original, new for the sidebar/tag drop targets (WP2).
+// No Ember original, new for the sidebar/tag drop targets.
 
 const meta: Meta<typeof Toast> = {
   title: 'Components/Toast',
