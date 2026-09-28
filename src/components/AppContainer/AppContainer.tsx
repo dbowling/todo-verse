@@ -251,11 +251,10 @@ export function AppContainer({
       return !item?.deadline;
     });
 
+    // One store action: importance, and the picked deadline for the items that had none, in the same
+    // update per item (items that already have a deadline keep theirs).
     function finish(deadline?: Date) {
-      if (deadline && withoutDeadline.length > 0) {
-        doSetItemsDeadline(withoutDeadline, deadline);
-      }
-      commitments.commit(ids);
+      commitments.commit(ids, deadline);
       exitSelectionModeIfActive();
     }
 
@@ -287,10 +286,7 @@ export function AppContainer({
     askUncommit(
       items.map(uncommitDisplayName),
       removeDeadline => {
-        if (removeDeadline) {
-          doSetItemsDeadline(ids, null);
-        }
-        commitments.uncommit(ids);
+        commitments.uncommit(ids, { removeDeadline });
         exitSelectionModeIfActive();
       },
       { anyDeadline: items.some(item => item.deadline !== null) }
@@ -687,7 +683,10 @@ export function AppContainer({
                 uncommit={
                   commitments.enabled &&
                   !isInTrashList &&
-                  itemSelector.items.every(id => commitments.isMarkedCommitted(id))
+                  itemSelector.items.every(id => {
+                    const item = [...data.tasks, ...data.projects].find(c => c.id === id);
+                    return item !== undefined && commitments.isMarkedCommitted(item);
+                  })
                     ? uncommitSelectedItems
                     : undefined
                 }

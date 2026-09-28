@@ -113,7 +113,7 @@ export function ProjectForm({
   const [pendingCommit, setPendingCommit] = useState(false);
   const commitments = useCommitments();
   const askUncommit = useAskUncommit();
-  const committed = commitments.isMarkedCommitted(project.id);
+  const committed = commitments.isMarkedCommitted(project);
 
   function resetDropdown() {
     setPendingCommit(false);
@@ -241,10 +241,8 @@ export function ProjectForm({
       askUncommit(
         [uncommitDisplayName(project)],
         removeDeadline => {
-          if (removeDeadline) {
-            setProjectDeadline(null);
-          }
-          commitments.uncommit([project.id]);
+          // One store action: importance and (if chosen) the deadline change in the same update.
+          commitments.uncommit([project.id], { removeDeadline });
         },
         { anyDeadline: project.deadline !== null }
       );
@@ -324,9 +322,11 @@ export function ProjectForm({
                     minDate={pendingCommit || committed ? startOfDay(now) : undefined}
                     canRemove={!pendingCommit && !committed}
                     setDeadline={date => {
-                      setProjectDeadline(date);
                       if (pendingCommit && date) {
-                        commitments.commit([project.id]);
+                        // Fills the missing deadline and commits in one update.
+                        commitments.commit([project.id], date);
+                      } else {
+                        setProjectDeadline(date);
                       }
                       setIsMoreOpen(false);
                       resetDropdown();

@@ -2,16 +2,14 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { addDays, startOfDay } from 'date-fns';
 import { expect, within } from 'storybook/test';
 import { sampleData } from '../../fixtures/sampleData';
-import type { Importance } from './matrixModel';
 import type { Task } from '../../models/types';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { EisenhowerMatrix } from './EisenhowerMatrix';
-import { MockImportanceProvider } from './MockImportanceProvider';
 import { matrixScheduleItems } from './matrixItems';
 
-// E2 (VIEWS_SPEC.md §2.3, EM13): the matrix on its own, fed a fixed item list and mock importance. The
-// Storybook decorator already mounts a `MockImportanceProvider` seeded with `sampleImportance`; stories
-// that need other values nest their own.
+// E2 (VIEWS_SPEC.md §2.3): the matrix on its own, fed a fixed item list. Importance is each item's own
+// `item.importance` (E5): the sample data carries a few decided values, and stories that need others build
+// their items with them.
 
 const now = new Date();
 
@@ -45,7 +43,7 @@ export const Default: Story = {
       expect(canvas.getByText(label)).toBeInTheDocument();
     }
 
-    // `tsktaxdocs00000` is overdue (urgent) and committed in the sample importance: Do, with its badge.
+    // `tsktaxdocs00000` is overdue (urgent) and committed in the sample data: Do, with its badge.
     const doCell = canvas.getByTestId('matrix-cell-do');
     expect(within(doCell).getByTestId('kanban-card-tsktaxdocs00000')).toBeInTheDocument();
     expect(within(doCell).getByRole('img', { name: /^Committed, due/ })).toBeInTheDocument();
@@ -84,6 +82,7 @@ const soonCommitted: Task[] = [
     ...(sampleData.tasks[0] as Task),
     id: 'tskcmtplain0000',
     name: 'Plain',
+    importance: 'important',
     order: 'a0',
     deadline: addDays(startOfDay(now), 9),
     isInbox: false,
@@ -94,6 +93,7 @@ const soonCommitted: Task[] = [
     ...(sampleData.tasks[0] as Task),
     id: 'tskcmtpromise00',
     name: 'Promise',
+    importance: 'committed',
     order: 'a1',
     deadline: addDays(startOfDay(now), 9),
     isInbox: false,
@@ -101,10 +101,6 @@ const soonCommitted: Task[] = [
     tagIds: []
   }
 ];
-const cmtImportance: Record<string, Importance> = {
-  tskcmtplain0000: 'important',
-  tskcmtpromise00: 'committed'
-};
 
 function scheduleOrder(canvasElement: HTMLElement): string[] {
   return [
@@ -114,13 +110,6 @@ function scheduleOrder(canvasElement: HTMLElement): string[] {
 
 export const CommittedSortsFirstWhenOn: Story = {
   args: { items: soonCommitted, data: { ...sampleData, tasks: soonCommitted } },
-  decorators: [
-    Story => (
-      <MockImportanceProvider initial={cmtImportance}>
-        <Story />
-      </MockImportanceProvider>
-    )
-  ],
   play: async ({ canvasElement }) => {
     expect(scheduleOrder(canvasElement)).toEqual(['Promise', 'Plain']);
   }
@@ -135,17 +124,8 @@ export const CommittedDoesNotSortFirstWhenOff: Story = {
   }
 };
 
-const oneImportant: Record<string, Importance> = { tskstandup00000: 'important' };
-
 export const EmptyCells: Story = {
   args: { items: sampleData.tasks.filter(task => task.id === 'tskstandup00000') },
-  decorators: [
-    Story => (
-      <MockImportanceProvider initial={oneImportant}>
-        <Story />
-      </MockImportanceProvider>
-    )
-  ],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     expect(canvas.getByText('Nothing urgent and important')).toBeInTheDocument();
@@ -165,24 +145,12 @@ const manyTasks: Task[] = Array.from({ length: 40 }, (_, index) => ({
   isInbox: false,
   when: 'anytime',
   deadline: index % 2 === 0 ? startOfDay(now) : addDays(now, 5),
-  tagIds: []
+  tagIds: [],
+  importance: index % 5 === 0 ? null : index % 3 === 0 ? 'notImportant' : 'important'
 }));
-const manyImportance: Record<string, Importance> = Object.fromEntries(
-  manyTasks.map((task, index): [string, Importance] => [
-    task.id,
-    index % 5 === 0 ? null : index % 3 === 0 ? 'notImportant' : 'important'
-  ])
-);
 
 export const ManyItems: Story = {
   args: { items: manyTasks, data: { ...sampleData, tasks: manyTasks } },
-  decorators: [
-    Story => (
-      <MockImportanceProvider initial={manyImportance}>
-        <Story />
-      </MockImportanceProvider>
-    )
-  ],
   play: async ({ canvasElement }) => {
     const total = ['do', 'schedule', 'delegate', 'eliminate', 'unsorted'].reduce(
       (sum, cell) => sum + count(canvasElement, cell),
@@ -198,19 +166,13 @@ export const ManyItems: Story = {
 const urgentTasks: Task[] = manyTasks.slice(0, 4).map((task, index) => ({
   ...task,
   name: `Waiting for triage ${index + 1}`,
+  importance: null,
   deadline: index < 3 ? startOfDay(addDays(now, -index)) : addDays(now, 3)
 }));
 
 // VIEWS_SPEC.md §2.3: undecided items sit in the tray, "marked when urgent".
 export const UrgentUnsorted: Story = {
   args: { items: urgentTasks, data: { ...sampleData, tasks: urgentTasks } },
-  decorators: [
-    Story => (
-      <MockImportanceProvider initial={{}}>
-        <Story />
-      </MockImportanceProvider>
-    )
-  ],
   play: async ({ canvasElement }) => {
     const tray = within(canvasElement.querySelector('.c-matrix__tray') as HTMLElement);
     expect(tray.getAllByText('Urgent')).toHaveLength(3);

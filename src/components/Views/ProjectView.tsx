@@ -47,7 +47,11 @@ export function ProjectView({ projectId }: ProjectViewProps) {
       {selectBetween => (
         <>
           <div className="c-folder__group">
-            <ItemsList items={ordered(anytimeTasks)} selectBetween={selectBetween} />
+            <ItemsList
+              items={ordered(anytimeTasks)}
+              groupOf={commitments.isCommitted}
+              selectBetween={selectBetween}
+            />
           </div>
 
           {(pv.hasUpcoming || pv.hasSomeday) && (
@@ -75,7 +79,11 @@ export function ProjectView({ projectId }: ProjectViewProps) {
                   isSortable={false}
                   selectBetween={selectBetween}
                 />
-                <ItemsList items={ordered(somedayTasks)} selectBetween={selectBetween} />
+                <ItemsList
+                  items={ordered(somedayTasks)}
+                  groupOf={commitments.isCommitted}
+                  selectBetween={selectBetween}
+                />
               </m.div>
             )}
           </AnimatePresence>

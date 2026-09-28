@@ -1,28 +1,21 @@
 // E2 (VIEWS_SPEC.md §2.1/§2.3): the pure half of the Eisenhower matrix mockup — urgency, importance and
 // which cell an item belongs in. `importance` does not exist in the data model yet (E4 adds it), so
-// everything here takes it as an argument (`importanceOf`), fed by `MockImportanceProvider` (EM13). When
-// E6 lands, `importanceOf` becomes `item.importance`. `isUrgent` moved to `src/models/selectors.ts` (E4).
+// everything here takes it as an argument (`importanceOf`), fed by `item.importance` (E5). `isUrgent` moved to `src/models/selectors.ts` (E4).
 
 import type { Importance, Item } from '../../models/types';
 import { compareOrder } from '../../models/order';
-import { isUrgent } from '../../models/selectors';
+import { effectiveImportance, isUrgent } from '../../models/selectors';
 
 // The type lives in the data model now (E4); re-exported so the matrix files keep importing it from here.
 export type { Importance };
+// EM14's helper lives with the selectors (E5); re-exported so the matrix files keep importing it from here.
+export { effectiveImportance };
 
 export type QuadrantId = 'do' | 'schedule' | 'delegate' | 'eliminate';
 export type MatrixCellId = QuadrantId | 'unsorted';
 
 export const QUADRANT_IDS: QuadrantId[] = ['do', 'schedule', 'delegate', 'eliminate'];
 export const MATRIX_CELL_IDS: MatrixCellId[] = [...QUADRANT_IDS, 'unsorted'];
-
-/** EM14: what the app treats an item's importance as. With `item.commitments` off there are no
- * commitments anywhere, so a stored `committed` reads as `important` (same quadrant, no badge, no
- * committed-first sorting, nothing asks about uncommitting). Nothing is rewritten: turning the flag back
- * on brings the commitment back. `null` stays `null` (EM3). */
-export function effectiveImportance(importance: Importance, commitmentsOn: boolean): Importance {
-  return importance === 'committed' && !commitmentsOn ? 'important' : importance;
-}
 
 /** EM4: committed counts as important in the matrix. */
 export function isImportant(importance: Importance): boolean {
