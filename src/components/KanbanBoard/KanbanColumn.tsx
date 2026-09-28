@@ -1,7 +1,7 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { format, isTomorrow, isSameYear, differenceInCalendarDays } from 'date-fns';
 import clsx from 'clsx';
-import { useDndMonitor, type DragEndEvent, type DragOverEvent } from '@dnd-kit/core';
+import { useDndContext, useDndMonitor, type DragEndEvent, type DragOverEvent } from '@dnd-kit/core';
 import {
   SortableContext,
   arrayMove,
@@ -10,6 +10,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Item, ThingsData } from '../../models/types';
+import { useItemSelector, useThings } from '../../state';
 import { Icon, type IconName } from '../Icon';
 import { useAppDnd, useDropTarget } from '../../dnd';
 import type { DndData, DropTarget } from '../../dnd';
@@ -172,12 +173,23 @@ interface BoardSortableCardProps {
   data: ThingsData;
   now: Date;
   target: DropTarget;
+  /** K5 (VIEWS_SPEC.md §1.4, KB18): "double-click or Enter opens the item" — Enter is handled app-wide
+   * already (`AppMain`'s own Enter keyup handler, driven by `itemSelector`, same as a list row); this
+   * covers the double-click half. A project navigates directly; a task is opened by the caller
+   * (`KanbanBoard`, which owns the one task-editor popover for the whole board). */
+  onOpenTask(item: Item): void;
 }
 
-// K4: a card is both a sortable (drag-reorder within its column) and a drop target carrying its own
-// column (so a cross-column drop landing on a card counts as a drop on that card's column) — the same
-// dual role `SidebarNavProjectItem` plays for the sidebar's project list, generalized to every column.
-function BoardSortableCard({ item, data, now, target }: BoardSortableCardProps) {
+// K5 (VIEWS_SPEC.md §1.4, KB18): click selects (⇧/⌘-click extends, matching `ItemsTask`/`ItemsProject`'s
+// own desktop mouse handling), so several cards can be dragged together (`resolveDragIds` already
+// handles a multi-item drag once the selection contains more than this card). Simplified from those two
+// components on purpose: no `selectBetween` range-select (the board has no single linear order spanning
+// columns for "between" to mean anything) and no touch/pointer-type branching (MOBILE_SPEC.md §4's own
+// long-press drag already covers the compact board; plain taps still select there via these same mouse
+// events).
+function BoardSortableCard({ item, data, now, target, onOpenTask }: BoardSortableCardProps) {
+  const itemSelector = useItemSelector();
+  const { setView } = useThings();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     data: {
@@ -186,15 +198,66 @@ function BoardSortableCard({ item, data, now, target }: BoardSortableCardProps) 
     } satisfies DndData
   });
 
+  // Mirrors `ItemsTask`/`ItemsProject`'s own `deferSelectOnlyRef`: a plain mousedown on a card that's
+  // already part of a multi-selection would otherwise collapse that selection down to just this card
+  // before a drag ever gets a chance to read it (`AppDndProvider`'s `onDragStart` snapshots the
+  // selection via `resolveDragIds`) — so deferring `selectOnly` to the matching click lets a drag start
+  // with the whole selection intact, while a plain click (no drag) still collapses it as before.
+  const deferSelectOnlyRef = useRef(false);
+  const dndContext = useDndContext();
+  useEffect(() => {
+    if (dndContext.active) {
+      deferSelectOnlyRef.current = false;
+    }
+  }, [dndContext.active]);
+
+  function handleMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+    // `{...listeners}` (below) is what lets dnd-kit's sensor start tracking this drag — its own
+    // `onMouseDown` must still run, so this composes with it explicitly rather than relying on JSX prop
+    // spread order (whichever of the two `onMouseDown`s spreads last would otherwise silently replace
+    // the other, not compose with it).
+    listeners?.onMouseDown?.(event);
+    if (event.shiftKey && itemSelector.hasItems) {
+      itemSelector.select(item.id);
+    } else if (event.metaKey) {
+      itemSelector.toggle(item.id);
+    } else if (itemSelector.isSelected(item.id) && itemSelector.items.length > 1) {
+      deferSelectOnlyRef.current = true;
+    } else {
+      deferSelectOnlyRef.current = false;
+      itemSelector.selectOnly(item.id);
+    }
+  }
+
+  function handleClick() {
+    if (deferSelectOnlyRef.current) {
+      deferSelectOnlyRef.current = false;
+      itemSelector.selectOnly(item.id);
+    }
+  }
+
+  function handleDoubleClick() {
+    itemSelector.selectOnly(item.id);
+    if (item.kind === 'project') {
+      setView({ project: item.id });
+    } else {
+      onOpenTask(item);
+    }
+  }
+
   const style = { transform: CSS.Transform.toString(transform), transition };
+  const selected = itemSelector.isSelected(item.id);
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={clsx('c-kanban-card-wrap', isDragging && 'is-dragging')}
+      className={clsx('c-kanban-card-wrap', selected && 'is-selected', isDragging && 'is-dragging')}
       {...attributes}
       {...listeners}
+      onMouseDown={handleMouseDown}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
     >
       <KanbanCard item={item} data={data} now={now} />
     </div>
@@ -209,9 +272,18 @@ interface KanbanColumnProps {
   /** Defaults to `useThings().actions.reorderItems` at the `KanbanBoard` level, mirroring
    * `ItemsList`/`SidebarNav`'s own `reorderItems` prop. */
   reorderItems(ids: string[]): void;
+  /** K5 (VIEWS_SPEC.md §1.4, KB18): opens a task's editor — see `BoardSortableCard`'s own doc comment. */
+  onOpenTask(item: Item): void;
 }
 
-export function KanbanColumn({ id, items, data, now, reorderItems }: KanbanColumnProps) {
+export function KanbanColumn({
+  id,
+  items,
+  data,
+  now,
+  reorderItems,
+  onOpenTask
+}: KanbanColumnProps) {
   const meta = COLUMN_META[id];
   const emptyText = id === 'inbox' ? 'Inbox Zero' : 'Nothing here';
   const app = useAppDnd();
@@ -279,10 +351,23 @@ export function KanbanColumn({ id, items, data, now, reorderItems }: KanbanColum
           {items.length === 0 ? (
             <div className="c-kanban-column__empty">{emptyText}</div>
           ) : id === 'upcoming' ? (
-            <UpcomingCards items={visibleItems} data={data} now={now} target={target} />
+            <UpcomingCards
+              items={visibleItems}
+              data={data}
+              now={now}
+              target={target}
+              onOpenTask={onOpenTask}
+            />
           ) : (
             visibleItems.map(item => (
-              <BoardSortableCard key={item.id} item={item} data={data} now={now} target={target} />
+              <BoardSortableCard
+                key={item.id}
+                item={item}
+                data={data}
+                now={now}
+                target={target}
+                onOpenTask={onOpenTask}
+              />
             ))
           )}
 
@@ -311,12 +396,14 @@ function UpcomingCards({
   items,
   data,
   now,
-  target
+  target,
+  onOpenTask
 }: {
   items: Item[];
   data: ThingsData;
   now: Date;
   target: DropTarget;
+  onOpenTask(item: Item): void;
 }) {
   let lastKey: string | null = null;
 
@@ -333,7 +420,13 @@ function UpcomingCards({
             {showDivider && (
               <div className="c-kanban-column__day-divider">{upcomingDayLabel(date, now)}</div>
             )}
-            <BoardSortableCard item={item} data={data} now={now} target={target} />
+            <BoardSortableCard
+              item={item}
+              data={data}
+              now={now}
+              target={target}
+              onOpenTask={onOpenTask}
+            />
           </Fragment>
         );
       })}
