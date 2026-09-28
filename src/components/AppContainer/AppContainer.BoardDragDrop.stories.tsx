@@ -230,3 +230,27 @@ export const DropsBetweenTwoTodayCards: Story = {
     });
   }
 };
+
+// K5 (VIEWS_SPEC.md §1.4, KB18): double-click opens a task -- here, in the real app shell, that's the
+// shared modal (`AppContainer`'s `ModalDialog`), unlike `KanbanBoard.stories.tsx`'s own stand-alone
+// story (no `ModalDialog` there to show anything).
+export const DoubleClickOpensTaskEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const card = findCard(canvasElement, 'tskstandup00000');
+    fireEvent.mouseDown(card);
+    fireEvent.doubleClick(card);
+
+    // A plain thrown `Error` (not a failing `expect()`) drives the retry: opening the modal involves an
+    // extra render pass (the `taskEditor.task` effect in `KanbanBoard.tsx`), so this can genuinely take
+    // more than one attempt -- and a failing instrumented `expect()` inside a retrying `waitFor` gets
+    // reported as a page `console.error` even once a later attempt succeeds.
+    const titleInput = await waitFor(() => {
+      const input = canvasElement.ownerDocument.querySelector('[data-test-task-name-input]');
+      if (!input) {
+        throw new Error('task editor not open yet');
+      }
+      return input;
+    });
+    expect(titleInput).toBeInTheDocument();
+  }
+};

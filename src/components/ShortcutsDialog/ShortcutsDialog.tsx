@@ -130,6 +130,52 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
                     </div>
                   </div>
                 </div>
+
+                {/* KB17 (VIEWS_SPEC.md §1.10): moves the selection, in lists and on the board, the same
+                    as dragging it there (`AppContainer.tsx`'s `MOVE_KEY_TARGETS`). */}
+                <div className="c-shortcuts__column">
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Move to Inbox</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">I</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Move to Today</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">T</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Move to Upcoming</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">U</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Move to Anytime</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">A</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Move to Someday</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">S</kbd>
+                    </div>
+                  </div>
+
+                  <div className="c-shortcuts__item">
+                    <div className="c-shortcuts__info">Move to Logbook (complete)</div>
+                    <div className="c-shortcuts__keys">
+                      <kbd className="c-shortcuts__key">D</kbd>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 

@@ -23,6 +23,18 @@ Press <kbd>?</kbd> anywhere in Toverse to see this list in the app.
 | <kbd>Shift</kbd> + <kbd>↑</kbd> | Extend selection upwards   |
 | <kbd>Shift</kbd> + <kbd>↓</kbd> | Extend selection downwards |
 
+Moving the selection, without dragging (works the same on the board): each letter applies the same rule a
+drop there would, so a move that isn't allowed (a project onto the Inbox, say) shows the same warning.
+
+| Shortcut     | Action                                   |
+| ------------ | ---------------------------------------- |
+| <kbd>I</kbd> | Move to Inbox                            |
+| <kbd>T</kbd> | Move to Today                            |
+| <kbd>U</kbd> | Move to Upcoming (opens the date picker) |
+| <kbd>A</kbd> | Move to Anytime                          |
+| <kbd>S</kbd> | Move to Someday                          |
+| <kbd>D</kbd> | Move to Logbook (asks to confirm)        |
+
 ## While editing
 
 | Shortcut       | Action         |
@@ -40,4 +52,5 @@ Press <kbd>?</kbd> anywhere in Toverse to see this list in the app.
 | Drag                   | Reorder within a list, or drag to sidebar targets and tag chips |
 
 > [!NOTE]
-> There's no keyboard shortcut for dragging. To move or schedule multiple items without dragging, select them and use **Move** or **When** in the actions bar at the bottom.
+> There's no keyboard shortcut for dragging itself, but the letter keys above move the selection the
+> same way a drop would — including on the board, where they select then move a card without a mouse.

@@ -217,6 +217,13 @@
   opacity: 0.5;
 }
 
+/* K5 (VIEWS_SPEC.md §1.4, KB18): click-selected cards (so several can be dragged together), matching
+   `item.css`'s `.is-selected` treatment for list rows. */
+.c-kanban-card-wrap.is-selected .c-kanban-card {
+  outline: 2px solid hsla(216, 83%, 60%, 1);
+  outline-offset: -2px;
+}
+
 .c-kanban-card {
   padding: rem(10px);
   margin-bottom: rem(8px);

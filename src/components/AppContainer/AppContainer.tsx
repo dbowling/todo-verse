@@ -20,8 +20,9 @@ import { useKeyboard } from '../../hooks/useKeyboard';
 import { useGuardedKeyboard } from '../../hooks/useGuardedKeyboard';
 import { useLayout } from '../../hooks/useLayout';
 import { pop } from '../../motion';
-import { AppDndProvider } from '../../dnd';
-import type { DropHandlers, DropPosition, DropUi } from '../../dnd';
+import { AppDndProvider, executeDrop, resolveDrop } from '../../dnd';
+import type { DropHandlers, DropPosition, DropTarget, DropUi } from '../../dnd';
+import { isTypingTarget } from '../../utils/isTypingTarget';
 import { Icon } from '../Icon';
 import { SidebarNav } from '../SidebarNav';
 import { ActionsBar } from '../ActionsBar';
@@ -64,6 +65,17 @@ const EXCLUDED_CREATE_TASK_VIEWS = new Set(['upcoming', 'logbook', 'trash']);
 // anything once K1 ships a board. `AppMain`'s own `switcherSlot` prop (the regular layout) uses the same
 // set, one view component at a time (`TodayView.tsx` etc.).
 const VIEW_SWITCHER_VIEWS = new Set(['inbox', 'today', 'upcoming', 'anytime', 'someday']);
+
+// KB17 (VIEWS_SPEC.md §1.10): I/T/U/A/S/D, each the same `DropTarget` its column/nav-link drop already
+// uses (`src/dnd/types.ts`) — Done is `logbook`, matching KB6.
+const MOVE_KEY_TARGETS: Record<string, DropTarget> = {
+  KeyI: { type: 'inbox' },
+  KeyT: { type: 'today' },
+  KeyU: { type: 'upcoming' },
+  KeyA: { type: 'anytime' },
+  KeyS: { type: 'someday' },
+  KeyD: { type: 'logbook' }
+};
 
 function useFloatingButtonTooltip() {
   const [isOpen, setIsOpen] = useState(false);
@@ -456,6 +468,30 @@ export function AppContainer({
   const dndUi = useMemo<DropUi>(
     () => ({ warn: dndWarn, confirm: dndConfirm, pickDate: dndPickDate }),
     [dndWarn, dndConfirm, dndPickDate]
+  );
+
+  // KB17 (VIEWS_SPEC.md §1.10): single-letter keys move the *selected* items, in lists and on the board,
+  // exactly as if they'd been dropped there — routed through the same `resolveDrop`/`executeDrop` this
+  // component already wires up for every other drop target (`dndHandlers`/`dndUi` above), so the rules,
+  // toast and confirm are identical to a real drop. Deliberately not a `moveToColumn` call: these keys
+  // have no drop position, so the plain (un-positioned) effect applies, same as K4's own column drops.
+  useKeyboard(
+    Object.fromEntries(
+      Object.entries(MOVE_KEY_TARGETS).map(([code, target]) => [
+        code,
+        () => {
+          // "Nothing is being edited": no focused input/textarea/contenteditable (checked here, since a
+          // plain letter combo has no modifier to tell it apart from someone typing "t" into a task
+          // title) — `enabled` below covers the rest (no open modal/popover, no task editor).
+          if (!hasSelected || isTypingTarget(document.activeElement)) {
+            return;
+          }
+          const resolution = resolveDrop(itemSelector.items, target, data, now);
+          executeDrop(resolution, dndHandlers, dndUi);
+        }
+      ])
+    ),
+    { enabled: !isEditing && !modal && !isShortcutsDialogOpen }
   );
 
   const sidebarContent = (

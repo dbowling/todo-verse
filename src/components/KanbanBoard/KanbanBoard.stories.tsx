@@ -165,3 +165,38 @@ export const ReorderWithinColumn: Story = {
     );
   }
 };
+
+// K5 (VIEWS_SPEC.md §1.4, KB18): click selects a card, so several can be dragged together
+// (`resolveDragIds` already handles a multi-item drag once the selection contains more than this card).
+// Opening (double-click/Enter) needs `AppContainer`'s `ModalDialog` to actually show anything -- this
+// stand-alone story has none, so that half is covered by `AppContainer.BoardDragDrop.stories.tsx`
+// instead, alongside the rest of the real-app-shell board behavior.
+export const CardSelection: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    // A plain thrown `Error` (not an `expect()` failure) drives the retry here — under a production
+    // build this component's chunk can still be loading when the play function starts, so the lookup
+    // itself needs a moment; a failing *instrumented* `expect()` call gets reported to the Interactions
+    // panel (and, by `check-storybook-build.mjs`'s standards, counts as a page `console.error`) even once
+    // a later retry succeeds, so only a condition already known to hold is ever asserted with `expect()`.
+    const cardWrap = await waitFor(() => {
+      const today = canvas.getByTestId('kanban-column-today');
+      const card = within(today)
+        .getByTestId('kanban-card-tskstandup00000')
+        .closest('.c-kanban-card-wrap');
+      if (!card) {
+        throw new Error('board card not mounted yet');
+      }
+      return card as HTMLElement;
+    });
+
+    fireEvent.mouseDown(cardWrap);
+    await waitFor(() => {
+      if (!cardWrap.classList.contains('is-selected')) {
+        throw new Error('card not selected yet');
+      }
+    });
+    expect(cardWrap).toHaveClass('is-selected');
+  }
+};
