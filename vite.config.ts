@@ -72,6 +72,9 @@ export default defineConfig({
             configDir: path.join(dirname, '.storybook')
           })
         ],
+        // The browser test server inherits the root strictPort (Tauri needs a strict 5173).
+        // Let it fall back to another port when 63315 is taken, e.g. by a running Storybook's Vitest addon.
+        server: { strictPort: false },
         test: {
           name: 'storybook',
           setupFiles: [path.join(dirname, 'src/test/motion-setup.ts')],
