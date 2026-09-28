@@ -1,0 +1,52 @@
+/* No Ember original, new for the sidebar/tag drop targets — see `src/components/Toast/Toast.tsx`.
+   Pinned above everything except the full-screen dialog (`--z-index-fs-dialog`), so a drop rejection
+   toast is visible even while the drawer or a `ModalDialog` is open. */
+
+.c-toast {
+  position: fixed;
+  left: 50%;
+  bottom: rem(24px);
+  transform: translateX(-50%);
+  z-index: var(--z-index-toast);
+  display: flex;
+  align-items: center;
+  gap: rem(12px);
+  max-width: calc(100vw - rem(32px));
+  padding: rem(12px) rem(16px);
+  border-radius: rem(8px);
+  box-shadow:
+    0 0 1px 1px rgba(0, 0, 0, 0.12),
+    0 rem(4px) rem(16px) rgba(0, 0, 0, 0.2);
+  background: #333;
+  color: var(--white);
+  font-size: rem(14px);
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+}
+
+.c-toast--warning {
+  background: hsl(0, 60%, 40%);
+}
+
+.c-toast--info {
+  background: #333;
+}
+
+.c-toast__message {
+  flex: 1;
+}
+
+.c-toast__dismiss {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: rem(18px);
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--white);
+  }
+}

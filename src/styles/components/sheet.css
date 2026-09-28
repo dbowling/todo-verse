@@ -50,6 +50,19 @@
   font-weight: var(--semi-bold);
   color: hsla(216, 83%, 60%, 1);
   cursor: pointer;
+
+  &--icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--touch-target);
+    padding: 0;
+    color: #666;
+
+    .c-icon {
+      fill: currentColor;
+    }
+  }
 }
 
 .c-sheet__body {

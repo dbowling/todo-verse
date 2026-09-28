@@ -2,9 +2,16 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, waitFor } from 'storybook/test';
 import { SidebarNav } from './SidebarNav';
 import { Drawer } from '../Drawer';
+import { ItemsList } from '../ItemsList';
 import { sampleData } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
-import { waitForDropTarget } from '../../test/drag';
+import { AppDndProvider, type DropHandlers, type DropUi } from '../../dnd';
+import {
+  moveMouseOver,
+  startMouseDrag,
+  waitForDropHighlight,
+  waitForDropTarget
+} from '../../test/drag';
 
 function SidebarContainer({ children }: { children: React.ReactNode }) {
   return <div className="l-container__sidebar">{children}</div>;
@@ -150,5 +157,198 @@ export const TouchLongPressActivatesDrag: Story = {
     fireEvent.touchEnd(item, { touches: [], changedTouches: [touch] });
 
     await waitFor(() => expect(container).not.toHaveClass('is-touch-dragging'));
+  }
+};
+
+// `SidebarNav`'s projects section no longer owns its `DndContext` — `AppDndProvider` does, shared
+// with the lists and tag filter — and its nav links/project rows are also `src/dnd/types.ts` drop
+// targets. These stories exercise that: reordering still works under the real provider, a list row
+// dropped on a project/trash/nav-link runs the corresponding `resolveDrop` effect, and a sidebar project
+// dragged onto another one is *always* a reorder (never a "move into project" — `collision.ts` excludes
+// that), while a *project row from a list* dropped there correctly gets rejected.
+
+function noopHandlers(overrides: Partial<DropHandlers> = {}): DropHandlers {
+  return {
+    moveTasksToProject: fn(),
+    moveTasksToInbox: fn(),
+    setItemsWhen: fn(),
+    markItemsAs: fn(),
+    deleteItems: fn(),
+    undeleteItems: fn(),
+    addItemTag: fn(),
+    ...overrides
+  };
+}
+
+function noopUi(overrides: Partial<DropUi> = {}): DropUi {
+  return {
+    warn: fn(),
+    confirm: fn(),
+    pickDate: fn(),
+    ...overrides
+  };
+}
+
+export const SidebarReorderUnderAppProvider: Story = {
+  parameters: {
+    things: { initialData: dragData, initialView: 'inbox' } satisfies ThingsStoryParameters
+  },
+  render: () => (
+    <AppDndProvider handlers={noopHandlers()} ui={noopUi()}>
+      <SidebarContainer>
+        <SidebarNav reorderItems={fn()} />
+      </SidebarContainer>
+    </AppDndProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    const getWraps = () =>
+      Array.from(canvasElement.querySelectorAll<HTMLElement>('.c-sidebar-nav__item-wrap'));
+
+    await waitFor(() => expect(getWraps()).toHaveLength(2));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const [first, second] = getWraps();
+
+    await startMouseDrag(first);
+    moveMouseOver(second);
+    await waitForDropTarget(second);
+    fireEvent.mouseUp(document);
+
+    // Under `AppDndProvider`, `SidebarNav`'s own `reorderItems` prop — not the app-level `handlers` — is
+    // still what actually reorders the sidebar (`AppDndProvider` only handles cross-region drop targets).
+    await waitFor(() => expect(first).not.toHaveClass('is-dragging'));
+  }
+};
+
+function DropTargetsDemo() {
+  const projectRow = sampleData.tasks.find(task => task.id === 'tskstandup00000')!;
+  const listProjectRow = twoActiveProjects.find(project => project.id === 'prjjapantrip000')!;
+
+  return (
+    <div>
+      <div className="c-folder" data-testid="list">
+        <ItemsList items={[projectRow, listProjectRow]} />
+      </div>
+      <SidebarContainer>
+        <SidebarNav />
+      </SidebarContainer>
+    </div>
+  );
+}
+
+const dropTargetsMoveTasksToProject = fn();
+const dropTargetsWarn = fn();
+const dropTargetsConfirm = fn();
+
+export const DropTargetsUnderAppProvider: Story = {
+  parameters: {
+    things: { initialData: dragData, initialView: 'inbox' } satisfies ThingsStoryParameters
+  },
+  render: () => (
+    <AppDndProvider
+      handlers={noopHandlers({ moveTasksToProject: dropTargetsMoveTasksToProject })}
+      ui={noopUi({ warn: dropTargetsWarn, confirm: dropTargetsConfirm })}
+    >
+      <DropTargetsDemo />
+    </AppDndProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll('.c-sidebar-nav__item-wrap')).toHaveLength(2)
+    );
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    // A task row dropped on a sidebar project: `moveTasksToProject` handler runs.
+    const taskRow = canvasElement
+      .querySelector('[data-item-id="tskstandup00000"]')!
+      .closest('.sortable-item') as HTMLElement;
+    const websiteProjectRow = canvasElement.querySelector(
+      '.c-sidebar-nav__item-wrap'
+    ) as HTMLElement;
+
+    await startMouseDrag(taskRow);
+    moveMouseOver(websiteProjectRow);
+    await waitForDropHighlight(websiteProjectRow);
+    fireEvent.mouseUp(document);
+
+    await waitFor(() =>
+      expect(dropTargetsMoveTasksToProject).toHaveBeenCalledWith(
+        ['tskstandup00000'],
+        'prjwebsite00000'
+      )
+    );
+
+    // A project row (from the list, not the sidebar) dropped on a sidebar project: rejected — a project
+    // can't be moved into a project — and the target shows `is-drop-invalid` while hovered.
+    const listProjectRow = canvasElement
+      .querySelector('[data-item-id="prjjapantrip000"]')!
+      .closest('.sortable-item') as HTMLElement;
+
+    await startMouseDrag(listProjectRow);
+    moveMouseOver(websiteProjectRow);
+    await waitFor(() => expect(websiteProjectRow).toHaveClass('is-drop-invalid'));
+    fireEvent.mouseUp(document);
+
+    await waitFor(() =>
+      expect(dropTargetsWarn).toHaveBeenCalledWith("A project can't be moved into a project")
+    );
+
+    // A task row dropped on the Trash nav link: confirmed, not applied outright.
+    const trashNavLink = Array.from(
+      canvasElement.querySelectorAll<HTMLElement>('.c-sidebar-nav__item')
+    ).find(link => link.textContent?.includes('Trash'))!;
+
+    await startMouseDrag(taskRow);
+    moveMouseOver(trashNavLink);
+    await waitForDropHighlight(trashNavLink);
+    fireEvent.mouseUp(document);
+
+    await waitFor(() =>
+      expect(dropTargetsConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Trash', confirmLabel: 'Move to Trash', tone: 'danger' }),
+        expect.any(Function)
+      )
+    );
+    // Confirming is the caller's job (`ConfirmPrompt`'s `onConfirm`, wired up in `AppContainer`) — the drop itself
+    // never deletes anything.
+  }
+};
+
+const logbookConfirm = fn();
+
+export const SidebarProjectDraggedToLogbook: Story = {
+  parameters: {
+    things: { initialData: dragData, initialView: 'inbox' } satisfies ThingsStoryParameters
+  },
+  render: () => (
+    <AppDndProvider handlers={noopHandlers()} ui={noopUi({ confirm: logbookConfirm })}>
+      <SidebarContainer>
+        <SidebarNav />
+      </SidebarContainer>
+    </AppDndProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    const wraps = () =>
+      Array.from(canvasElement.querySelectorAll<HTMLElement>('.c-sidebar-nav__item-wrap'));
+    await waitFor(() => expect(wraps()).toHaveLength(2));
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const projectRow = wraps()[0];
+    const logbookLink = Array.from(
+      canvasElement.querySelectorAll<HTMLElement>('.c-sidebar-nav__item')
+    ).find(link => link.textContent?.includes('Logbook'))!;
+
+    // A sidebar project dragged onto a nav link (not another sidebar project) is a normal drop —
+    // `collision.ts` only excludes *project* targets for a sidebar-origin drag.
+    await startMouseDrag(projectRow);
+    moveMouseOver(logbookLink);
+    await waitForDropHighlight(logbookLink);
+    fireEvent.mouseUp(document);
+
+    await waitFor(() =>
+      expect(logbookConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Logbook', confirmLabel: 'Complete' }),
+        expect.any(Function)
+      )
+    );
   }
 };

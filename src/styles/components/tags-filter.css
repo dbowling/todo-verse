@@ -46,4 +46,17 @@
     background: #b4b7ba;
     color: #fff;
   }
+
+  /* A list row hovering this chip — dropping adds the tag (`useDropTarget`'s `dropClassName`). */
+  &.is-drop-target {
+    border-color: hsla(216, 83%, 60%, 1);
+    background: hsla(216, 83%, 60%, 0.1);
+    color: hsla(216, 83%, 60%, 1);
+  }
+
+  &.is-drop-invalid {
+    border-color: hsl(0, 86%, 59%);
+    background: hsla(0, 86%, 59%, 0.08);
+    color: hsl(0, 86%, 59%);
+  }
 }

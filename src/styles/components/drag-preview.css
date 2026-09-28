@@ -1,0 +1,39 @@
+/* No Ember original, new for the sidebar/tag drop targets — see
+   `src/components/DragPreview/DragPreview.tsx`. Rendered inside `AppDndProvider`'s `DragOverlay`, which
+   follows the pointer, so this only needs to style its own chip. */
+
+.c-drag-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: rem(6px);
+  padding: rem(6px) rem(10px);
+  border-radius: rem(6px);
+  background: var(--white);
+  box-shadow: 0 rem(2px) rem(10px) rgba(0, 0, 0, 0.2);
+  font-size: rem(14px);
+  color: var(--base-text-color);
+  pointer-events: none;
+}
+
+.c-drag-preview__icon {
+  flex-shrink: 0;
+  color: #999;
+}
+
+.c-drag-preview__title {
+  overflow: hidden;
+  max-width: rem(220px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.c-drag-preview__count {
+  flex-shrink: 0;
+  padding: 0 rem(6px);
+  border-radius: rem(10px);
+  background: hsla(216, 83%, 60%, 1);
+  font-size: rem(12px);
+  font-weight: var(--semi-bold);
+  color: var(--white);
+  line-height: 1.6;
+}

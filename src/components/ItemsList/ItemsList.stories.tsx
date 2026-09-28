@@ -5,9 +5,15 @@ import { projects, sampleData, tasks } from '../../fixtures/sampleData';
 import { sortByOrder } from '../../models/order';
 import { isProcessed } from '../../models/selectors';
 import { useThings } from '../../state';
+import { AppDndProvider, useDropTarget, type DropHandlers, type DropUi } from '../../dnd';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ItemsList } from './ItemsList';
-import { waitForDropTarget } from '../../test/drag';
+import {
+  moveMouseOver,
+  startMouseDrag,
+  waitForDropHighlight,
+  waitForDropTarget
+} from '../../test/drag';
 
 const mixedItems: Item[] = sortByOrder([
   projects.find(project => project.id === 'prjwebsite00000')!,
@@ -248,5 +254,177 @@ export const TouchLongPressActivatesDrag: Story = {
     fireEvent.touchEnd(item, { touches: [], changedTouches: [touch] });
 
     await waitFor(() => expect(container).not.toHaveClass('is-touch-dragging'));
+  }
+};
+
+// `ItemsList` no longer owns its `DndContext` — `AppDndProvider` does, shared with the sidebar and
+// tag filter. These stories exercise that: reordering still works when wrapped in the real provider
+// (rather than `DndScope`'s stand-alone fallback), two lists sharing one `DndContext` don't cross-reorder
+// into each other, and a row in a non-sortable list (`isSortable={false}`) can still be dragged onto an
+// app-level drop target even though it can't be reordered.
+
+function noopHandlers(overrides: Partial<DropHandlers> = {}): DropHandlers {
+  return {
+    moveTasksToProject: fn(),
+    moveTasksToInbox: fn(),
+    setItemsWhen: fn(),
+    markItemsAs: fn(),
+    deleteItems: fn(),
+    undeleteItems: fn(),
+    addItemTag: fn(),
+    ...overrides
+  };
+}
+
+function noopUi(overrides: Partial<DropUi> = {}): DropUi {
+  return {
+    warn: fn(),
+    confirm: fn(),
+    pickDate: fn(),
+    ...overrides
+  };
+}
+
+export const ReordersUnderAppDndProvider: Story = {
+  render: () => (
+    <AppDndProvider handlers={noopHandlers()} ui={noopUi()}>
+      <DragReorderDemo />
+    </AppDndProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(getOrder(canvasElement)).toEqual(['tskstandup00000', 'tsktaxdocs00000'])
+    );
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const first = canvasElement
+      .querySelector('[data-item-id="tskstandup00000"]')!
+      .closest('.sortable-item') as HTMLElement;
+    const second = canvasElement
+      .querySelector('[data-item-id="tsktaxdocs00000"]')!
+      .closest('.sortable-item') as HTMLElement;
+
+    await startMouseDrag(first);
+    moveMouseOver(second);
+    await waitForDropTarget(second);
+    fireEvent.mouseUp(document);
+
+    await waitFor(() =>
+      expect(getOrder(canvasElement)).toEqual(['tsktaxdocs00000', 'tskstandup00000'])
+    );
+    expect(first).not.toHaveClass('is-dragging');
+  }
+};
+
+function TwoListsDemo() {
+  const { data } = useThings();
+  const listA = sortByOrder(
+    data.tasks.filter(task => task.id === 'tskstandup00000' || task.id === 'tsktaxdocs00000')
+  );
+  const listB = sortByOrder(
+    data.tasks.filter(task => task.id === 'tskdentist00000' || task.id === 'tskrenewpass000')
+  );
+
+  return (
+    <div>
+      <div className="c-folder" data-testid="list-a">
+        <ItemsList items={listA} />
+      </div>
+      <div className="c-folder" data-testid="list-b">
+        <ItemsList items={listB} />
+      </div>
+    </div>
+  );
+}
+
+export const TwoListsDontCrossReorder: Story = {
+  render: () => (
+    <AppDndProvider handlers={noopHandlers()} ui={noopUi()}>
+      <TwoListsDemo />
+    </AppDndProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    const listB = canvasElement.querySelector('[data-testid="list-b"]') as HTMLElement;
+
+    await waitFor(() => expect(getOrder(listB)).toEqual(['tskdentist00000', 'tskrenewpass000']));
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const dragged = canvasElement
+      .querySelector('[data-item-id="tskstandup00000"]')!
+      .closest('.sortable-item') as HTMLElement;
+    const otherListRow = canvasElement
+      .querySelector('[data-item-id="tskrenewpass000"]')!
+      .closest('.sortable-item') as HTMLElement;
+
+    await startMouseDrag(dragged);
+    moveMouseOver(otherListRow);
+    // No `closestCenter` candidate exists across containers (`appCollisionDetection`), so there's
+    // nothing to wait for here becoming a drop target — just give it a beat to (not) happen.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    fireEvent.mouseUp(document);
+
+    await waitFor(() => expect(dragged).not.toHaveClass('is-dragging'));
+    // List B — the list the drag never belonged to — is completely untouched.
+    expect(getOrder(listB)).toEqual(['tskdentist00000', 'tskrenewpass000']);
+  }
+};
+
+function NonSortableListWithTarget() {
+  const { data } = useThings();
+  const items = sortByOrder(data.tasks.filter(task => task.id === 'tskcompleted000'));
+  const { setNodeRef, dropClassName } = useDropTarget('story-project-target', {
+    type: 'project',
+    projectId: 'prjwebsite00000'
+  });
+
+  return (
+    <div>
+      <div className="c-folder" data-testid="non-sortable-list">
+        <ItemsList items={items} isSortable={false} />
+      </div>
+      <div ref={setNodeRef} data-testid="target" className={dropClassName}>
+        Website project
+      </div>
+    </div>
+  );
+}
+
+const nonSortableListMoveTasksToProject = fn();
+
+export const DragsFromNonSortableList: Story = {
+  render: () => (
+    <AppDndProvider
+      handlers={noopHandlers({ moveTasksToProject: nonSortableListMoveTasksToProject })}
+      ui={noopUi()}
+    >
+      <NonSortableListWithTarget />
+    </AppDndProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-item-id="tskcompleted000"]')).toBeInTheDocument()
+    );
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const row = canvasElement
+      .querySelector('[data-item-id="tskcompleted000"]')!
+      .closest('.sortable-item') as HTMLElement;
+    const target = canvasElement.querySelector('[data-testid="target"]') as HTMLElement;
+
+    // Draggable even though the list isn't sortable.
+    await startMouseDrag(row);
+
+    moveMouseOver(target);
+    await waitForDropHighlight(target);
+    fireEvent.mouseUp(document);
+
+    // `tskcompleted000` is completed, not deleted, not already in `prjwebsite00000` — a real drop here
+    // resolves to `apply moveToProject`.
+    await waitFor(() =>
+      expect(nonSortableListMoveTasksToProject).toHaveBeenCalledWith(
+        ['tskcompleted000'],
+        'prjwebsite00000'
+      )
+    );
   }
 };

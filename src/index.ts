@@ -12,6 +12,9 @@ export * from './hooks/useKeyboard';
 export * from './hooks/useLayout';
 export * from './hooks/useSortableSensors';
 
+// Drag and drop
+export * from './dnd';
+
 // Utils
 export * from './utils/formatDate';
 export * from './utils/filterByTags';
@@ -28,8 +31,10 @@ export * from './components/AppContainer';
 export * from './components/AppHeader';
 export * from './components/AppMain';
 export * from './components/Calendar';
+export * from './components/ConfirmPrompt';
 export * from './components/DeadlineInfo';
 export * from './components/DeadlineOptions';
+export * from './components/DragPreview';
 export * from './components/Drawer';
 export * from './components/ItemsList';
 export * from './components/ItemsProject';
@@ -57,6 +62,7 @@ export * from './components/TaskInfo';
 export * from './components/TextArea';
 export * from './components/TextInput';
 export * from './components/ThingsApp';
+export * from './components/Toast';
 export * from './components/WhenOptions';
 
 // Views

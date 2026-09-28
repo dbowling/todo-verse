@@ -51,6 +51,9 @@
 }
 
 .c-dialog__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   margin: 0;
   padding: rem(10px);
   border: 0;
@@ -62,6 +65,10 @@
 
   &:hover {
     color: hsla(216, 83%, 60%, 1);
+  }
+
+  .c-icon {
+    fill: currentColor;
   }
 }
 

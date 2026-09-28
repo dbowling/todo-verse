@@ -34,8 +34,9 @@ async function openMenu(canvasElement: HTMLElement) {
   await fireEvent.click(canvas.getByLabelText('Developer menu'));
 }
 
-// Scoped to the warning dialog's own action row, since `ModalDialog`'s header close button also reads
-// "Cancel" by default — a bare `within(document.body)` query would see both "Cancel"s.
+// Scoped to the warning dialog's own action row: `ModalDialog`'s header close button is an icon-only
+// button (accessible name "Close"), not a "Cancel" text button, but this stays scoped to avoid any
+// future ambiguity between the two dialog-level "Cancel" controls.
 function withinEraseWarningActions(canvasElement: HTMLElement) {
   const actions = canvasElement.ownerDocument.body.querySelector('.c-erase-warning__actions');
   if (!actions) throw new Error('erase warning dialog not open');

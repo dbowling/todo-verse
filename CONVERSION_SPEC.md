@@ -133,6 +133,9 @@ replaceAll, mergeTag }` for applying changes from another device (see DATA_MODEL
 - `useTagsFilter()` → `{ items, isNoTagMode, isAllTagsMode, isSelected, select, toggle, selectOnly, deselect, clear, enableNoTagMode }`
 - `useClock()` → current `Date`, refreshed every 30s.
 - `useModal()` → `{ modal, openModal, closeModal }`.
+- `useToast()` → `{ toast: {id, message, tone: 'warning' | 'info'} | null, showToast(message, {tone?}), dismissToast(id?) }`.
+  No Ember original. One toast at a time — a new `showToast` call replaces whatever's showing. Rendered by
+  `AppContainer` via `Toast` (`src/components/Toast`), portaled like `ModalDialog`.
 
 `onLocalChange({ action, changes, prev, next })` (a `ThingsProvider` prop) fires once per local action with a
 field-level diff (`diffThingsData`); `syncRef` is an imperative handle mirroring `useThings().sync` for non-React

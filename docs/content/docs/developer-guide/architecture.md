@@ -53,6 +53,18 @@ BEM class names come from the original Ember app this is ported from, and the or
 stories run as tests. See
 [CONVERSION_SPEC.md](https://github.com/dbowling/todo-verse/blob/main/CONVERSION_SPEC.md).
 
+### Drag and drop
+
+Toverse uses dnd-kit (`@dnd-kit/core` and `@dnd-kit/sortable`) for reordering and dragging to sidebar targets and tag filters. `AppDndProvider` (`src/dnd/AppDndProvider.tsx`) wraps the app container with a single `DndContext`, configured with `useSortableSensors()` for touch and mouse support. Lists and the sidebar project section reorder through `useDndMonitor`, filtered by container id. `DndScope` (in `src/dnd/DndScope.tsx`) falls back to a local `DndContext` in standalone Storybook stories.
+
+The drop logic is pure: `resolveDrop` (in [`src/dnd/resolveDrop.ts`](https://github.com/dbowling/todo-verse/blob/main/src/dnd/resolveDrop.ts)) validates and decides what happens when an item is dropped on a target (move to project, schedule, complete, delete, add tag, or reject with a message). `executeDrop` applies the decision through action handlers and UI prompts. Both are unit tested.
+
+Drop targets register with `useDropTarget`, using dnd-kit's droppable behavior. Collision detection prefers the droppable under the pointer; otherwise it falls back to `closestCenter` within the same list container. Drop target ids follow a scheme for disambiguation:
+
+- `sidebar-project:<id>` for sidebar project entries
+- `nav:<view>` for list names (Inbox, Today, etc.)
+- `tag-filter:<tagId>` for tag chips
+
 ## Repository layout
 
 ```
