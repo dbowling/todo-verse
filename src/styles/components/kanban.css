@@ -107,11 +107,6 @@
   opacity: 0.85;
 }
 
-.c-kanban-column.is-current .c-kanban-column__header {
-  color: hsla(216, 83%, 60%, 1);
-  border-bottom-color: hsla(216, 83%, 60%, 0.3);
-}
-
 .c-kanban-column__header {
   position: sticky;
   top: 0;
@@ -173,7 +168,8 @@
   }
 }
 
-.c-kanban-column__show-logbook {
+.c-kanban-column__show-logbook,
+.c-kanban-column__show-more {
   display: block;
   width: 100%;
   margin-top: rem(6px);

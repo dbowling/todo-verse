@@ -16,6 +16,7 @@ import {
 import type { Status, Task, When } from '../../models/types';
 import { useItemSelector, useModal, useTaskEditor, useThings, useToast } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { useGuardedKeyboard } from '../../hooks/useGuardedKeyboard';
 import { useLayout } from '../../hooks/useLayout';
 import { pop } from '../../motion';
 import { AppDndProvider } from '../../dnd';
@@ -123,7 +124,7 @@ export function AppContainer({
   addItemTag,
   children
 }: AppContainerProps) {
-  const { data, view, actions } = useThings();
+  const { data, view, setView, actions } = useThings();
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
   const { modal, openModal, closeModal } = useModal();
@@ -345,6 +346,16 @@ export function AppContainer({
       KeyN: () => createNewTask(),
       'shift+Slash': () => setIsShortcutsDialogOpen(true),
       Backspace: () => deleteSelectedItems()
+    },
+    { enabled: !isEditing }
+  );
+
+  // K1 (VIEWS_SPEC.md §1.6, KB14): ⌘⌥B (Ctrl+Alt+B off-Mac) opens the Board, only while `view.kanban` is
+  // on. `useKeyboard`'s `cmd` modifier already matches `metaKey || ctrlKey`, so one combo string covers
+  // both platforms without checking which OS this is — see `useKeyboard.ts`.
+  useGuardedKeyboard(
+    {
+      'cmd+alt+KeyB': { flag: 'view.kanban', handler: () => setView('board') }
     },
     { enabled: !isEditing }
   );

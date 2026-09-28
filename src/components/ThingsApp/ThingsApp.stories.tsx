@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { sampleData, sampleProject } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { ThingsApp } from './ThingsApp';
@@ -118,28 +118,24 @@ export const MobileUpcoming: Story = {
   }
 };
 
-// K1/K2 (VIEWS_SPEC.md §1.6): the switcher and the board, together, in the real app shell -- not just in
-// isolation (`Components/ViewSwitcher`, `Components/KanbanBoard`). `view.kanban` is opt-in and off by
-// default (FEATURE_FLAGS.md §2), and pinned here via `parameters.flags` rather than the toolbar: the
-// toolbar's per-flag control is addressable in the Storybook UI, but not by a flag key containing a dot
-// through the URL the way `globals.viewport` is above, so a linked-to story needs the flag pinned in code
-// instead. The board itself starts in List mode (`ViewModeProvider`'s default) -- there's no
-// `things`-shaped parameter to start it in Board mode instead, so the play function clicks the switcher
-// to get there, the same way a person would.
-export const TodayBoard: Story = {
+// K1 (VIEWS_SPEC.md §1.6, KB3): the board, in the real app shell -- not just in isolation
+// (`Components/KanbanBoard`). `view.kanban` is opt-in and off by default (FEATURE_FLAGS.md §2), and
+// pinned here via `parameters.flags` rather than the toolbar: the toolbar's per-flag control is
+// addressable in the Storybook UI, but not by a flag key containing a dot through the URL the way
+// `globals.viewport` is above, so a linked-to story needs the flag pinned in code instead. The board is
+// its own sidebar item/view now (no switcher), so `initialView: 'board'` starts there directly.
+export const Board: Story = {
   parameters: {
-    things: { initialData: sampleData, initialView: 'today' } satisfies ThingsStoryParameters,
+    things: { initialData: sampleData, initialView: 'board' } satisfies ThingsStoryParameters,
     flags: { 'view.kanban': true }
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const boardOption = await canvas.findByRole('radio', { name: 'Board' });
-    await userEvent.click(boardOption);
     await waitFor(() => expect(canvas.getByTestId('kanban-column-today')).toBeInTheDocument());
   }
 };
 
-export const MobileTodayBoard: Story = {
-  ...TodayBoard,
+export const MobileBoard: Story = {
+  ...Board,
   globals: { viewport: { value: 'iphone16' } }
 };

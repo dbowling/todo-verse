@@ -20,7 +20,7 @@ import { useOutsideClick } from '../../hooks/useOutsideClick';
 import { Icon } from '../Icon';
 import { ProjectForm } from '../ProjectForm';
 import { TagsFilter } from '../TagsFilter';
-import { ListPlaceholder, type PlaceholderFolder } from '../ListPlaceholder';
+import { ListPlaceholder, folderIconName, type PlaceholderFolder } from '../ListPlaceholder';
 
 // Ports `../app/components/app-main.js` + `../app/templates/components/app-main.hbs`.
 //
@@ -39,12 +39,22 @@ function tagsForView(view: View, data: ThingsData, now: Date): Tag[] {
     return [];
   }
 
+  // K1 (VIEWS_SPEC.md §1.6, KB9): "the header's tags filter narrows every column, as it does a list" —
+  // the board has no single view predicate of its own, so its tag set is the union of the five list
+  // views it groups into columns (Done/Logbook has no tag predicate of its own either, matching how the
+  // Logbook view itself has no tags filter).
   const predicate: Partial<Record<string, (tag: Tag) => boolean>> = {
     inbox: tag => isTagShownInInbox(tag, data, now),
     today: tag => isTagShownInToday(tag, data, now),
     upcoming: tag => isTagShownInUpcoming(tag, data, now),
     anytime: tag => isTagShownInAnytime(tag, data, now),
-    someday: tag => isTagShownInSomeday(tag, data, now)
+    someday: tag => isTagShownInSomeday(tag, data, now),
+    board: tag =>
+      isTagShownInInbox(tag, data, now) ||
+      isTagShownInToday(tag, data, now) ||
+      isTagShownInUpcoming(tag, data, now) ||
+      isTagShownInAnytime(tag, data, now) ||
+      isTagShownInSomeday(tag, data, now)
   };
 
   const fn = predicate[view];
@@ -281,7 +291,7 @@ export function AppMain({
         ) : (
           <div className="c-folder__title">
             <Icon
-              name={folder as Exclude<PlaceholderFolder, 'project'>}
+              name={folderIconName(folder as Exclude<PlaceholderFolder, 'project'>)}
               className={`c-icon c-icon--24 c-icon--${folder}`}
             />
 

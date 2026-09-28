@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent, fn, waitFor } from 'storybook/test';
+import { expect, fireEvent, fn, waitFor, within } from 'storybook/test';
 import { SidebarNav } from './SidebarNav';
 import { Drawer } from '../Drawer';
 import { ItemsList } from '../ItemsList';
@@ -54,6 +54,61 @@ export const ProjectSelected: Story = {
       initialData: sampleData,
       initialView: { project: sampleData.projects[0].id }
     } satisfies ThingsStoryParameters
+  }
+};
+
+// K1 (VIEWS_SPEC.md §1.6, KB3/KB10): "Board" sits after Someday, only while `view.kanban` is on, and is
+// never a drop target (no `useDropTarget` at all — see `BoardNavItem` in `SidebarNav.tsx`).
+export const BoardFlagOn: Story = {
+  parameters: { flags: { 'view.kanban': true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const boardLink = await canvas.findByText('Board');
+    expect(boardLink).toBeInTheDocument();
+    expect(boardLink.closest('.c-sidebar-nav__item')).not.toHaveClass('is-drop-target');
+  }
+};
+
+export const BoardFlagOff: Story = {
+  parameters: { flags: { 'view.kanban': false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.queryByText('Board')).not.toBeInTheDocument();
+  }
+};
+
+// `Drawer` portals its children to `document.body` (see `Drawer.tsx`), outside `canvasElement` — these
+// mobile variants query `document.body` rather than reusing the desktop stories' `play` functions.
+export const BoardFlagOnMobile: Story = {
+  parameters: { flags: { 'view.kanban': true } },
+  globals: { viewport: { value: 'iphone16' } },
+  decorators: [
+    Story => (
+      <Drawer open onClose={fn()}>
+        <Story />
+      </Drawer>
+    )
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    const boardLink = await canvas.findByText('Board');
+    expect(boardLink).toBeInTheDocument();
+  }
+};
+
+export const BoardFlagOffMobile: Story = {
+  parameters: { flags: { 'view.kanban': false } },
+  globals: { viewport: { value: 'iphone16' } },
+  decorators: [
+    Story => (
+      <Drawer open onClose={fn()}>
+        <Story />
+      </Drawer>
+    )
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    expect(canvas.queryByText('Board')).not.toBeInTheDocument();
   }
 };
 

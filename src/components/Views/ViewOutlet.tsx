@@ -9,24 +9,31 @@ import { TodayView } from './TodayView';
 import { UpcomingView } from './UpcomingView';
 import { AnytimeView } from './AnytimeView';
 import { SomedayView } from './SomedayView';
+import { BoardView } from './BoardView';
 import { LogbookView } from './LogbookView';
 import { TrashView } from './TrashView';
 import { ProjectView } from './ProjectView';
 
 // F5 (FEATURE_FLAGS.md §4): "ViewOutlet's view registry accepts an optional flag and falls back to the
-// list form when it's off." K0 scopes an eventual Kanban board to these five views (reachable from the
-// switcher in each of their headers); `logbook`/`trash` have no alternate form and so no entry here at
-// all — `GuardedView` behaves identically to a plain render when `flag`/`Alt` are both absent, so nothing
-// changes today (`Alt` is `undefined` everywhere until K1 ships a board component to plug in).
+// list form when it's off." K1 rework: the Kanban board is no longer a per-list switcher (K0's original
+// plan) — it's its own view/sidebar item (VIEWS_SPEC.md §1.6, KB3), so these five simple views always
+// render their list; `GuardedView`'s guard machinery is reused instead for the `board` case below, where
+// `List` (the fallback when `view.kanban` is off, KB10) is `TodayView` and `Alt` is `BoardView`.
 const SIMPLE_VIEW_REGISTRY: Record<
   'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday',
   ViewRegistryEntry<ComponentType>
 > = {
-  inbox: { flag: 'view.kanban', List: InboxView },
-  today: { flag: 'view.kanban', List: TodayView },
-  upcoming: { flag: 'view.kanban', List: UpcomingView },
-  anytime: { flag: 'view.kanban', List: AnytimeView },
-  someday: { flag: 'view.kanban', List: SomedayView }
+  inbox: { List: InboxView },
+  today: { List: TodayView },
+  upcoming: { List: UpcomingView },
+  anytime: { List: AnytimeView },
+  someday: { List: SomedayView }
+};
+
+const BOARD_REGISTRY_ENTRY: ViewRegistryEntry<ComponentType> = {
+  flag: 'view.kanban',
+  List: TodayView,
+  Alt: BoardView
 };
 
 // Picks the current view (`useThings().view`, replacing the Ember router/`{{outlet}}`) and renders the
@@ -53,6 +60,9 @@ export function ViewOutlet() {
       case 'anytime':
       case 'someday':
         content = <GuardedView {...SIMPLE_VIEW_REGISTRY[view]} />;
+        break;
+      case 'board':
+        content = <GuardedView {...BOARD_REGISTRY_ENTRY} />;
         break;
       case 'logbook':
         content = <LogbookView />;

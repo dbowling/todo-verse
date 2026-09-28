@@ -1,5 +1,6 @@
 import { m } from 'motion/react';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { useFlag } from '../../flags/useFlag';
 import { fade } from '../../motion';
 
 // Ported from `../app/components/shortcuts-dialog.js` + `../app/templates/components/shortcuts-dialog.hbs`.
@@ -16,6 +17,9 @@ export interface ShortcutsDialogProps {
 
 export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
   useKeyboard({ Escape: () => close() });
+  // K1 (VIEWS_SPEC.md §1.6, KB14): only listed while `view.kanban` is on — the shortcut itself
+  // (`AppContainer.tsx`'s `useGuardedKeyboard`) is likewise never registered while it's off.
+  const kanbanOn = useFlag('view.kanban');
 
   return (
     <m.div
@@ -60,6 +64,17 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
                       <kbd className="c-shortcuts__key">?</kbd>
                     </div>
                   </div>
+
+                  {kanbanOn && (
+                    <div className="c-shortcuts__item">
+                      <div className="c-shortcuts__info">Open the Board</div>
+                      <div className="c-shortcuts__keys">
+                        <kbd className="c-shortcuts__key">⌘</kbd>
+                        <kbd className="c-shortcuts__key">⌥</kbd>
+                        <kbd className="c-shortcuts__key">B</kbd>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

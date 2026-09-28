@@ -23,6 +23,7 @@ import {
 } from '../../models/selectors';
 import { compareOrder } from '../../models/order';
 import { useThings } from '../../state';
+import { useFlag } from '../../flags/useFlag';
 import { DndScope, useAppDnd, useDropTarget } from '../../dnd';
 import type { DndData, DropTarget } from '../../dnd';
 import { Icon } from '../Icon';
@@ -49,9 +50,10 @@ function isProjectView(view: View, projectId: string): boolean {
 }
 
 /** The subset of `View` a `NavLink` ever renders — the fixed nav destinations, never `{project}` (that's
- * `SidebarNavProjectItem`) — which happens to line up exactly with `DropTarget`'s non-`project`/`tag`
- * variants, so a `NavLink`'s own `view` doubles as its drop-target type. */
-type NavView = Exclude<View, { project: string }>;
+ * `SidebarNavProjectItem`) or `'board'` (that's `BoardNavItem` — KB6/§1.6: never a drop target) — which
+ * happens to line up exactly with `DropTarget`'s non-`project`/`tag` variants, so a `NavLink`'s own `view`
+ * doubles as its drop-target type. */
+type NavView = Exclude<View, { project: string } | 'board'>;
 
 interface NavLinkProps {
   view: NavView;
@@ -83,6 +85,40 @@ function NavLink({ view, isActive: active, iconName, onSelect, counter, children
       <div className="c-sidebar-nav__text">{children}</div>
 
       {!!counter && <div className="c-sidebar-nav__counter">{counter}</div>}
+    </a>
+  );
+}
+
+// K1 (VIEWS_SPEC.md §1.6, KB3): "Board" sits after Someday, its own icon, only while `view.kanban` is on.
+// Unlike every other `NavLink`, it is deliberately *not* a drop target (KB6/§1.6: "dropping 'onto the
+// board' means nothing") — it doesn't call `useDropTarget` at all, rather than rendering a droppable
+// element and disabling it, so it never appears in `AppDndProvider`'s collision detection either.
+function BoardNavItem({
+  isActive: active,
+  onSelect
+}: {
+  isActive: boolean;
+  onSelect: (view: View) => void;
+}) {
+  const kanbanOn = useFlag('view.kanban');
+  if (!kanbanOn) {
+    return null;
+  }
+
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    onSelect('board');
+  };
+
+  return (
+    <a
+      href="#"
+      className={clsx('c-sidebar-nav__item', { 'is-active': active })}
+      onClick={handleClick}
+    >
+      <Icon name="view-board" className="c-icon c-icon--view-board c-icon--18" />
+
+      <div className="c-sidebar-nav__text">Board</div>
     </a>
   );
 }
@@ -267,6 +303,8 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
         <NavLink view="someday" isActive={view === 'someday'} iconName="someday" onSelect={setView}>
           Someday
         </NavLink>
+
+        <BoardNavItem isActive={view === 'board'} onSelect={setView} />
       </div>
 
       <div className="c-sidebar-nav__section">
