@@ -1,8 +1,11 @@
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
 import { useDndContext } from '@dnd-kit/core';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import type { Item, ThingsData } from '../../models/types';
 import { useItemSelector, useThings } from '../../state';
+import type { DndData } from '../../dnd';
 import { KanbanCard } from '../KanbanBoard/KanbanCard';
 import type { Importance } from './matrixModel';
 
@@ -17,6 +20,12 @@ export interface MatrixCardProps {
   onOpenTask(item: Item): void;
 }
 
+// E3 (VIEWS_SPEC.md §2.6, EM12): the wrapper is also a `useSortable` node (`origin: 'matrix'`) in its
+// cell's `SortableContext` — reorderable within the cell, draggable onto another cell (handled by
+// `EisenhowerMatrix`'s monitor) or onto the sidebar's targets (`resolveDrop`, via `AppDndProvider`). It
+// carries no `target`: the cells are drop zones the matrix resolves itself. Touch long-press comes from
+// the shared sensors (`useSortableSensors`).
+//
 // E2: a matrix card is a `KanbanCard` (same visuals as the board) in a selectable wrapper, with the
 // board's own click/⇧-click/⌘-click selection (K5, KB18) so the I/T/U/A/S/D move keys and the actions bar
 // work on it. Cards carry no `.js-item`, for the reason `KanbanBoard.tsx` gives: `AppMain`'s own ↑/↓
@@ -31,6 +40,12 @@ export function MatrixCard({
 }: MatrixCardProps) {
   const itemSelector = useItemSelector();
   const { setView } = useThings();
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id,
+    data: {
+      source: { itemId: item.id, itemKind: item.kind, origin: 'matrix' }
+    } satisfies DndData
+  });
 
   // See `BoardSortableCard`: defers collapsing a multi-selection to the matching click, so a drag can
   // start with the whole selection intact.
@@ -43,6 +58,9 @@ export function MatrixCard({
   }, [dndContext.active]);
 
   function handleMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+    // `{...listeners}` is what lets dnd-kit's sensor start tracking this drag — its own `onMouseDown`
+    // must still run, so this composes with it explicitly (see `BoardSortableCard`).
+    listeners?.onMouseDown?.(event);
     if (event.shiftKey && itemSelector.hasItems) {
       itemSelector.select(item.id);
     } else if (event.metaKey) {
@@ -76,7 +94,16 @@ export function MatrixCard({
 
   return (
     <div
-      className={clsx('c-kanban-card-wrap', 'c-matrix-card-wrap', selected && 'is-selected')}
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={clsx(
+        'c-kanban-card-wrap',
+        'c-matrix-card-wrap',
+        selected && 'is-selected',
+        isDragging && 'is-dragging'
+      )}
+      {...attributes}
+      {...listeners}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}

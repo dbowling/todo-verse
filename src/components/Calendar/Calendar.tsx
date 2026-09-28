@@ -1,5 +1,6 @@
 import {
   addMonths,
+  isAfter,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
@@ -30,6 +31,8 @@ export interface CalendarProps {
   onSelect(date: Date): void;
   /** Days before this date are not interactive/selectable. */
   minDate?: Date | null;
+  /** Days after this date are not interactive/selectable (E3: an Urgent deadline is today or earlier). */
+  maxDate?: Date | null;
   /** Controlled month being displayed. Defaults to `selected` (or today) when omitted. */
   center?: Date;
   /** Called when the displayed month changes (nav arrows). Required to control `center`. */
@@ -40,6 +43,7 @@ export function Calendar({
   selected,
   onSelect,
   minDate = null,
+  maxDate = null,
   center,
   onCenterChange
 }: CalendarProps) {
@@ -69,6 +73,7 @@ export function Calendar({
   }, [effectiveCenter]);
 
   const minDay = minDate ? startOfDay(minDate) : null;
+  const maxDay = maxDate ? startOfDay(maxDate) : null;
 
   return (
     <div className="ember-power-calendar">
@@ -105,7 +110,9 @@ export function Calendar({
           <div key={week[0].toISOString()} className="ember-power-calendar-row">
             {week.map(day => {
               const isOtherMonth = !isSameMonth(day, effectiveCenter);
-              const isDisabled = minDay !== null && isBefore(day, minDay);
+              const isDisabled =
+                (minDay !== null && isBefore(day, minDay)) ||
+                (maxDay !== null && isAfter(day, maxDay));
 
               return (
                 <div

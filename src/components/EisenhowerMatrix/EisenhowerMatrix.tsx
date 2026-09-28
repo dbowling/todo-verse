@@ -1,16 +1,25 @@
 import clsx from 'clsx';
+import { useDndMonitor, useDroppable, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { Item, ThingsData } from '../../models/types';
-import { useItemSelector } from '../../state';
+import { useItemSelector, useModal, useThings } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { DndScope, useAppDnd } from '../../dnd';
+import type { DndData } from '../../dnd';
+import { ConfirmPrompt } from '../ConfirmPrompt';
 import { useTaskEditorModal } from '../TaskForm';
+import { MatrixDeadlinePrompt } from './MatrixDeadlinePrompt';
 import { MatrixCard } from './MatrixCard';
 import { useMockImportance } from './MockImportanceProvider';
+import { isEmptyPlan, planMatrixDrop } from './matrixDrop';
 import {
   CELL_META,
+  MATRIX_CELL_IDS,
   QUADRANT_IDS,
   groupIntoCells,
   isUrgent,
   type MatrixCellId,
+  type MatrixCells,
   type QuadrantId
 } from './matrixModel';
 
@@ -23,6 +32,13 @@ import {
 // and an Important / Not important header column. Compact (MOBILE_SPEC.md §4): the tray goes on top and
 // the four quadrants stack vertically, each labelled with both axes in its own header (a 2x2 of ~165px
 // cells makes the cards unreadable on a phone). Each cell scrolls on its own past a fixed height.
+//
+// E3 (VIEWS_SPEC.md §2.4, EM12): cards are sortable drag sources in the one `AppDndProvider`
+// (`origin: 'matrix'`, `MatrixCard.tsx`), so they can also be dropped on the sidebar's targets. Each cell
+// is a plain droppable carrying `matrixCell` (never a `target`), and `MatrixDndMonitor` below resolves
+// drops on cells itself — `planMatrixDrop` says what each §2.4 row means, this file asks the questions
+// (confirm to uncommit, deadline picker) and applies the answer: mock importance, plus the real
+// `setItemsDeadline`, together, only once every question is answered. Cancelling changes nothing.
 
 const EMPTY_TEXT: Record<MatrixCellId, string> = {
   do: 'Nothing urgent and important',
@@ -32,10 +48,32 @@ const EMPTY_TEXT: Record<MatrixCellId, string> = {
   unsorted: 'Everything is sorted'
 };
 
+/** Each cell's `SortableContext` id — `collision.ts` reads the `matrix-cell:` prefix to tell a card's own
+ * cell from a foreign one. */
+export function matrixCellContainerId(id: MatrixCellId): string {
+  return `matrix-cell:${id}`;
+}
+
+function cellFromContainerId(containerId: unknown): MatrixCellId | null {
+  if (typeof containerId !== 'string' || !containerId.startsWith('matrix-cell:')) {
+    return null;
+  }
+  const id = containerId.slice('matrix-cell:'.length) as MatrixCellId;
+  return MATRIX_CELL_IDS.includes(id) ? id : null;
+}
+
+function sortableContainerIdOf(data: Record<string, unknown> | null | undefined): unknown {
+  return (data?.sortable as { containerId?: unknown } | undefined)?.containerId;
+}
+
 export interface EisenhowerMatrixProps {
   items: Item[];
   data: ThingsData;
   now: Date;
+  /** Default to `useThings().actions`, mirroring `KanbanBoard`'s own `reorderItems` prop — lets
+   * stand-alone stories pass spies. */
+  reorderItems?(ids: string[]): void;
+  setItemsDeadline?(ids: string[], deadline: Date | null): void;
 }
 
 interface CellProps {
@@ -49,10 +87,15 @@ interface CellProps {
 function MatrixCell({ id, items, data, now, onOpenTask }: CellProps) {
   const { importanceOf } = useMockImportance();
   const meta = CELL_META[id];
+  const { setNodeRef, isOver } = useDroppable({
+    id: `matrix-drop:${id}`,
+    data: { matrixCell: id } satisfies DndData
+  });
 
   return (
     <div
-      className={clsx('c-matrix-cell', `c-matrix-cell--${id}`)}
+      ref={setNodeRef}
+      className={clsx('c-matrix-cell', `c-matrix-cell--${id}`, isOver && 'is-drop-target')}
       data-testid={`matrix-cell-${id}`}
       data-cell-id={id}
     >
@@ -64,28 +107,185 @@ function MatrixCell({ id, items, data, now, onOpenTask }: CellProps) {
         </div>
       </div>
 
-      <div className="c-matrix-cell__body">
-        {items.length === 0 ? (
-          <div className="c-matrix-cell__empty">{EMPTY_TEXT[id]}</div>
-        ) : (
-          items.map(item => (
-            <MatrixCard
-              key={item.id}
-              item={item}
-              data={data}
-              now={now}
-              importance={importanceOf(item.id)}
-              markUrgent={id === 'unsorted' && isUrgent(item, now)}
-              onOpenTask={onOpenTask}
-            />
-          ))
-        )}
-      </div>
+      <SortableContext
+        id={matrixCellContainerId(id)}
+        items={items.map(item => item.id)}
+        strategy={verticalListSortingStrategy}
+      >
+        <div className="c-matrix-cell__body">
+          {items.length === 0 ? (
+            <div className="c-matrix-cell__empty">{EMPTY_TEXT[id]}</div>
+          ) : (
+            items.map(item => (
+              <MatrixCard
+                key={item.id}
+                item={item}
+                data={data}
+                now={now}
+                importance={importanceOf(item.id)}
+                markUrgent={id === 'unsorted' && isUrgent(item, now)}
+                onOpenTask={onOpenTask}
+              />
+            ))
+          )}
+        </div>
+      </SortableContext>
     </div>
   );
 }
 
-export function EisenhowerMatrix({ items, data, now }: EisenhowerMatrixProps) {
+interface MatrixDndMonitorProps {
+  cells: MatrixCells;
+  items: Item[];
+  now: Date;
+  reorderItems(ids: string[]): void;
+  setItemsDeadline(ids: string[], deadline: Date | null): void;
+}
+
+// See `KanbanColumn.tsx`'s `ColumnDndMonitor` for why this lives in its own leaf component:
+// `useDndMonitor` must be a descendant of the `DndContext` it monitors (`AppDndProvider`'s, or
+// `DndScope`'s stand-alone one), not an ancestor of it.
+function MatrixDndMonitor({
+  cells,
+  items,
+  now,
+  reorderItems,
+  setItemsDeadline
+}: MatrixDndMonitorProps) {
+  const app = useAppDnd();
+  const { importanceOf, setImportance } = useMockImportance();
+  const { openModal, closeModal } = useModal();
+
+  function moveToCell(ids: string[], to: MatrixCellId) {
+    const moving = items.filter(item => ids.includes(item.id));
+    const plan = planMatrixDrop(moving, to, importanceOf, now);
+    if (isEmptyPlan(plan)) {
+      return;
+    }
+
+    // Both writes happen together, after the last question: the importance change and the deadline
+    // the drop needed (`later`/`urgent`) are one user action (EM12: "one record update").
+    function apply(deadline?: Date | null) {
+      if (plan.deadline && deadline !== undefined) {
+        setItemsDeadline(plan.deadline.ids, deadline);
+      }
+      if (Object.keys(plan.importance).length > 0) {
+        setImportance(plan.importance);
+      }
+    }
+
+    function askDeadline() {
+      const { deadline } = plan;
+      if (!deadline) {
+        apply();
+        return;
+      }
+      openModal({
+        title: 'Deadline',
+        body: (
+          <MatrixDeadlinePrompt
+            kind={deadline.kind}
+            now={now}
+            canClear={deadline.kind === 'later' ? deadline.canClear : undefined}
+            setDeadline={date => {
+              apply(date);
+              closeModal();
+            }}
+          />
+        )
+      });
+    }
+
+    if (plan.uncommitIds.length > 0) {
+      const uncommitting = moving.filter(item => plan.uncommitIds.includes(item.id));
+      const label =
+        uncommitting.length === 1
+          ? `'${uncommitting[0].name || (uncommitting[0].kind === 'project' ? 'New project' : 'New To-Do')}'`
+          : `${uncommitting.length} items`;
+      openModal({
+        title: 'Uncommit',
+        body: (
+          <ConfirmPrompt
+            message={`Uncommit ${label}? Moving it to Not important means it is no longer a commitment.`}
+            confirmLabel="Uncommit"
+            onConfirm={() => {
+              // Close first: `askDeadline` may open the next dialog in its place.
+              closeModal();
+              askDeadline();
+            }}
+            onCancel={closeModal}
+          />
+        )
+      });
+      return;
+    }
+
+    askDeadline();
+  }
+
+  function reorderWithinCell(cell: MatrixCellId, activeId: string, overId: string) {
+    // VIEWS_SPEC.md §2.5: committed items stay ahead of uncommitted ones, so a card can't be dropped
+    // across that line (it would only ever snap back — the cell always sorts committed first).
+    if ((importanceOf(activeId) === 'committed') !== (importanceOf(overId) === 'committed')) {
+      return;
+    }
+    const ids = cells[cell].map(item => item.id);
+    const oldIndex = ids.indexOf(activeId);
+    const newIndex = ids.indexOf(overId);
+    if (oldIndex === -1 || newIndex === -1) {
+      return;
+    }
+    reorderItems(arrayMove(ids, oldIndex, newIndex));
+  }
+
+  useDndMonitor({
+    onDragEnd(event: DragEndEvent) {
+      const { active, over } = event;
+      const source = (active.data.current as DndData | undefined)?.source;
+      if (source?.origin !== 'matrix' || !over) {
+        return;
+      }
+
+      const overData = over.data.current as DndData | undefined;
+      if (overData?.target) {
+        // Dropped on a sidebar/tag target: `AppDndProvider`'s `resolveDrop` handles it.
+        return;
+      }
+
+      const activeCell = cellFromContainerId(sortableContainerIdOf(active.data.current));
+      const overCell =
+        (overData?.matrixCell as MatrixCellId | undefined) ??
+        cellFromContainerId(sortableContainerIdOf(over.data.current));
+      if (!activeCell || !overCell) {
+        return;
+      }
+
+      if (overCell === activeCell) {
+        if (active.id !== over.id && overData?.matrixCell === undefined) {
+          reorderWithinCell(activeCell, String(active.id), String(over.id));
+        }
+        return;
+      }
+
+      const known = new Set(items.map(item => item.id));
+      const dragIds = (app?.dragIds.length ? app.dragIds : [String(active.id)]).filter(id =>
+        known.has(id)
+      );
+      moveToCell(dragIds, overCell);
+    }
+  });
+
+  return null;
+}
+
+export function EisenhowerMatrix({
+  items,
+  data,
+  now,
+  reorderItems,
+  setItemsDeadline
+}: EisenhowerMatrixProps) {
+  const { actions } = useThings();
   const { importanceOf } = useMockImportance();
   const itemSelector = useItemSelector();
 
@@ -130,39 +330,49 @@ export function EisenhowerMatrix({ items, data, now }: EisenhowerMatrixProps) {
   );
 
   return (
-    <div className="c-matrix" data-testid="eisenhower-matrix">
-      <div className="c-matrix__tray">
-        <MatrixCell
-          id="unsorted"
-          items={cells.unsorted}
-          data={data}
+    <DndScope>
+      <div className="c-matrix" data-testid="eisenhower-matrix">
+        <MatrixDndMonitor
+          cells={cells}
+          items={items}
           now={now}
-          onOpenTask={openTask}
+          reorderItems={reorderItems ?? actions.reorderItems}
+          setItemsDeadline={setItemsDeadline ?? actions.setItemsDeadline}
         />
+
+        <div className="c-matrix__tray">
+          <MatrixCell
+            id="unsorted"
+            items={cells.unsorted}
+            data={data}
+            now={now}
+            onOpenTask={openTask}
+          />
+        </div>
+
+        <div className="c-matrix__grid">
+          <div className="c-matrix__axis c-matrix__axis--corner" aria-hidden="true" />
+          <div className="c-matrix__axis c-matrix__axis--column" aria-hidden="true">
+            Urgent
+          </div>
+          <div className="c-matrix__axis c-matrix__axis--column" aria-hidden="true">
+            Not urgent
+          </div>
+
+          <div className="c-matrix__axis c-matrix__axis--row" aria-hidden="true">
+            Important
+          </div>
+          {quadrant('do')}
+          {quadrant('schedule')}
+
+          <div className="c-matrix__axis c-matrix__axis--row" aria-hidden="true">
+            Not important
+          </div>
+          {quadrant('delegate')}
+          {quadrant('eliminate')}
+        </div>
       </div>
-
-      <div className="c-matrix__grid">
-        <div className="c-matrix__axis c-matrix__axis--corner" aria-hidden="true" />
-        <div className="c-matrix__axis c-matrix__axis--column" aria-hidden="true">
-          Urgent
-        </div>
-        <div className="c-matrix__axis c-matrix__axis--column" aria-hidden="true">
-          Not urgent
-        </div>
-
-        <div className="c-matrix__axis c-matrix__axis--row" aria-hidden="true">
-          Important
-        </div>
-        {quadrant('do')}
-        {quadrant('schedule')}
-
-        <div className="c-matrix__axis c-matrix__axis--row" aria-hidden="true">
-          Not important
-        </div>
-        {quadrant('delegate')}
-        {quadrant('eliminate')}
-      </div>
-    </div>
+    </DndScope>
   );
 }
 
