@@ -2,6 +2,7 @@ import { inboxItems } from '../../models/selectors';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
+import { EisenhowerMatrix, useIsMatrixShown } from '../EisenhowerMatrix';
 import { ItemsList } from '../ItemsList';
 import { ViewSwitcherSlot } from './ViewSwitcherSlot';
 import { sortByOrder } from './viewHelpers';
@@ -13,10 +14,22 @@ export function InboxView() {
   const { data, now } = useThings();
   const items = inboxItems(data, now);
   const filtered = useFilterByTags(items);
+  const matrixShown = useIsMatrixShown('inbox');
 
+  // E2: see `TodayView.tsx` — the matrix replaces the list when the toggle says so.
   return (
-    <AppMain folder="inbox" hasContent={items.length > 0} switcherSlot={<ViewSwitcherSlot />}>
-      {selectBetween => <ItemsList items={sortByOrder(filtered)} selectBetween={selectBetween} />}
+    <AppMain
+      folder="inbox"
+      hasContent={items.length > 0 || matrixShown}
+      switcherSlot={<ViewSwitcherSlot />}
+    >
+      {selectBetween =>
+        matrixShown ? (
+          <EisenhowerMatrix items={filtered} data={data} now={now} />
+        ) : (
+          <ItemsList items={sortByOrder(filtered)} selectBetween={selectBetween} />
+        )
+      }
     </AppMain>
   );
 }

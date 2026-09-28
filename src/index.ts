@@ -36,6 +36,7 @@ export * from './components/DeadlineInfo';
 export * from './components/DeadlineOptions';
 export * from './components/DragPreview';
 export * from './components/Drawer';
+export * from './components/EisenhowerMatrix';
 export * from './components/ItemsList';
 export * from './components/ItemsProject';
 export * from './components/ItemsTask';

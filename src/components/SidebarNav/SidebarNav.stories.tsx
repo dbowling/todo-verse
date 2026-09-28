@@ -112,6 +112,58 @@ export const BoardFlagOffMobile: Story = {
   }
 };
 
+// E2 (VIEWS_SPEC.md §2.6, EM11): "Matrix" sits after Board, only while `view.eisenhower` is on, and is
+// never a drop target (no `useDropTarget` — see `MatrixNavItem` in `SidebarNav.tsx`).
+export const MatrixFlagOn: Story = {
+  parameters: { flags: { 'view.eisenhower': true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const matrixLink = await canvas.findByText('Matrix');
+    expect(matrixLink).toBeInTheDocument();
+    expect(matrixLink.closest('.c-sidebar-nav__item')).not.toHaveClass('is-drop-target');
+  }
+};
+
+export const MatrixFlagOff: Story = {
+  parameters: { flags: { 'view.eisenhower': false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.queryByText('Matrix')).not.toBeInTheDocument();
+  }
+};
+
+export const MatrixFlagOnMobile: Story = {
+  parameters: { flags: { 'view.eisenhower': true } },
+  globals: { viewport: { value: 'iphone16' } },
+  decorators: [
+    Story => (
+      <Drawer open onClose={fn()}>
+        <Story />
+      </Drawer>
+    )
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    expect(await canvas.findByText('Matrix')).toBeInTheDocument();
+  }
+};
+
+export const MatrixFlagOffMobile: Story = {
+  parameters: { flags: { 'view.eisenhower': false } },
+  globals: { viewport: { value: 'iphone16' } },
+  decorators: [
+    Story => (
+      <Drawer open onClose={fn()}>
+        <Story />
+      </Drawer>
+    )
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    expect(canvas.queryByText('Matrix')).not.toBeInTheDocument();
+  }
+};
+
 export const NoProjects: Story = {
   parameters: {
     things: {

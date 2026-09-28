@@ -5,8 +5,10 @@ import {
   projectProgress
 } from '../../models/selectors';
 import { useThings } from '../../state';
+import { matrixListItems } from '../EisenhowerMatrix/matrixItems';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
+import { EisenhowerMatrix, useIsMatrixShown } from '../EisenhowerMatrix';
 import { ItemsList } from '../ItemsList';
 import { ProgressPie } from '../ProgressPie';
 import { ViewSwitcherSlot } from './ViewSwitcherSlot';
@@ -21,44 +23,54 @@ export function AnytimeView() {
 
   const noProjectTasks = useFilterByTags(view.noProjectTasks);
   const anytimeProjects = sortByOrder(view.anytimeProjects);
+  const matrixShown = useIsMatrixShown('anytime');
+  const matrixItems = useFilterByTags(matrixListItems('anytime', data, now));
 
   return (
-    <AppMain folder="anytime" hasContent={view.hasContent} switcherSlot={<ViewSwitcherSlot />}>
-      {selectBetween => (
-        <>
-          <div className="c-folder__group">
-            <ItemsList items={sortByOrder(noProjectTasks)} selectBetween={selectBetween} />
-          </div>
+    <AppMain
+      folder="anytime"
+      hasContent={view.hasContent || matrixShown}
+      switcherSlot={<ViewSwitcherSlot />}
+    >
+      {selectBetween =>
+        matrixShown ? (
+          <EisenhowerMatrix items={matrixItems} data={data} now={now} />
+        ) : (
+          <>
+            <div className="c-folder__group">
+              <ItemsList items={sortByOrder(noProjectTasks)} selectBetween={selectBetween} />
+            </div>
 
-          {anytimeProjects.map(project => {
-            const tasks = getProjectTasks(data, project.id).filter(task =>
-              isTaskShownInAnytime(task, data, now)
-            );
+            {anytimeProjects.map(project => {
+              const tasks = getProjectTasks(data, project.id).filter(task =>
+                isTaskShownInAnytime(task, data, now)
+              );
 
-            return (
-              <div className="c-folder__group" key={project.id}>
-                <div
-                  className="c-folder__group-title c-folder__project-link"
-                  role="link"
-                  tabIndex={0}
-                  onClick={() => setView({ project: project.id })}
-                >
-                  <div className="c-folder__group-title-inner">
-                    <ProgressPie
-                      className="c-folder__group-icon c-folder__group-icon--project"
-                      progress={projectProgress(project, data)}
-                    />
+              return (
+                <div className="c-folder__group" key={project.id}>
+                  <div
+                    className="c-folder__group-title c-folder__project-link"
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => setView({ project: project.id })}
+                  >
+                    <div className="c-folder__group-title-inner">
+                      <ProgressPie
+                        className="c-folder__group-icon c-folder__group-icon--project"
+                        progress={projectProgress(project, data)}
+                      />
 
-                    <div className="c-folder__group-text">{project.name}</div>
+                      <div className="c-folder__group-text">{project.name}</div>
+                    </div>
                   </div>
-                </div>
 
-                <ItemsListForTasks tasks={tasks} selectBetween={selectBetween} />
-              </div>
-            );
-          })}
-        </>
-      )}
+                  <ItemsListForTasks tasks={tasks} selectBetween={selectBetween} />
+                </div>
+              );
+            })}
+          </>
+        )
+      }
     </AppMain>
   );
 }

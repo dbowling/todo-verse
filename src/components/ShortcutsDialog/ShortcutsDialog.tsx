@@ -20,6 +20,8 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
   // K1 (VIEWS_SPEC.md §1.6, KB14): only listed while `view.kanban` is on — the shortcut itself
   // (`AppContainer.tsx`'s `useGuardedKeyboard`) is likewise never registered while it's off.
   const kanbanOn = useFlag('view.kanban');
+  // E2 (VIEWS_SPEC.md §2.6, EM10): likewise for ⌘⌥M, the List / Matrix toggle.
+  const eisenhowerOn = useFlag('view.eisenhower');
 
   return (
     <m.div
@@ -72,6 +74,17 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
                         <kbd className="c-shortcuts__key">⌘</kbd>
                         <kbd className="c-shortcuts__key">⌥</kbd>
                         <kbd className="c-shortcuts__key">B</kbd>
+                      </div>
+                    </div>
+                  )}
+
+                  {eisenhowerOn && (
+                    <div className="c-shortcuts__item">
+                      <div className="c-shortcuts__info">Toggle List / Matrix</div>
+                      <div className="c-shortcuts__keys">
+                        <kbd className="c-shortcuts__key">⌘</kbd>
+                        <kbd className="c-shortcuts__key">⌥</kbd>
+                        <kbd className="c-shortcuts__key">M</kbd>
                       </div>
                     </div>
                   )}

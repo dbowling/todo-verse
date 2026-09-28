@@ -50,10 +50,10 @@ function isProjectView(view: View, projectId: string): boolean {
 }
 
 /** The subset of `View` a `NavLink` ever renders — the fixed nav destinations, never `{project}` (that's
- * `SidebarNavProjectItem`) or `'board'` (that's `BoardNavItem` — KB6/§1.6: never a drop target) — which
+ * `SidebarNavProjectItem`) or `'board'`/`'matrix'` (that's `BoardNavItem`/`MatrixNavItem` — KB6/§1.6: never a drop target) — which
  * happens to line up exactly with `DropTarget`'s non-`project`/`tag` variants, so a `NavLink`'s own `view`
  * doubles as its drop-target type. */
-type NavView = Exclude<View, { project: string } | 'board'>;
+type NavView = Exclude<View, { project: string } | 'board' | 'matrix'>;
 
 interface NavLinkProps {
   view: NavView;
@@ -119,6 +119,38 @@ function BoardNavItem({
       <Icon name="view-board" className="c-icon c-icon--view-board c-icon--18" />
 
       <div className="c-sidebar-nav__text">Board</div>
+    </a>
+  );
+}
+
+// E2 (VIEWS_SPEC.md §2.6, EM11): "Matrix" sits after Board, its own icon, only while `view.eisenhower` is
+// on. Like Board it is deliberately not a drop target ("dropping onto the matrix" means nothing).
+function MatrixNavItem({
+  isActive: active,
+  onSelect
+}: {
+  isActive: boolean;
+  onSelect: (view: View) => void;
+}) {
+  const eisenhowerOn = useFlag('view.eisenhower');
+  if (!eisenhowerOn) {
+    return null;
+  }
+
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    onSelect('matrix');
+  };
+
+  return (
+    <a
+      href="#"
+      className={clsx('c-sidebar-nav__item', { 'is-active': active })}
+      onClick={handleClick}
+    >
+      <Icon name="view-matrix" className="c-icon c-icon--view-matrix c-icon--18" />
+
+      <div className="c-sidebar-nav__text">Matrix</div>
     </a>
   );
 }
@@ -305,6 +337,8 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
         </NavLink>
 
         <BoardNavItem isActive={view === 'board'} onSelect={setView} />
+
+        <MatrixNavItem isActive={view === 'matrix'} onSelect={setView} />
       </div>
 
       <div className="c-sidebar-nav__section">

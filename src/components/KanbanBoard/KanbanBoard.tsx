@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import type { Item, ThingsData } from '../../models/types';
-import { useItemSelector, useModal, useTaskEditor, useThings } from '../../state';
+import type { ThingsData } from '../../models/types';
+import { useItemSelector, useThings } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useLayout } from '../../hooks/useLayout';
 import { DndScope } from '../../dnd';
-import { TaskForm } from '../TaskForm';
+import { useTaskEditorModal } from '../TaskForm';
 import { KanbanColumn, COLUMN_META } from './KanbanColumn';
 import type { BoardColumn, BoardColumnId } from './boardColumns';
 
@@ -39,61 +39,14 @@ export function KanbanBoard({ columns, data, now, reorderItems }: KanbanBoardPro
   const doReorderItems = reorderItems ?? actions.reorderItems;
   const { compact } = useLayout();
   const itemSelector = useItemSelector();
-  const taskEditor = useTaskEditor();
-  const { openModal, closeModal } = useModal();
   const [activeTab, setActiveTab] = useState<BoardColumnId>(columns[0]?.id ?? 'inbox');
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const columnRefs = useRef<Partial<Record<BoardColumnId, HTMLDivElement>>>({});
 
-  // K5 (VIEWS_SPEC.md §1.4, KB18): "double-click or Enter opens the item" -- Enter is already handled
-  // app-wide (`AppMain`'s own Enter keyup handler, which this view's `AppMain` wraps around
-  // `KanbanBoard`, calls `taskEditor.edit(task)` for the last-selected item exactly like a list row
-  // would). There's no list row here for the task editor to swap into in place, though, so this watches
-  // `taskEditor.task` and opens it in the shared modal instead -- a popover on desktop, a sheet on
-  // compact (`ModalDialog`'s existing responsive split) -- covering both that global Enter handler and
-  // `BoardSortableCard`'s own double-click (which only calls `taskEditor.edit`, the same as Enter).
-  const openTaskIdRef = useRef<string | null>(null);
-
-  function commitAndCloseTaskEditor() {
-    const draft = taskEditor.task;
-    if (draft) {
-      // Only the fields that actually changed, like `ItemsTask`'s own `stopEditing` -- see its comment.
-      const patch = taskEditor.changes();
-      if (Object.keys(patch).length > 0) {
-        actions.updateTask(draft.id, patch);
-      }
-    }
-    taskEditor.clear();
-    closeModal();
-  }
-
-  useEffect(() => {
-    const task = taskEditor.task;
-    if (!task) {
-      openTaskIdRef.current = null;
-      return;
-    }
-    if (!columns.some(column => column.items.some(item => item.id === task.id))) {
-      // Not one of this board's items -- opened from elsewhere (a list), not this component's concern.
-      return;
-    }
-    if (openTaskIdRef.current === task.id) {
-      // Already showing this task's modal.
-      return;
-    }
-    openTaskIdRef.current = task.id;
-    openModal({
-      title: task.name || 'New To-Do',
-      body: <TaskForm stopEditing={commitAndCloseTaskEditor} />
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskEditor.task?.id]);
-
-  function openTask(item: Item) {
-    if (item.kind === 'task') {
-      taskEditor.edit(item);
-    }
-  }
+  // K5 (VIEWS_SPEC.md §1.4, KB18): "double-click or Enter opens the item" -- see `useTaskEditorModal`.
+  const openTask = useTaskEditorModal(taskId =>
+    columns.some(column => column.items.some(item => item.id === taskId))
+  );
 
   // KB18: "↑/↓ move the selection within a column" -- unlike `AppMain`'s own arrow-key handling (a
   // single flat `.js-item` list), the board has several independent lists, so this looks up which

@@ -10,6 +10,7 @@ import { UpcomingView } from './UpcomingView';
 import { AnytimeView } from './AnytimeView';
 import { SomedayView } from './SomedayView';
 import { BoardView } from './BoardView';
+import { MatrixView } from './MatrixView';
 import { LogbookView } from './LogbookView';
 import { TrashView } from './TrashView';
 import { ProjectView } from './ProjectView';
@@ -34,6 +35,14 @@ const BOARD_REGISTRY_ENTRY: ViewRegistryEntry<ComponentType> = {
   flag: 'view.kanban',
   List: TodayView,
   Alt: BoardView
+};
+
+// E2 (VIEWS_SPEC.md §2.6, EM11): the matrix view, gated the same way — `view.eisenhower` off falls back to
+// `TodayView`.
+const MATRIX_REGISTRY_ENTRY: ViewRegistryEntry<ComponentType> = {
+  flag: 'view.eisenhower',
+  List: TodayView,
+  Alt: MatrixView
 };
 
 // Picks the current view (`useThings().view`, replacing the Ember router/`{{outlet}}`) and renders the
@@ -63,6 +72,9 @@ export function ViewOutlet() {
         break;
       case 'board':
         content = <GuardedView {...BOARD_REGISTRY_ENTRY} />;
+        break;
+      case 'matrix':
+        content = <GuardedView {...MATRIX_REGISTRY_ENTRY} />;
         break;
       case 'logbook':
         content = <LogbookView />;
