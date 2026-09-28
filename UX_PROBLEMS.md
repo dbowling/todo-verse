@@ -77,3 +77,17 @@ have no key; the actions bar covers them.
 - Dismiss the drawer on drag start but show a dismissible badge at the top of the list naming the dragged item and offering quick targets.
 
 **Needs:** owner decision on whether a refinement is worth tackling or if the current workaround is acceptable.
+
+## UX-5: A task made urgent in the matrix doesn't join Today
+
+**What happens.** Dragging a task into **Do** (urgent and important) asks for a deadline; picking today sets the
+deadline, but the task's schedule is untouched, so it doesn't appear in **Today**. The owner expects a task that is
+urgent today to be in Today.
+
+**Ideas for refinement.**
+
+- When a matrix drop sets a deadline of today (or earlier) on an item that isn't in Today, also schedule it for
+  Today (`when = 'today'`) in the same update.
+- Or, more broadly: items due today always show in Today (a DATA_MODEL §2.1 view-membership change).
+
+**Needs:** a fix in a later task (logged 2026-09-28, not scheduled yet); decide between the two ideas.
