@@ -1,10 +1,13 @@
 # Runs `mise run check` (CLAUDE.md's definition of done) on every push and pull request: typecheck, unit and
 # story tests, the built-Storybook story check (ROADMAP Q1), format, go test and the pb-types.ts drift check.
+# The slow real-PocketBase integration tests run in their own job, only for pull requests, pushes to main and
+# manual runs, so work-in-progress branch pushes stay fast.
 name: 'Check'
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   check:
@@ -24,6 +27,27 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: mise run check
+
+  # `npm run test:int`: src/**/*.int.test.ts against a real PocketBase that each file builds and starts
+  # (src/sync/test/pbServer.ts). Mark this job as a required check on main in branch protection so a PR can't
+  # merge with it red.
+  integration:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v6
+      # Node runs Vitest; Go builds the PocketBase backend binary the tests start.
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: 'node go'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npm run test:int
 
   # Builds the Hugo docs site (docs/) with warnings as errors, so a broken internal link or a theme
   # deprecation fails CI. The site isn't deployed yet.

@@ -14,16 +14,29 @@ weight: 2
 
 ## Checks and tests
 
-| Command                        | What it does                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------- |
-| `npm run typecheck`            | `tsc --noEmit` on the app and the Node config                                   |
-| `npm test`                     | `vitest run`: unit tests and every story, headless, once                        |
-| `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic) |
-| `npm run format`               | Prettier, write mode (an editor hook usually does this for you)                 |
-| `npm run format:check`         | Prettier, check mode                                                            |
+| Command                        | What it does                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `npm run typecheck`            | `tsc --noEmit` on the app and the Node config                                      |
+| `npm test`                     | Vitest `unit` and `storybook` projects: unit tests and every story, headless, once |
+| `npm run test:int`             | Vitest `integration` project: sync tests against a real PocketBase (slow)          |
+| `npm run test:all`             | All three Vitest projects                                                          |
+| `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic)    |
+| `npm run format`               | Prettier, write mode (an editor hook usually does this for you)                    |
+| `npm run format:check`         | Prettier, check mode                                                               |
 
 `mise run check` runs all of these, plus `go test ./...` in `backend/` and a check that the generated
 `src/sync/pb-types.ts` is up to date. **A change is done when `mise run check` passes.**
+
+`mise run check` leaves out `npm run test:int`, the integration tests that build the backend and start a real
+PocketBase, to keep the everyday loop fast. `mise run check:full` runs `check` and then `test:int`.
+
+## Continuous integration
+
+The [Check workflow](https://github.com/dbowling/todo-verse/blob/main/.github/workflows/check.yml) runs
+`mise run check` on every push and pull request, and the docs build. Its `integration` job runs
+`npm run test:int` only on pull requests, pushes to `main` and manual runs (**Run workflow** in GitHub
+Actions), so pushes to a branch without a pull request stay fast. Make `integration` a required status check
+on `main` so a pull request can't merge while it's failing.
 
 ## Backend
 

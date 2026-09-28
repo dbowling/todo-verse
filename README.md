@@ -29,13 +29,15 @@ npm ci
 
 ## Commands
 
-| Command                        | What it does                                                                                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `mise run check`               | Everything that gates a task as done: typecheck, tests, built-Storybook story check, format check, Go tests, and the generated-types drift check |
-| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                                                                           |
-| `npm run storybook`            | Storybook (http://localhost:6006), in-memory data, no backend needed                                                                             |
-| `npm test`                     | `vitest run` — unit tests and every story, headless, once                                                                                        |
-| `npm run test:storybook-build` | Build Storybook, then render every story from the build in headless Chromium (what Chromatic sees)                                               |
+| Command                        | What it does                                                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run check`               | Everything that gates a task as done: typecheck, unit and story tests, built-Storybook story check, format check, Go tests, and the generated-types drift check |
+| `mise run check:full`          | `check` plus the real-PocketBase integration tests (what CI runs on pull requests and `main`)                                                                   |
+| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                                                                                          |
+| `npm run storybook`            | Storybook (http://localhost:6006), in-memory data, no backend needed                                                                                            |
+| `npm test`                     | Vitest `unit` + `storybook` projects: unit tests and every story, headless, once                                                                                |
+| `npm run test:int`             | Vitest `integration` project: `src/**/*.int.test.ts` against a real PocketBase                                                                                  |
+| `npm run test:storybook-build` | Build Storybook, then render every story from the build in headless Chromium (what Chromatic sees)                                                              |
 
 ## Documentation
 

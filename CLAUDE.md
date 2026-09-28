@@ -42,25 +42,31 @@ which stay at the root as the source of truth.
 
 ## Commands
 
-| Command                        | When                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------- |
-| `npm run storybook`            | Building/previewing a component in isolation, in-memory data, no backend        |
-| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded          |
-| `npm run tauri dev`            | Mac app against the same local PocketBase (see `src-tauri/CLAUDE.md`)           |
-| `npm run tauri build`          | Release `.app`/`.dmg` (see `src-tauri/CLAUDE.md`)                               |
-| `mise run backend`             | PocketBase only (`go run . serve`)                                              |
-| `mise run seed`                | Load dev superuser/user + fixtures into the local PocketBase                    |
-| `mise run reset`               | Wipe local PocketBase data, then reseed                                         |
-| `mise run typegen`             | Regenerate `src/sync/pb-types.ts` from the schema                               |
-| `npm run typecheck`            | `tsc --noEmit` on the app, plus `tsconfig.node.json`                            |
-| `npm test`                     | `vitest run` — unit tests and every story, headless, once (no watch)            |
-| `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic) |
-| `npm run format`               | Prettier write (rarely needed manually — see the PostToolUse hook below)        |
-| `mise run check`               | **Everything above that gates a task as done.** Run this before reporting done  |
-| `mise run docs:serve`          | Docs site with live reload on http://localhost:1313                             |
-| `mise run docs:build`          | Build the docs site into `docs/public`; fails on warnings and broken links (CI) |
+| Command                        | When                                                                                            |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `npm run storybook`            | Building/previewing a component in isolation, in-memory data, no backend                        |
+| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                          |
+| `npm run tauri dev`            | Mac app against the same local PocketBase (see `src-tauri/CLAUDE.md`)                           |
+| `npm run tauri build`          | Release `.app`/`.dmg` (see `src-tauri/CLAUDE.md`)                                               |
+| `mise run backend`             | PocketBase only (`go run . serve`)                                                              |
+| `mise run seed`                | Load dev superuser/user + fixtures into the local PocketBase                                    |
+| `mise run reset`               | Wipe local PocketBase data, then reseed                                                         |
+| `mise run typegen`             | Regenerate `src/sync/pb-types.ts` from the schema                                               |
+| `npm run typecheck`            | `tsc --noEmit` on the app, plus `tsconfig.node.json`                                            |
+| `npm test`                     | Vitest `unit` + `storybook` projects: unit tests and every story, headless, once                |
+| `npm run test:int`             | Vitest `integration` project: `src/**/*.int.test.ts` against a real PocketBase                  |
+| `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic)                 |
+| `npm run format`               | Prettier write (rarely needed manually — see the PostToolUse hook below)                        |
+| `mise run check`               | **Everything above that gates a task as done**, except `test:int`. Run it before reporting done |
+| `mise run check:full`          | `check` plus `test:int`: what CI runs on a pull request                                         |
+| `mise run docs:serve`          | Docs site with live reload on http://localhost:1313                                             |
+| `mise run docs:build`          | Build the docs site into `docs/public`; fails on warnings and broken links (CI)                 |
 
-**Definition of done: `mise run check` passes.**
+**Definition of done: `mise run check` passes.** It skips the slow real-PocketBase integration tests so the
+working loop stays fast; CI's `integration` job runs them on every pull request and on `main`. Before reporting
+a PR ready or merging it, that job must be green: in the desktop app, wait for its CI event after opening the PR
+(don't poll); in a terminal session, use `gh pr checks <pr> --watch`. Run `npm run test:int` locally when you
+change `src/sync/` or `backend/` and want the answer sooner.
 
 ## Conventions
 
