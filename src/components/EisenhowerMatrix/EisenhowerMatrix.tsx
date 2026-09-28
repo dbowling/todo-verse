@@ -206,7 +206,9 @@ function MatrixDndMonitor({
         title: 'Uncommit',
         body: (
           <ConfirmPrompt
-            message={`Uncommit ${label}? Moving it to Not important means it is no longer a commitment.`}
+            message={`Uncommit ${label}? Moving it ${
+              to === 'unsorted' ? 'back to Unsorted' : 'to Not important'
+            } means it is no longer a commitment.`}
             confirmLabel="Uncommit"
             onConfirm={() => {
               // Close first: `askDeadline` may open the next dialog in its place.
