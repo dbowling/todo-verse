@@ -6,13 +6,16 @@ import type { Variants } from 'motion/react';
 import clsx from 'clsx';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { durations, easings, fade } from '../../motion';
+import { Icon } from '../Icon';
 
 // New in batch a (`MOBILE_SPEC.md` §3, "Shared building blocks"). A bottom sheet: portal, scrim, an
-// optional title row with a Done/Cancel button, pinned to the bottom, `max-height: 85dvh`, rounded top
-// corners, `padding-bottom: env(safe-area-inset-bottom)`. Closes on scrim tap or Escape, traps focus.
-// No drag-to-dismiss in v1. Mirrors `ModalDialog`'s props (`title`/`closeTitle`/`close`/`children`) so
-// `ModalDialog` can render one of these on compact (see `ModalDialog.tsx`), and so `ResponsivePopover`
-// can render one for its compact presentation.
+// optional title row with a Done/Cancel text button (or, opt-in via `closeIcon`, an icon (X) close
+// button), pinned to the bottom, `max-height: 85dvh`, rounded top corners, `padding-bottom:
+// env(safe-area-inset-bottom)`. Closes on scrim tap or Escape, traps focus. No drag-to-dismiss in v1.
+// Mirrors `ModalDialog`'s props (`title`/`closeTitle`/`close`/`children`) so `ModalDialog` can render
+// one of these on compact (see `ModalDialog.tsx`, which passes `closeIcon` so its confirmation dialogs
+// don't show two "Cancel" buttons), and so `ResponsivePopover` can render one for its compact
+// presentation (keeping the text button).
 //
 // Track M (M3): the scrim and inner panel are `m.div`s with `exit` variants; this component doesn't
 // own `open`/`AnimatePresence` itself — whichever caller conditionally mounts a `Sheet` (`ModalDialog`,
@@ -29,6 +32,10 @@ const sheetSlide: Variants = {
 export interface SheetProps {
   title?: ReactNode;
   closeTitle?: string;
+  /** When true, the title row's close button is an icon (X) button instead of `closeTitle`/"Done"
+   * text — used by `ModalDialog` so its confirmation dialogs don't show two "Cancel" buttons.
+   * `ResponsivePopover`'s sheets leave this unset and keep their text "Done" button. */
+  closeIcon?: boolean;
   /** Invoked when the scrim is tapped, Escape is pressed, or the title row's button is activated. */
   close: () => void;
   children?: ReactNode;
@@ -46,7 +53,15 @@ function getFocusable(container: HTMLElement): HTMLElement[] {
   );
 }
 
-export function Sheet({ title, closeTitle, close, children, className, innerRef }: SheetProps) {
+export function Sheet({
+  title,
+  closeTitle,
+  closeIcon,
+  close,
+  children,
+  className,
+  innerRef
+}: SheetProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const setBodyRef = useCallback(
@@ -128,9 +143,20 @@ export function Sheet({ title, closeTitle, close, children, className, innerRef 
           <div className="c-sheet__header">
             <div className="c-sheet__title">{title}</div>
 
-            <button className="c-sheet__close" onClick={close}>
-              {closeTitle ?? 'Done'}
-            </button>
+            {closeIcon ? (
+              <button
+                className="c-sheet__close c-sheet__close--icon"
+                onClick={close}
+                aria-label={closeTitle ?? 'Close'}
+                title={closeTitle ?? 'Close'}
+              >
+                <Icon name="no" className="c-icon c-icon--no c-icon--18" />
+              </button>
+            ) : (
+              <button className="c-sheet__close" onClick={close}>
+                {closeTitle ?? 'Done'}
+              </button>
+            )}
           </div>
         )}
 

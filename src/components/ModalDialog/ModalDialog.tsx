@@ -5,6 +5,7 @@ import type { Variants } from 'motion/react';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useLayout } from '../../hooks/useLayout';
 import { durations, easings, fade } from '../../motion';
+import { Icon } from '../Icon';
 import { Sheet } from '../Sheet';
 
 // Ported from `../app/components/modal-dialog.js` + `../app/templates/components/modal-dialog.hbs`.
@@ -51,7 +52,7 @@ export function ModalDialog({ title, closeTitle, close, children }: ModalDialogP
   // MOBILE_SPEC.md §4 ("Dialogs"): rendered as a `Sheet` on compact instead of a centered dialog.
   if (compact) {
     return (
-      <Sheet title={title} closeTitle={closeTitle ?? 'Cancel'} close={close}>
+      <Sheet title={title} closeTitle={closeTitle ?? 'Close'} closeIcon close={close}>
         {children}
       </Sheet>
     );
@@ -79,8 +80,13 @@ export function ModalDialog({ title, closeTitle, close, children }: ModalDialogP
           <div className="c-dialog__title">{title}</div>
 
           <div className="c-dialog__buttons-wrap">
-            <button className="c-dialog__button" onClick={closeDialog}>
-              {closeTitle ?? 'Cancel'}
+            <button
+              className="c-dialog__button"
+              onClick={closeDialog}
+              aria-label={closeTitle ?? 'Close'}
+              title={closeTitle ?? 'Close'}
+            >
+              <Icon name="no" className="c-icon c-icon--no c-icon--18" />
             </button>
           </div>
         </div>

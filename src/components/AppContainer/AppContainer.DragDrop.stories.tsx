@@ -243,7 +243,7 @@ export const TrashCancel: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await body.findByText("Move 'Buy Mom's birthday gift' to Trash?");
 
-    // The confirm prompt's own Cancel button (not the dialog header's, which is also labeled "Cancel").
+    // The confirm prompt's own Cancel button (not the dialog header's icon close button).
     const cancelButton = canvasElement.ownerDocument.querySelector(
       '.c-confirm__button:not(.c-confirm__button--danger)'
     ) as HTMLElement;
@@ -279,6 +279,13 @@ export const LogbookConfirmMultiple: Story = {
 
     const body = within(canvasElement.ownerDocument.body);
     await body.findByText('Complete 2 items?');
+
+    // Exactly one "Cancel" button in the dialog: the `ConfirmPrompt`'s own — the dialog header's close
+    // button is now an icon (no visible "Cancel" text), fixing the old bug of showing two Cancels.
+    expect(
+      body.getAllByText('Cancel').filter(element => element.tagName === 'BUTTON')
+    ).toHaveLength(1);
+
     const confirmButton = body.getByText('Complete');
     await waitPastClickSuppression();
     fireEvent.click(confirmButton);
@@ -335,10 +342,8 @@ export const UpcomingCancelLeavesItem: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await body.findByText('Upcoming', { selector: '.c-dialog__title' });
 
-    const cancelButton = canvasElement.ownerDocument.querySelector(
-      '.c-dialog__button'
-    ) as HTMLElement;
-    expect(cancelButton).toHaveTextContent('Cancel');
+    // The dialog header's close button: an icon button now, found by its accessible name.
+    const cancelButton = body.getByRole('button', { name: 'Close' });
     await waitPastClickSuppression();
     fireEvent.click(cancelButton);
 
