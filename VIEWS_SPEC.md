@@ -1,27 +1,32 @@
 # Views Spec: Kanban board, Eisenhower matrix, commitments
 
 > **Status:** §2 (matrix and commitments) specified 2026-09-27 as roadmap task **E0**. §1 (Kanban) drafted 2026-09-27 as
-> task **K0**, awaiting owner review (open questions in §1.10).
+> task **K0** and revised 2026-09-28 after owner review (open questions in §1.10).
 
 ## 1. Kanban board (K0)
 
-Drafted 2026-09-27 (K0), for the owner to review before K3. Decisions marked **(owner)** were settled with the owner;
-the rest are proposals, and the open ones are in [§1.10](#110-open-questions).
+Drafted 2026-09-27 (K0) and revised 2026-09-28 after the owner reviewed the K2 draft and PR #2 added shared drag
+and drop (`src/dnd/`). Decisions marked **(owner)** were settled with the owner; the rest are proposals, and the
+open ones are in [§1.10](#110-open-questions).
 
 ### 1.1 Decisions
 
-| #    | Topic       | Decision                                                                                                                                                                                                                                                |
-| ---- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| KB1  | Columns     | **(owner)** Schedule mode: **Inbox, Today, Upcoming, Anytime, Someday, Done**, in that order. **Disjoint**: every card is in exactly one column (a Today task is not also under Anytime)                                                                |
-| KB2  | Cards       | **(owner)** **Tasks and projects.** A project is one card (it does not expand into its tasks); its tasks appear as their own cards in their own columns, labelled with the project name                                                                 |
-| KB3  | Scope       | **One board of all active items**, the same whichever list it's opened from. The switcher sits in the Inbox, Today, Upcoming, Anytime and Someday headers; opening the board from one of them scrolls that list's column into view and marks it current |
-| KB4  | View mode   | **Client-only state** ([DATA_MODEL §4](DATA_MODEL.md#4-client-only-state-do-not-persist)): `list` or `board`, default `list`, remembered **per list, per device** (K7). Never synced                                                                    |
-| KB5  | Upcoming    | **(owner)** A drop into Upcoming **requires a date**: the date picker opens, confirming schedules the card, cancelling puts it back where it came from                                                                                                  |
-| KB6  | Inbox       | **(owner)** Inbox accepts only **tasks without a project**. A project, or a task in a project, can't be dropped there; the column shows as unavailable while such a card is dragged                                                                     |
-| KB7  | Done        | **(owner)** Items processed (completed **or** canceled) in the **last 7 days**, today included, newest first. A drop into Done completes; a drag out of Done reopens                                                                                    |
-| KB8  | One update  | Every drop is **one reducer action** that changes **one record** (scheduling and status fields plus, when the position matters, one `order` key), so it syncs as one update ([SYNC_DESIGN §8.5](SYNC_DESIGN.md#85-ordering-keys-d9))                    |
-| KB9  | Tags filter | The header's tags filter narrows every column, as it does the list                                                                                                                                                                                      |
-| KB10 | Flag        | Everything here is behind `view.kanban` (off). With the flag off, no switcher is rendered and the view mode is ignored                                                                                                                                  |
+| #    | Topic          | Decision                                                                                                                                                                                                                                                                                                        |
+| ---- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KB1  | Columns        | **(owner)** Schedule mode: **Inbox, Today, Upcoming, Anytime, Someday, Done**, in that order. **Disjoint**: every card is in exactly one column (a Today task is not also under Anytime)                                                                                                                        |
+| KB2  | Cards          | **(owner)** **Tasks and projects.** A project is one card (it does not expand into its tasks); its tasks appear as their own cards in their own columns, labelled with the project name                                                                                                                         |
+| KB3  | Where it lives | **(owner)** **Its own sidebar item, "Board"**, after Someday. One board of all active items. There is **no List/Board switch** in the list headers                                                                                                                                                              |
+| KB4  | View           | `view = 'board'`, client-only like every other view ([DATA_MODEL §4](DATA_MODEL.md#4-client-only-state-do-not-persist)). Never synced                                                                                                                                                                           |
+| KB5  | Upcoming       | **(owner)** A drop into Upcoming **requires a date**: the date picker opens, confirming schedules the card, cancelling leaves it where it was                                                                                                                                                                   |
+| KB6  | Drop rules     | **(owner)** **The board uses the sidebar's drop rules** (`resolveDrop` in `src/dnd/resolveDrop.ts`): a board column is the same drop target as its sidebar list. So a project can't go to Inbox (toast), a task in a project dropped on Inbox moves there and leaves its project, and Done behaves like Logbook |
+| KB7  | Done           | **(owner)** Items processed (completed **or** canceled) in the **last 7 days** (fixed), today included, newest first. A drop into Done is the Logbook drop: it asks "Complete …?" first, and says when a project's open to-dos will be completed too                                                            |
+| KB8  | One update     | A drop changes **one record** per dropped item ([SYNC_DESIGN §8.5](SYNC_DESIGN.md#85-ordering-keys-d9)). K4 uses the existing actions, so a card dropped in another column lands where its `order` key puts it; K5 adds the positioned drop (schedule fields and `order` in the same update)                    |
+| KB9  | Tags filter    | The header's tags filter narrows every column, as it does a list                                                                                                                                                                                                                                                |
+| KB10 | Flag           | Everything here is behind `view.kanban` (off). With the flag off there is no Board sidebar item, and a stale `view = 'board'` falls back to Today                                                                                                                                                               |
+| KB11 | One provider   | **(owner)** Board drags run in the app's single `DndContext` (`AppDndProvider`). Columns register as drop targets with the existing scheme (`src/dnd/types.ts`), and cards are drag sources (`origin: 'board'`). **No second `DndContext`**; stand-alone stories use `DndScope` like `ItemsList` does           |
+| KB12 | Upcoming date  | **(owner, app-wide)** A card's `upcomingAt` is cleared **only** when it moves somewhere stricter: **Today** or **Inbox**. Moving to Anytime, Someday or Done **keeps** the date (hidden, never shown outside Upcoming), and rescheduling into Upcoming preselects it. Applies to every way of rescheduling      |
+| KB13 | Anytime cap    | **(owner)** Anytime shows its first **25** cards, then a "Show N more" button that reveals the rest until you leave the board                                                                                                                                                                                   |
+| KB14 | Shortcut       | **(owner, for now)** `⌘⌥B` (Ctrl+Alt+B elsewhere) opens the Board; listed in the shortcuts dialog                                                                                                                                                                                                               |
 
 ### 1.2 Columns
 
@@ -34,7 +39,7 @@ including `isActive && !isInbox && !isProjectInactive` where the list has it.
 | **Inbox**    | Inbox's task rule (`isInbox && isActive`)                                                 | —                                                                  | `compareOrder`                                      |
 | **Today**    | Today's task rule                                                                         | Today's project rule                                               | `compareOrder` (tasks and projects share one space) |
 | **Upcoming** | Upcoming's task rule                                                                      | Upcoming's project rule                                            | `upcomingAt`, then `compareOrder`                   |
-| **Anytime**  | `when = 'anytime' && !isToday(now) && isActive && !isInbox && !isProjectInactive`         | `when = 'anytime' && !isToday(now) && isActive`                    | `compareOrder`                                      |
+| **Anytime**  | `when = 'anytime' && !isToday(now) && isActive && !isInbox && !isProjectInactive`         | `when = 'anytime' && !isToday(now) && isActive`                    | `compareOrder`; first 25, then "Show N more" (KB13) |
 | **Someday**  | Someday's task rule                                                                       | `when = 'someday' && !isProcessed && !isDeleted`                   | `compareOrder`                                      |
 | **Done**     | `isProcessed && !isDeleted && project not deleted && processedAt >= startOfDay(now − 6d)` | `isProcessed && !isDeleted && processedAt >= startOfDay(now − 6d)` | `processedAt` descending (not reorderable)          |
 
@@ -46,34 +51,31 @@ Notes:
   project card appears only for a project that is itself `when = 'anytime'`, not as a group header.
 - Tasks of an inactive project (someday, upcoming, processed) stay off the board, as in the lists; the project's own
   card stands for them.
-- Upcoming shows a small date divider when the date changes ("Tomorrow", "Wed 30", "October 4"), like the
-  Upcoming list's groups but per day.
+- Upcoming shows a small date divider when the date changes: "Tomorrow", the weekday for the rest of the week
+  ("Wed 30"), then the date ("October 4", with the year when it isn't this year).
 
-### 1.3 Drops (transitions)
+### 1.3 Drops
 
-"Schedule fields" are `when`, `upcomingAt` and, for tasks, `isInbox`. The deadline is **never** touched by a board
-drop. "Reopen" is `status = 'new'` with `processedAt` kept ([DATA_MODEL §3.1](DATA_MODEL.md#31-status-and-scheduling)),
-and applies to canceled items too (unlike `setItemsWhen`, which only reopens completed ones).
+Each column is the drop target of the same name in `src/dnd/types.ts` (Done is `logbook`), and `resolveDrop`
+decides what happens, exactly as for the sidebar. What the board adds:
 
-| Drop into    | From an active column                                                                                                                                                                                                                                                                                                                                 | From Done                         |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| **Inbox**    | Task without a project: `isInbox = true`, `when = 'anytime'`, `upcomingAt = null`. Otherwise refused                                                                                                                                                                                                                                                  | Same, plus reopen                 |
-| **Today**    | `when = 'today'`, `upcomingAt = null`, `isInbox = false`                                                                                                                                                                                                                                                                                              | Same, plus reopen                 |
-| **Upcoming** | Date picker (tomorrow or later). Confirm: `when = 'upcoming'`, `upcomingAt = date`, `isInbox = false`. Cancel: card returns                                                                                                                                                                                                                           | Same, plus reopen                 |
-| **Anytime**  | `when = 'anytime'`, `upcomingAt = null`, `isInbox = false`                                                                                                                                                                                                                                                                                            | Same, plus reopen                 |
-| **Someday**  | `when = 'someday'`, `upcomingAt = null`, `isInbox = false`                                                                                                                                                                                                                                                                                            | Same, plus reopen                 |
-| **Done**     | `status = 'completed'`, `processedAt = now`; schedule fields unchanged. A **project with active tasks** first asks what to do with them (the ProjectForm's existing complete / cancel remaining to-dos choice); cancelling puts the card back, confirming completes the project and its active tasks (the one case that updates more than one record) | Not reorderable: the card returns |
-| Same column  | Reorder: one `order` key via `reorderKeys` (Upcoming: only among cards with the same date; dropping between different dates returns the card)                                                                                                                                                                                                         | —                                 |
+| Drop                | Effect                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| into another column | `resolveDrop(ids, column's target)`, then `executeDrop`: apply, confirm (Done), pick a date (Upcoming) or warn with the toast (e.g. a project into Inbox)           |
+| within a column     | Reorder with `reorderItems` (one `order` key, [DATA_MODEL §3.3](DATA_MODEL.md#33-ordering)). Upcoming reorders only among cards with the same date; Done not at all |
+| onto a card         | Counts as a drop on that card's column (a card carries its column's target), so a drop between two cards in another column is a column transfer                     |
+| a multi-card drag   | The selection moves together (`resolveDragIds`), as in lists                                                                                                        |
 
-- **Out of Upcoming the date is dropped** (`upcomingAt = null`), as `setItemsWhen` does today.
-- **Position:** a drop between two cards also sets the moved card's `order` between its neighbours, in the same
-  update. A drop onto a column's empty space appends (`keyAfterLast` over that column).
-- **Checkbox on a card** completes it (it animates to Done), exactly like the list's checkbox, including the undo
-  delay the list uses.
-- A refused drop (KB6, Done → Done) shows the column as unavailable while hovering and animates the card back.
-- **Store action (K5):** one new reducer action, `moveToColumn(id, column, { date?, beforeId?, afterId? })`,
-  composed from the rules above and the existing helpers, so the row, the reducer tests and sync each see one
-  change. It lands with K5; the K2–K4 mockups only mirror it on local state.
+- **Dates (KB12):** Today and Inbox clear `upcomingAt`; Anytime, Someday and Done keep it; Upcoming sets it. The
+  deadline is never touched by a drop.
+- **Out of Done:** dropping a processed card on an active column reopens it (status `new`, `processedAt` kept, per
+  [DATA_MODEL §3.1](DATA_MODEL.md#31-status-and-scheduling)). Today `setItemsWhen` reopens completed items only; see
+  open question 1 for canceled ones.
+- **Checkbox on a card** completes it (it moves to Done), exactly like the list's checkbox, with the same undo delay.
+- A refused drop shows the column as invalid while hovering (`is-drop-invalid`, via `useDropTarget`) and the toast
+  on release; the card stays where it was.
+- **Positioned drop (K5):** one new reducer action, `moveToColumn(ids, column, { date?, beforeId?, afterId? })`,
+  applying `resolveDrop`'s effect **and** the `order` key between the neighbours in one change per record.
 
 ### 1.4 Cards
 
@@ -83,48 +85,45 @@ and applies to canceled items too (unlike `setItemsWhen`, which only reopens com
   checkbox.
 - **Project card:** `ProgressPie`, name, and "N to-dos" (active tasks). No checkbox; completing a project is a drop
   into Done or the project's own header.
-- Click selects, and double-click or Enter opens the item (the task editor in a popover, a sheet on compact; a
-  project navigates to its view). K2 renders cards only; selection and opening come with K5.
-- Cards keep the item `id` as `layoutId` (K3), so a row morphs into its card.
+- Click selects (so several cards can be dragged together), and double-click or Enter opens the item (the task
+  editor in a popover, a sheet on compact; a project navigates to its view). Selection and opening come with K5.
 
 ### 1.5 Column chrome
 
-- **Header:** the list's sidebar icon and name, and the count of cards (after the tags filter). The current
-  column (KB3) gets the accent colour on its header.
-- **Empty column:** a quiet placeholder ("Nothing here") that becomes the drop target; Inbox's empty text is
+- **Header:** the list's sidebar icon and name, and the count of cards (after the tags filter).
+- **Empty column:** a quiet placeholder ("Nothing here") that is still a drop target; Inbox's empty text is
   "Inbox Zero", matching the list placeholder.
 - **Done** is slightly muted and has a "Show Logbook" link at its foot to the full Logbook.
 - Columns are a fixed **272 px** wide with a 12 px gap. The board scrolls **horizontally** when the columns don't
   fit (they don't, beside the sidebar, on most laptops); each column scrolls **vertically** on its own, and its
-  header stays put.
+  header stays put. While dragging, holding a card near the board's left or right edge scrolls it.
 
-### 1.6 Switcher
+### 1.6 Sidebar item
 
-- A **segmented control** with two options, **List** and **Board** (icon plus label; icon only on compact), in the
-  `ViewSwitcherSlot` at the right of the list title (F5). It is a `radiogroup`: arrow keys move between options,
-  and the selected one has `aria-checked`.
-- **Shortcut:** `⌘⌥B` (Ctrl+Alt+B elsewhere) toggles List/Board in the current list; added to the shortcuts dialog.
-- The title row keeps its height in both modes, so toggling never moves the title (K3 asserts it).
-- Epic E later adds a third option, **Matrix**, to the same control.
+- **"Board"** in the sidebar's list group, after Someday, with its own icon, shown only with `view.kanban` on. It is
+  not a drop target (dropping "onto the board" means nothing).
+- The board's header has the title "Board" and the tags filter; no switcher.
+- On compact the item sits in the drawer like the other lists.
 
 ### 1.7 Motion (K3)
 
-- Toggling List ↔ Board: each item that exists in both keeps its `layoutId`, so rows morph into cards (position
-  and size) using the Track M `base` transition (`src/motion/presets.ts`); items that appear only in the board (other lists' columns, Done)
-  fade in with a short stagger per column. Reverse on the way back.
-- The header height is reserved and the title doesn't move; the board fills the area the list occupied.
-- **Reduced motion:** a plain crossfade (the `fade` preset; `MotionProvider` handles reduced motion), no morph.
-- A drop animates the card into place; a refused or cancelled drop springs back to the origin.
+- Opening the Board uses the same view transition as any other list.
+- Inside the board, cards keep `layoutId = item id`, so after a drop (or a checkbox) the card animates to its new
+  column and position, and the cards around it close the gap (Track M `base` transition, `src/motion/presets.ts`).
+- "Show N more" expands the Anytime column with the `collapse` preset.
+- **Reduced motion:** no movement; a plain crossfade (`fade`), which `MotionProvider` applies.
 
 ### 1.8 Compact layout (phones)
 
 Follows [MOBILE_SPEC](MOBILE_SPEC.md):
 
 - One column at a time, **85 vw** wide, with the next column peeking; horizontal **scroll-snap** between columns.
-- A row of column tabs under the header (name + count) shows where you are and jumps to a column when tapped.
-- Opening the board from a list snaps to that list's column (KB3).
+- A row of column tabs under the header (name + count) shows where you are, follows your swipes, and jumps to a
+  column when tapped.
 - Drag starts on **long-press** (the shared `TouchSensor`, 250 ms); holding a card near the left or right edge
-  scrolls to the neighbouring column after a short pause, so a card can travel across the board.
+  scrolls to the neighbouring column after a short pause, so a card can travel across the board. This also eases
+  [UX-4](UX_PROBLEMS.md#ux-4-phone-sidebar-unreachable-while-dragging) for scheduling: every schedule is reachable
+  on the board without the sidebar.
 - Cards are full-width in their column and meet the 44 pt target for the checkbox.
 
 ### 1.9 Importance mode (K9, K10)
@@ -136,14 +135,14 @@ selection to a column. A drop into Committed requires a deadline (EM4). Behind `
 
 ### 1.10 Open questions
 
-For the owner to settle while reviewing the K2 draft:
-
-1. **KB3 scope:** is one shared board right, or should the board opened from a list show only that list's column
-   plus Done (a narrower, per-list board)?
-2. **Out of Upcoming:** drop the date (proposed) or keep `upcomingAt` so dragging back restores it?
-3. **Done window:** 7 days fixed, or a user preference later (Epic P)?
-4. **Anytime size:** Anytime can hold most of a user's tasks. Cap it with "Show N more", or rely on scrolling?
-5. **Shortcut:** `⌘⌥B` for the toggle, or something else?
+1. **Reopening canceled items:** dropping a canceled card from Done (or from the Logbook, via the sidebar) onto a
+   list leaves it canceled, so it stays in Done. Proposed: rescheduling reopens canceled items too (a
+   DATA_MODEL §3.1 change, in K5).
+2. **Keyboard dragging** ([UX-3](UX_PROBLEMS.md#ux-3-no-keyboard-drag-onto-sidebar-and-tag-targets)): the shared
+   sensors have no keyboard sensor, so K4 is pointer and touch only. Proposed: keyboard moves on the board come
+   from shortcuts on the selected cards (like K9's 1–4), decided together with UX-3.
+3. **Matrix (Epic E):** E2 planned the matrix as a third option in the List/Board switch, which no longer exists.
+   Proposed: the matrix becomes its own sidebar item too.
 
 ## 2. Eisenhower matrix and commitments (E0)
 
