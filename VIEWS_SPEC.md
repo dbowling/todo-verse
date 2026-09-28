@@ -1,7 +1,7 @@
 # Views Spec: Kanban board, Eisenhower matrix, commitments
 
 > **Status:** §2 (matrix and commitments) specified 2026-09-27 as roadmap task **E0**. §1 (Kanban) drafted 2026-09-27 as
-> task **K0** and revised 2026-09-28 after owner review (open questions in §1.10).
+> task **K0** and revised 2026-09-28 after two owner reviews (§1.10). §2.6 (where the matrix appears) added 2026-09-28.
 
 ## 1. Kanban board (K0)
 
@@ -69,8 +69,7 @@ decides what happens, exactly as for the sidebar. What the board adds:
 - **Dates (KB12):** Today and Inbox clear `upcomingAt`; Anytime, Someday and Done keep it; Upcoming sets it. The
   deadline is never touched by a drop.
 - **Out of Done:** dropping a processed card on an active column reopens it (status `new`, `processedAt` kept, per
-  [DATA_MODEL §3.1](DATA_MODEL.md#31-status-and-scheduling)). Today `setItemsWhen` reopens completed items only; see
-  open question 1 for canceled ones.
+  [DATA_MODEL §3.1](DATA_MODEL.md#31-status-and-scheduling)). Canceled items reopen too (KB15).
 - **Checkbox on a card** completes it (it moves to Done), exactly like the list's checkbox, with the same undo delay.
 - A refused drop shows the column as invalid while hovering (`is-drop-invalid`, via `useDropTarget`) and the toast
   on release; the card stays where it was.
@@ -133,16 +132,17 @@ Follows [MOBILE_SPEC](MOBILE_SPEC.md):
 board, for triaging many tasks quickly: multi-select, multi-card drag, and keyboard shortcuts (1–4) to send the
 selection to a column. A drop into Committed requires a deadline (EM4). Behind `board.importance`. Detailed in K9.
 
-### 1.10 Open questions
+### 1.10 Settled after the second review (2026-09-28)
 
-1. **Reopening canceled items:** dropping a canceled card from Done (or from the Logbook, via the sidebar) onto a
-   list leaves it canceled, so it stays in Done. Proposed: rescheduling reopens canceled items too (a
-   DATA_MODEL §3.1 change, in K5).
-2. **Keyboard dragging** ([UX-3](UX_PROBLEMS.md#ux-3-no-keyboard-drag-onto-sidebar-and-tag-targets)): the shared
-   sensors have no keyboard sensor, so K4 is pointer and touch only. Proposed: keyboard moves on the board come
-   from shortcuts on the selected cards (like K9's 1–4), decided together with UX-3.
-3. **Matrix (Epic E):** E2 planned the matrix as a third option in the List/Board switch, which no longer exists.
-   Proposed: the matrix becomes its own sidebar item too.
+| #    | Topic            | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KB15 | Reopen canceled  | **(owner)** Rescheduling reopens **canceled** items too, not only completed ones, app-wide (`setItemsWhen`, `moveTasksToInbox`; DATA_MODEL §3.1). A canceled card dragged out of Done, or out of the Logbook via the sidebar, lands in its new list as `new`                                                                                                                                                                                                                              |
+| KB16 | Positioned drops | **(owner)** A card dropped between two cards of another column lands **there**: one reducer action (`moveToColumn`) applies the drop's schedule/status effect and the `order` key between its neighbours in the same update per record. Dropping on a column's empty space appends                                                                                                                                                                                                        |
+| KB17 | Move keys        | **(owner)** Single letters move the **selected** items, in lists, on the board and in the matrix, when nothing is being edited: **I** Inbox · **T** Today · **U** Upcoming (opens the date picker) · **A** Anytime · **S** Someday · **D** Done (asks to confirm, like the Logbook drop). Same rules as the drops (`resolveDrop`), so a refused move shows the toast. Resolves [UX-3](UX_PROBLEMS.md#ux-3-no-keyboard-drag-onto-sidebar-and-tag-targets) for lists; tags keep no shortcut |
+| KB18 | Card selection   | Click selects a card, ⇧/⌘-click extends like a list, and ↑/↓ move the selection within a column; Enter opens the item. Selected cards drag together                                                                                                                                                                                                                                                                                                                                       |
+| KB19 | Board width      | The board never widens the app: `.c-kanban-board` is bounded by the main area (`min-width: 0` up the flex chain) and only its scroller scrolls horizontally                                                                                                                                                                                                                                                                                                                               |
+| KB20 | Dates            | Every **When** date picker (drop into Upcoming, the When menu, the U key) offers **today and later only**; past days are disabled. Picking today schedules for today                                                                                                                                                                                                                                                                                                                      |
+| KB21 | Board icon       | The Board sidebar icon uses the Inbox icon's blue                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## 2. Eisenhower matrix and commitments (E0)
 
@@ -218,3 +218,15 @@ with both fields).
 - **Sorting:** in Today and in project views, committed items come first (then the usual order). Dragging keeps
   items within their group: a committed item can't be dropped among uncommitted ones (and vice versa), so a drag
   still updates only `order`. DATA_MODEL §2.1 and §3.3 get the new rule in E5.
+
+### 2.6 Where the matrix appears (settled 2026-09-28)
+
+The matrix is reachable **two ways**, both behind `view.eisenhower`:
+
+| #    | Topic        | Decision                                                                                                                                                                                                                                                                                                                                                  |
+| ---- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| EM9  | In a list    | **(owner)** Inbox, Today, Upcoming, Anytime and Someday get a **List / Matrix** toggle (a segmented control in the list's title row, F5's `ViewSwitcherSlot`). Matrix replaces the task list **below the tag filters** and shows exactly that list's items, sorted into quadrants and the tray                                                            |
+| EM10 | Toggle state | **(owner)** Default **List**, even with the flag on; the user switches actively. The choice is **per list** and stays until switched back, held in React context (not persisted, resets on reload). **⌘⌥M** toggles the current list                                                                                                                      |
+| EM11 | Sidebar item | **(owner)** A **"Matrix"** sidebar item after Board, with broad filters above the grid: **schedule** chips (All active · Inbox · Today · Upcoming · Anytime · Someday; default All active), a **project** picker (All · No project · one project), **kind** (To-dos · Projects · Both; default Both) and the usual tag chips. Filter state is client-only |
+| EM12 | Drags        | Matrix cards join the one `AppDndProvider` (`origin: 'matrix'`), so they can also be dropped on sidebar targets. Quadrant and tray drops are handled by the matrix itself (§2.4), not `resolveDrop`                                                                                                                                                       |
+| EM13 | Mockup data  | Until E4 adds `importance`, the matrix reads importance from a mock context seeded with sample values; drops change that local state. Deadline prompts use the existing `setItemsDeadline`, since `deadline` already exists                                                                                                                               |
