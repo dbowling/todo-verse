@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { AnimatePresence, m } from 'motion/react';
 import {
@@ -14,10 +14,12 @@ import {
   useTransitionStyles
 } from '@floating-ui/react';
 import type { Status, Task, When } from '../../models/types';
-import { useItemSelector, useModal, useTaskEditor, useThings } from '../../state';
+import { useItemSelector, useModal, useTaskEditor, useThings, useToast } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useLayout } from '../../hooks/useLayout';
 import { pop } from '../../motion';
+import { AppDndProvider } from '../../dnd';
+import type { DropHandlers, DropUi } from '../../dnd';
 import { Icon } from '../Icon';
 import { SidebarNav } from '../SidebarNav';
 import { ActionsBar } from '../ActionsBar';
@@ -31,6 +33,8 @@ import { Drawer } from '../Drawer';
 import { ViewSwitcherSlot } from '../Views/ViewSwitcherSlot';
 import { SettingsScreen } from '../Settings';
 import { WaysOfWorkingLive } from '../Settings/WaysOfWorkingLive';
+import { Toast } from '../Toast';
+import { ConfirmPrompt } from '../ConfirmPrompt';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
 // plus the modal wiring from `../app/templates/application.hbs` (`{{#from-elsewhere name="modal"}}`).
@@ -101,6 +105,7 @@ export interface AppContainerProps {
   createProject?(): string;
   deleteItems?(ids: string[]): void;
   undeleteItems?(ids: string[]): void;
+  addItemTag?(id: string, tagId: string): void;
   children?: ReactNode;
 }
 
@@ -115,12 +120,14 @@ export function AppContainer({
   createProject,
   deleteItems,
   undeleteItems,
+  addItemTag,
   children
 }: AppContainerProps) {
   const { data, view, actions } = useThings();
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
   const { modal, openModal, closeModal } = useModal();
+  const { toast, showToast, dismissToast } = useToast();
   const { compact } = useLayout();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -134,6 +141,7 @@ export function AppContainer({
   const doCreateProject = createProject ?? actions.createProject;
   const doDeleteItems = deleteItems ?? actions.deleteItems;
   const doUndeleteItems = undeleteItems ?? actions.undeleteItems;
+  const doAddItemTag = addItemTag ?? actions.addItemTag;
 
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -200,14 +208,6 @@ export function AppContainer({
     exitSelectionModeIfActive();
   }
 
-  function setSelectedItemsWhen(when: When, date?: Date) {
-    if (!hasSelected) {
-      return;
-    }
-    doSetItemsWhen(itemSelector.items, when, date ?? null);
-    exitSelectionModeIfActive();
-  }
-
   function moveSelectedTasksToInbox() {
     if (!hasSelected || hasSelectedProjects) {
       return;
@@ -271,18 +271,40 @@ export function AppContainer({
     });
   }
 
-  function openWhenDialog() {
+  // Generic enough to back both the actions bar's "When" dialog (the current selection, no pre-picked
+  // date) and the `upcoming` drop target's date picker (an explicit `ids`/`selectedDate`/`restoreIds` —
+  // see `resolveDrop`'s `pickDate` resolution). `restoreIds` are undeleted first, same order as every
+  // other drop effect (`resolveDrop.ts`'s `applyEffect`); canceling (closing the modal without picking a
+  // `when`) changes nothing.
+  function openWhenDialogFor(
+    ids: string[],
+    opts: { title: string; selectedDate?: Date | null; restoreIds?: string[] }
+  ) {
+    const { title, selectedDate = null, restoreIds = [] } = opts;
+
     openModal({
-      title: 'When',
+      title,
       body: (
         <WhenOptions
+          selectedDate={selectedDate}
           setWhen={(when, date) => {
-            setSelectedItemsWhen(when, date);
+            if (restoreIds.length > 0) {
+              doUndeleteItems(restoreIds);
+            }
+            doSetItemsWhen(ids, when, date ?? null);
+            exitSelectionModeIfActive();
             closeModal();
           }}
         />
       )
     });
+  }
+
+  function openWhenDialog() {
+    if (!hasSelected) {
+      return;
+    }
+    openWhenDialogFor(itemSelector.items, { title: 'When' });
   }
 
   function openDeadlineDialog() {
@@ -329,6 +351,70 @@ export function AppContainer({
 
   const tooltip = useFloatingButtonTooltip();
 
+  // WP4: `AppDndProvider`'s `handlers`/`ui`, wiring the sidebar/tag-filter drop targets (`resolveDrop`,
+  // `executeDrop`) onto this component's existing `do*` actions and dialogs — `ui.warn` shows a `Toast`,
+  // `ui.confirm` opens a `ConfirmPrompt` in the regular modal, and `ui.pickDate` reuses
+  // `openWhenDialogFor` (the `upcoming` target's date picker; canceling changes nothing).
+  const dndHandlers = useMemo<DropHandlers>(
+    () => ({
+      moveTasksToProject: (ids, projectId) => doMoveTasksToProject(ids, projectId),
+      moveTasksToInbox: ids => doMoveTasksToInbox(ids),
+      setItemsWhen: (ids, when, date) => doSetItemsWhen(ids, when, date),
+      markItemsAs: (ids, status) => doMarkItemsAs(ids, status),
+      deleteItems: ids => doDeleteItems(ids),
+      undeleteItems: ids => doUndeleteItems(ids),
+      addItemTag: (id, tagId) => doAddItemTag(id, tagId)
+    }),
+    [
+      doMoveTasksToProject,
+      doMoveTasksToInbox,
+      doSetItemsWhen,
+      doMarkItemsAs,
+      doDeleteItems,
+      doUndeleteItems,
+      doAddItemTag
+    ]
+  );
+
+  const dndWarn = useCallback(
+    (message: string) => showToast(message, { tone: 'warning' }),
+    [showToast]
+  );
+
+  const dndConfirm = useCallback<DropUi['confirm']>(
+    (req, onConfirm) => {
+      openModal({
+        title: req.title,
+        body: (
+          <ConfirmPrompt
+            message={req.message}
+            confirmLabel={req.confirmLabel}
+            tone={req.tone}
+            onConfirm={() => {
+              onConfirm();
+              closeModal();
+            }}
+            onCancel={closeModal}
+          />
+        )
+      });
+    },
+    [openModal, closeModal]
+  );
+
+  const dndPickDate = useCallback<DropUi['pickDate']>(
+    (ids, restoreIds, selectedDate) => {
+      openWhenDialogFor(ids, { title: 'Upcoming', selectedDate, restoreIds });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [openModal, closeModal, doSetItemsWhen, doUndeleteItems]
+  );
+
+  const dndUi = useMemo<DropUi>(
+    () => ({ warn: dndWarn, confirm: dndConfirm, pickDate: dndPickDate }),
+    [dndWarn, dndConfirm, dndPickDate]
+  );
+
   const sidebarContent = (
     <>
       <div className="l-container__content">
@@ -363,139 +449,157 @@ export function AppContainer({
   );
 
   return (
-    <div className="l-container">
-      {compact ? (
-        <>
-          <AppHeader
-            title={
-              itemSelector.selectionMode
-                ? `${itemSelector.items.length} Selected`
-                : viewTitle(view, data)
-            }
-            onMenuClick={() => setIsDrawerOpen(true)}
-            switcherSlot={
-              typeof view === 'string' && VIEW_SWITCHER_VIEWS.has(view) ? (
-                <ViewSwitcherSlot />
-              ) : undefined
-            }
-            rightSlot={
-              // MOBILE_SPEC.md §5.2: "Select" enters selection mode (compact only — regular layouts
-              // never enter it, mouse users already have cmd/shift); once in it, "Select All" and
-              // "Done" replace it.
-              itemSelector.selectionMode ? (
-                <>
+    <AppDndProvider handlers={dndHandlers} ui={dndUi}>
+      <div className="l-container">
+        {compact ? (
+          <>
+            <AppHeader
+              title={
+                itemSelector.selectionMode
+                  ? `${itemSelector.items.length} Selected`
+                  : viewTitle(view, data)
+              }
+              onMenuClick={() => setIsDrawerOpen(true)}
+              switcherSlot={
+                typeof view === 'string' && VIEW_SWITCHER_VIEWS.has(view) ? (
+                  <ViewSwitcherSlot />
+                ) : undefined
+              }
+              rightSlot={
+                // MOBILE_SPEC.md §5.2: "Select" enters selection mode (compact only — regular layouts
+                // never enter it, mouse users already have cmd/shift); once in it, "Select All" and
+                // "Done" replace it.
+                itemSelector.selectionMode ? (
+                  <>
+                    <button
+                      type="button"
+                      className="c-app-header__action"
+                      onClick={selectAllItems}
+                      data-test-select-all="true"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      className="c-app-header__action"
+                      onClick={() => itemSelector.exitSelectionMode()}
+                      data-test-selection-done="true"
+                    >
+                      Done
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
                     className="c-app-header__action"
-                    onClick={selectAllItems}
-                    data-test-select-all="true"
+                    onClick={() => itemSelector.enterSelectionMode()}
+                    data-test-select="true"
                   >
-                    Select All
+                    Select
                   </button>
-                  <button
-                    type="button"
-                    className="c-app-header__action"
-                    onClick={() => itemSelector.exitSelectionMode()}
-                    data-test-selection-done="true"
-                  >
-                    Done
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="c-app-header__action"
-                  onClick={() => itemSelector.enterSelectionMode()}
-                  data-test-select="true"
-                >
-                  Select
-                </button>
-              )
-            }
-          />
+                )
+              }
+            />
 
-          <Drawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)}>
-            {sidebarContent}
-          </Drawer>
-        </>
-      ) : (
-        <div className="l-container__sidebar">{sidebarContent}</div>
-      )}
+            <Drawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)}>
+              {sidebarContent}
+            </Drawer>
+          </>
+        ) : (
+          <div className="l-container__sidebar">{sidebarContent}</div>
+        )}
 
-      <div className={clsx('l-container__main', isEditing && 'is-editing')} data-test-main-section>
-        {children}
+        <div
+          className={clsx('l-container__main', isEditing && 'is-editing')}
+          data-test-main-section
+        >
+          {children}
+
+          <AnimatePresence>
+            {isActionsBarShown && (
+              <ActionsBar
+                isInTrashList={isInTrashList}
+                selectedCount={itemSelector.items.length}
+                openMoveDialog={hasSelectedProjects ? null : openMoveDialog}
+                openWhenDialog={openWhenDialog}
+                openDeadlineDialog={openDeadlineDialog}
+                markAsCompleted={() => markSelectedItemsAs('completed')}
+                markAsNew={() => markSelectedItemsAs('new')}
+                markAsCanceled={() => markSelectedItemsAs('canceled')}
+                delete={deleteSelectedItems}
+                undelete={undeleteSelectedItems}
+              />
+            )}
+          </AnimatePresence>
+        </div>
 
         <AnimatePresence>
-          {isActionsBarShown && (
-            <ActionsBar
-              isInTrashList={isInTrashList}
-              selectedCount={itemSelector.items.length}
-              openMoveDialog={hasSelectedProjects ? null : openMoveDialog}
-              openWhenDialog={openWhenDialog}
-              openDeadlineDialog={openDeadlineDialog}
-              markAsCompleted={() => markSelectedItemsAs('completed')}
-              markAsNew={() => markSelectedItemsAs('new')}
-              markAsCanceled={() => markSelectedItemsAs('canceled')}
-              delete={deleteSelectedItems}
-              undelete={undeleteSelectedItems}
+          {isShortcutsDialogOpen && (
+            <ShortcutsDialog close={() => setIsShortcutsDialogOpen(false)} />
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {modal && (
+            <ModalDialog title={modal.title} close={closeModal}>
+              {modal.body}
+            </ModalDialog>
+          )}
+        </AnimatePresence>
+
+        {canCreateTask && (
+          <div
+            className="c-floating-button"
+            // While hidden, the whole fixed-position box (not just the faded button) must let taps through
+            // to the compact actions bar underneath it.
+            style={isFloatingButtonHidden ? { pointerEvents: 'none' } : undefined}
+          >
+            {/* The crossfade lives on this wrapper, not `.c-floating-button__inner`: that element keeps
+              its own CSS `transition` on `transform`/`opacity` for hover/active feedback, and motion's
+              inline styles would otherwise fight (and win over) that CSS transition on the same
+              properties. */}
+            <m.div
+              variants={pop}
+              initial={false}
+              animate={isFloatingButtonHidden ? 'exit' : 'animate'}
+              aria-hidden={isFloatingButtonHidden || undefined}
+            >
+              <div
+                ref={tooltip.refs.setReference}
+                className="c-floating-button__inner"
+                {...tooltip.getReferenceProps({ onClick: createNewTask })}
+              >
+                <Icon name="plus" className="c-floating-button__iner__icon" />
+
+                {tooltip.isMounted && (
+                  <FloatingPortal>
+                    <div
+                      ref={tooltip.refs.setFloating}
+                      style={{ ...tooltip.floatingStyles, ...tooltip.transitionStyles }}
+                      className="c-tooltip"
+                      {...tooltip.getFloatingProps()}
+                    >
+                      Create New To-Do
+                    </div>
+                  </FloatingPortal>
+                )}
+              </div>
+            </m.div>
+          </div>
+        )}
+
+        <AnimatePresence>
+          {toast && (
+            <Toast
+              key={toast.id}
+              message={toast.message}
+              tone={toast.tone}
+              onDismiss={() => dismissToast(toast.id)}
             />
           )}
         </AnimatePresence>
       </div>
-
-      <AnimatePresence>
-        {isShortcutsDialogOpen && <ShortcutsDialog close={() => setIsShortcutsDialogOpen(false)} />}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {modal && (
-          <ModalDialog title={modal.title} close={closeModal}>
-            {modal.body}
-          </ModalDialog>
-        )}
-      </AnimatePresence>
-
-      {canCreateTask && (
-        <div
-          className="c-floating-button"
-          // While hidden, the whole fixed-position box (not just the faded button) must let taps through
-          // to the compact actions bar underneath it.
-          style={isFloatingButtonHidden ? { pointerEvents: 'none' } : undefined}
-        >
-          {/* The crossfade lives on this wrapper, not `.c-floating-button__inner`: that element keeps
-              its own CSS `transition` on `transform`/`opacity` for hover/active feedback, and motion's
-              inline styles would otherwise fight (and win over) that CSS transition on the same
-              properties. */}
-          <m.div
-            variants={pop}
-            initial={false}
-            animate={isFloatingButtonHidden ? 'exit' : 'animate'}
-            aria-hidden={isFloatingButtonHidden || undefined}
-          >
-            <div
-              ref={tooltip.refs.setReference}
-              className="c-floating-button__inner"
-              {...tooltip.getReferenceProps({ onClick: createNewTask })}
-            >
-              <Icon name="plus" className="c-floating-button__iner__icon" />
-
-              {tooltip.isMounted && (
-                <FloatingPortal>
-                  <div
-                    ref={tooltip.refs.setFloating}
-                    style={{ ...tooltip.floatingStyles, ...tooltip.transitionStyles }}
-                    className="c-tooltip"
-                    {...tooltip.getFloatingProps()}
-                  >
-                    Create New To-Do
-                  </div>
-                </FloatingPortal>
-              )}
-            </div>
-          </m.div>
-        </div>
-      )}
-    </div>
+    </AppDndProvider>
   );
 }
 
