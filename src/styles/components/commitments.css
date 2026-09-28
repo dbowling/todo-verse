@@ -1,0 +1,29 @@
+/* E1 (VIEWS_SPEC.md §2.5): the committed badge and the no-deadline note. */
+
+.c-committed-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-right: rem(6px);
+  color: hsl(216, 83%, 60%);
+  line-height: 1;
+}
+
+.c-kanban-card__row .c-committed-badge {
+  margin-right: 0;
+}
+
+.c-commit-note {
+  margin: rem(4px) rem(4px) 0;
+  padding: rem(6px) rem(10px);
+  border-radius: rem(6px);
+  background: hsla(31, 97%, 58%, 0.14);
+  color: hsl(28, 80%, 34%);
+  font-size: rem(13px);
+}
+
+.c-commit-prompt__message {
+  padding: rem(4px) rem(4px) rem(8px);
+  font-size: rem(14px);
+  opacity: 0.7;
+}

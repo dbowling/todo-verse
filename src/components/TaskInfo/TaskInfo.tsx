@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { SyncIssueIndicator } from '../SyncIssueIndicator';
+import { CommittedBadge } from '../Commitments';
 import { useThings } from '../../state';
 import {
   getProject,
@@ -81,6 +82,8 @@ export function TaskInfo({
       >
         {task.name || placeholder}
       </div>
+
+      <CommittedBadge item={task} />
 
       {task.notes && <Icon name="has-notes" className="c-item__has-icon" />}
       {task.subtasks.length > 0 && <Icon name="has-subtasks" className="c-item__has-icon" />}

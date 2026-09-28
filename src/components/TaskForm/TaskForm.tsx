@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent as ReactFocusEvent, MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
+import { startOfDay } from 'date-fns';
 import { useIsPresent } from 'motion/react';
 import {
   flip,
@@ -29,6 +30,7 @@ import { DeadlineOptions } from '../DeadlineOptions';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProgressPie } from '../ProgressPie';
 import { ResponsivePopover } from '../ResponsivePopover';
+import { CommittedMark, CommitmentNote, useCommitments } from '../Commitments';
 
 // Ports `../app/components/task-form.js` + `../app/templates/components/task-form.hbs`.
 //
@@ -69,6 +71,17 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   const [isWhenOpen, setIsWhenOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
   const [isDeadlineOpen, setIsDeadlineOpen] = useState(false);
+  // E1: "Commit" on a to-do with no deadline opens the deadline popover first; picking a date commits,
+  // dismissing it leaves the to-do uncommitted.
+  const [pendingCommit, setPendingCommit] = useState(false);
+  const commitments = useCommitments();
+
+  function changeDeadlineOpen(open: boolean) {
+    setIsDeadlineOpen(open);
+    if (!open) {
+      setPendingCommit(false);
+    }
+  }
 
   const whenFloating = useFloating({
     open: isWhenOpen,
@@ -94,7 +107,7 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
 
   const deadlineFloating = useFloating({
     open: isDeadlineOpen,
-    onOpenChange: setIsDeadlineOpen,
+    onOpenChange: changeDeadlineOpen,
     placement: 'bottom-start',
     middleware: [offset(4), flip(), shift()]
   });
@@ -223,6 +236,22 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   function handleMoveReset(event: ReactMouseEvent) {
     event.stopPropagation();
     moveToProject(null);
+  }
+
+  const committed = commitments.isMarkedCommitted(task.id);
+
+  function commitTask() {
+    if (task!.deadline) {
+      commitments.commit([task!.id]);
+      return;
+    }
+    setPendingCommit(true);
+    setIsDeadlineOpen(true);
+  }
+
+  function handleUncommit(event: ReactMouseEvent) {
+    event.stopPropagation();
+    commitments.uncommit([task!.id]);
   }
 
   function handleDeadlineReset(event: ReactMouseEvent) {
@@ -414,9 +443,11 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
 
                   <DeadlineInfo className="c-item-form__deadline" deadline={task.deadline} />
 
-                  <div className="c-item-form__value-reset" onClick={handleDeadlineReset}>
-                    <Icon name="no" />
-                  </div>
+                  {!committed && (
+                    <div className="c-item-form__value-reset" onClick={handleDeadlineReset}>
+                      <Icon name="no" />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="c-item-form__placeholder">Add deadline</div>
@@ -425,7 +456,7 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
 
             <ResponsivePopover
               open={isDeadlineOpen}
-              onOpenChange={setIsDeadlineOpen}
+              onOpenChange={changeDeadlineOpen}
               anchor={{
                 refs: deadlineFloating.refs,
                 floatingStyles: deadlineFloating.floatingStyles,
@@ -437,15 +468,52 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
               <div className="c-dropdown__content-inner">
                 <DeadlineOptions
                   value={task.deadline}
+                  minDate={pendingCommit || committed ? startOfDay(now) : undefined}
+                  canRemove={!pendingCommit && !committed}
                   setDeadline={date => {
                     taskEditor.update({ deadline: date });
-                    setIsDeadlineOpen(false);
+                    if (pendingCommit && date) {
+                      commitments.commit([task.id]);
+                    }
+                    changeDeadlineOpen(false);
                   }}
                 />
               </div>
             </ResponsivePopover>
           </div>
         </div>
+
+        {commitments.enabled && !processed && (
+          <div className="c-item-form__section c-item-form__section--box">
+            {committed ? (
+              <div className="c-item-form__value">
+                <div className="c-item-form__value-box">
+                  <span className="c-committed-badge">
+                    <CommittedMark size={16} />
+                  </span>
+
+                  <div className="c-item-form__value-text">Committed</div>
+
+                  <div
+                    className="c-item-form__value-reset"
+                    role="button"
+                    aria-label="Uncommit"
+                    title="Uncommit"
+                    onClick={handleUncommit}
+                  >
+                    <Icon name="no" />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="c-item-form__value" role="button" onClick={commitTask}>
+                <div className="c-item-form__placeholder">Commit</div>
+              </div>
+            )}
+
+            <CommitmentNote item={task} />
+          </div>
+        )}
       </div>
 
       {/* MOBILE_SPEC.md §5.3: "Done" button in the form footer, shown only on `(hover: none)` — a

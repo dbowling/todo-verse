@@ -130,6 +130,10 @@ export interface ActionsBarProps {
   /** Omitted hides the "Mark as Completed" dropdown item, mirroring `{{#if @markAsCompleted}}`. */
   markAsCompleted?(): void;
   markAsCanceled(): void;
+  /** E1: "Commit" in the "more" menu (`item.commitments` on); omitted hides it. */
+  commit?(): void;
+  /** E1: "Uncommit" replaces "Commit" when every selected item is already committed. */
+  uncommit?(): void;
   delete(): void;
   undelete(): void;
 }
@@ -144,6 +148,8 @@ export function ActionsBar({
   markAsNew,
   markAsCompleted,
   markAsCanceled,
+  commit,
+  uncommit,
   delete: deleteItems,
   undelete
 }: ActionsBarProps) {
@@ -299,6 +305,19 @@ export function ActionsBar({
                   >
                     <Icon name="mark-as-completed" className="c-dropdown__item-icon" />
                     <div className="c-dropdown__item-text">Mark as Completed</div>
+                  </div>
+                )}
+
+                {(uncommit ?? commit) && (
+                  <div
+                    className="c-dropdown__item c-actions-bar__dropdown-item"
+                    onClick={() => {
+                      setIsMoreOpen(false);
+                      (uncommit ?? commit)?.();
+                    }}
+                  >
+                    <Icon name="flag" className="c-dropdown__item-icon" />
+                    <div className="c-dropdown__item-text">{uncommit ? 'Uncommit' : 'Commit'}</div>
                   </div>
                 )}
 

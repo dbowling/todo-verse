@@ -16,6 +16,7 @@ import {
   useInteractions
 } from '@floating-ui/react';
 import { AnimatePresence } from 'motion/react';
+import { startOfDay } from 'date-fns';
 import type { Project, Status, Tag, When } from '../../models/types';
 import { effectiveWhen, isAnytime, isProcessed, projectActiveTasks } from '../../models/selectors';
 import { useThings } from '../../state';
@@ -32,6 +33,7 @@ import { ProjectCheckbox } from '../ProjectCheckbox';
 import { ResponsivePopover } from '../ResponsivePopover';
 import { Sheet } from '../Sheet';
 import { SyncIssueIndicator } from '../SyncIssueIndicator';
+import { CommittedBadge, CommitmentNote, useCommitments } from '../Commitments';
 
 // Ports `../app/components/project-form.js` + `../app/templates/components/project-form.hbs`.
 //
@@ -100,8 +102,14 @@ export function ProjectForm({
   const [isWhenSubmenuOpen, setIsWhenSubmenuOpen] = useState(false);
   const [isDeadlineSubmenuOpen, setIsDeadlineSubmenuOpen] = useState(false);
   const [isCompletePopoverOpen, setIsCompletePopoverOpen] = useState(false);
+  // E1: "Commit" on a project with no deadline opens the deadline menu first; picking a date commits, and
+  // closing the menu (or going back) leaves the project uncommitted.
+  const [pendingCommit, setPendingCommit] = useState(false);
+  const commitments = useCommitments();
+  const committed = commitments.isMarkedCommitted(project.id);
 
   function resetDropdown() {
+    setPendingCommit(false);
     setIsWhenSubmenuOpen(false);
     setIsDeadlineSubmenuOpen(false);
     setIsCompletePopoverOpen(false);
@@ -218,6 +226,21 @@ export function ProjectForm({
     }
   }
 
+  function handleCommitClick() {
+    if (committed) {
+      setIsMoreOpen(false);
+      resetDropdown();
+      commitments.uncommit([project.id]);
+    } else if (project.deadline) {
+      setIsMoreOpen(false);
+      resetDropdown();
+      commitments.commit([project.id]);
+    } else {
+      setPendingCommit(true);
+      setIsDeadlineSubmenuOpen(true);
+    }
+  }
+
   function addTag(tag: Tag) {
     addItemTag(tag.id);
   }
@@ -254,6 +277,8 @@ export function ProjectForm({
           escapePress={() => blurField(nameFieldRef)}
         />
 
+        <CommittedBadge item={project} />
+
         <SyncIssueIndicator collection="projects" id={project.id} />
 
         <div className="c-dropdown">
@@ -279,8 +304,13 @@ export function ProjectForm({
                 const menuBody = isDeadlineSubmenuOpen ? (
                   <DeadlineOptions
                     value={project.deadline}
+                    minDate={pendingCommit || committed ? startOfDay(now) : undefined}
+                    canRemove={!pendingCommit && !committed}
                     setDeadline={date => {
                       setProjectDeadline(date);
+                      if (pendingCommit && date) {
+                        commitments.commit([project.id]);
+                      }
                       setIsMoreOpen(false);
                       resetDropdown();
                     }}
@@ -378,6 +408,15 @@ export function ProjectForm({
                       <div className="c-dropdown__item-text">Add deadline</div>
                     </div>
 
+                    {commitments.enabled && !processed && (
+                      <div className="c-dropdown__item" onClick={handleCommitClick}>
+                        <Icon name="flag" className="c-dropdown__item-icon" />
+                        <div className="c-dropdown__item-text">
+                          {committed ? 'Uncommit' : 'Commit'}
+                        </div>
+                      </div>
+                    )}
+
                     {project.isDeleted ? (
                       <div
                         className="c-dropdown__item"
@@ -444,6 +483,8 @@ export function ProjectForm({
           </AnimatePresence>
         </div>
       </div>
+
+      <CommitmentNote item={project} />
 
       {!isAnytime(project) && (
         <div className="c-item-form__section c-item-form__section--box">
@@ -518,15 +559,17 @@ export function ProjectForm({
 
                 <DeadlineInfo className="c-item-form__deadline" deadline={project.deadline} />
 
-                <div
-                  className="c-item-form__value-reset"
-                  onClick={event => {
-                    event.stopPropagation();
-                    setProjectDeadline(null);
-                  }}
-                >
-                  <Icon name="no" />
-                </div>
+                {!committed && (
+                  <div
+                    className="c-item-form__value-reset"
+                    onClick={event => {
+                      event.stopPropagation();
+                      setProjectDeadline(null);
+                    }}
+                  >
+                    <Icon name="no" />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -544,6 +587,8 @@ export function ProjectForm({
               <div className="c-dropdown__content-inner">
                 <DeadlineOptions
                   value={project.deadline}
+                  minDate={committed ? startOfDay(now) : undefined}
+                  canRemove={!committed}
                   setDeadline={date => {
                     setProjectDeadline(date);
                     setIsDeadlineRowOpen(false);

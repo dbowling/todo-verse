@@ -85,7 +85,6 @@ interface CellProps {
 }
 
 function MatrixCell({ id, items, data, now, onOpenTask }: CellProps) {
-  const { importanceOf } = useMockImportance();
   const meta = CELL_META[id];
   const { setNodeRef, isOver } = useDroppable({
     id: `matrix-drop:${id}`,
@@ -122,7 +121,6 @@ function MatrixCell({ id, items, data, now, onOpenTask }: CellProps) {
                 item={item}
                 data={data}
                 now={now}
-                importance={importanceOf(item.id)}
                 markUrgent={id === 'unsorted' && isUrgent(item, now)}
                 onOpenTask={onOpenTask}
               />

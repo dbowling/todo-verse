@@ -38,6 +38,7 @@ import { SettingsScreen } from '../Settings';
 import { WaysOfWorkingLive } from '../Settings/WaysOfWorkingLive';
 import { Toast } from '../Toast';
 import { ConfirmPrompt } from '../ConfirmPrompt';
+import { CommitDeadlinePrompt, useCommitments } from '../Commitments';
 import { isMatrixListView, useToggleListMode } from '../EisenhowerMatrix';
 
 // Ports `../app/components/app-container.js` + `../app/templates/components/app-container.hbs`,
@@ -151,6 +152,7 @@ export function AppContainer({
   const { toast, showToast, dismissToast } = useToast();
   const { compact } = useLayout();
   const toggleListMode = useToggleListMode();
+  const commitments = useCommitments();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const doMarkItemsAs = markItemsAs ?? actions.markItemsAs;
@@ -228,6 +230,52 @@ export function AppContainer({
       return;
     }
     doSetItemsDeadline(itemSelector.items, deadline);
+    exitSelectionModeIfActive();
+  }
+
+  // E1 (VIEWS_SPEC.md §2.5): Commit / Uncommit for the selection. Committing items that have no deadline
+  // asks for one first (one picker for all of them); closing it leaves everything uncommitted.
+  function commitSelectedItems() {
+    if (!hasSelected) {
+      return;
+    }
+    const ids = itemSelector.items;
+    const withoutDeadline = ids.filter(id => {
+      const item = [...data.tasks, ...data.projects].find(candidate => candidate.id === id);
+      return !item?.deadline;
+    });
+
+    function finish(deadline?: Date) {
+      if (deadline && withoutDeadline.length > 0) {
+        doSetItemsDeadline(withoutDeadline, deadline);
+      }
+      commitments.commit(ids);
+      exitSelectionModeIfActive();
+    }
+
+    if (withoutDeadline.length === 0) {
+      finish();
+      return;
+    }
+    openModal({
+      title: 'Deadline',
+      body: (
+        <CommitDeadlinePrompt
+          now={now}
+          setDeadline={date => {
+            finish(date);
+            closeModal();
+          }}
+        />
+      )
+    });
+  }
+
+  function uncommitSelectedItems() {
+    if (!hasSelected) {
+      return;
+    }
+    commitments.uncommit(itemSelector.items);
     exitSelectionModeIfActive();
   }
 
@@ -617,6 +665,14 @@ export function AppContainer({
                 markAsCompleted={() => markSelectedItemsAs('completed')}
                 markAsNew={() => markSelectedItemsAs('new')}
                 markAsCanceled={() => markSelectedItemsAs('canceled')}
+                commit={commitments.enabled && !isInTrashList ? commitSelectedItems : undefined}
+                uncommit={
+                  commitments.enabled &&
+                  !isInTrashList &&
+                  itemSelector.items.every(id => commitments.isMarkedCommitted(id))
+                    ? uncommitSelectedItems
+                    : undefined
+                }
                 delete={deleteSelectedItems}
                 undelete={undeleteSelectedItems}
               />

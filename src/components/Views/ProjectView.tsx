@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { projectView } from '../../models/selectors';
+import type { Item } from '../../models/types';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { collapse } from '../../motion';
 import { AppMain } from '../AppMain';
 import { ItemsList } from '../ItemsList';
+import { useCommitments } from '../Commitments';
 import { sortByOrder } from './viewHelpers';
 
 // Ports `../app/templates/project.hbs` + `../app/controllers/project.js` + `../app/routes/project.js`.
@@ -21,6 +23,11 @@ export function ProjectView({ projectId }: ProjectViewProps) {
   const { data, now } = useThings();
   const [areLaterItemsShown, setAreLaterItemsShown] = useState(false);
   const [areLoggedItemsShown, setAreLoggedItemsShown] = useState(false);
+
+  const commitments = useCommitments();
+  // E1 (EM5): committed items first, then the usual order, in every group of the project's list.
+  const ordered = <T extends Item>(items: T[]) =>
+    commitments.sortCommittedFirst(sortByOrder(items));
 
   const project = data.projects.find(p => p.id === projectId);
 
@@ -40,7 +47,7 @@ export function ProjectView({ projectId }: ProjectViewProps) {
       {selectBetween => (
         <>
           <div className="c-folder__group">
-            <ItemsList items={sortByOrder(anytimeTasks)} selectBetween={selectBetween} />
+            <ItemsList items={ordered(anytimeTasks)} selectBetween={selectBetween} />
           </div>
 
           {(pv.hasUpcoming || pv.hasSomeday) && (
@@ -64,11 +71,11 @@ export function ProjectView({ projectId }: ProjectViewProps) {
                 exit="exit"
               >
                 <ItemsList
-                  items={sortByOrder(upcomingTasks)}
+                  items={ordered(upcomingTasks)}
                   isSortable={false}
                   selectBetween={selectBetween}
                 />
-                <ItemsList items={sortByOrder(somedayTasks)} selectBetween={selectBetween} />
+                <ItemsList items={ordered(somedayTasks)} selectBetween={selectBetween} />
               </m.div>
             )}
           </AnimatePresence>
