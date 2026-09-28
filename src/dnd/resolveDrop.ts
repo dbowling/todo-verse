@@ -9,7 +9,6 @@ import {
   effectiveWhen,
   isActive,
   isProcessed,
-  isUpcoming,
   projectActiveTasks,
   projectHasActiveTasks
 } from '../models/selectors';
@@ -176,8 +175,11 @@ export function resolveDrop(
     }
 
     case 'upcoming': {
+      // K11 (DATA_MODEL.md §3.1, KB12): `upcomingAt` is kept whenever a move only relaxes scheduling
+      // (Anytime/Someday/Done), not just while the item is currently upcoming — so a single item's kept
+      // date preselects here regardless of its current `when`.
       const single = items.length === 1 ? items[0] : null;
-      const selectedDate = single && isUpcoming(single, now) ? single.upcomingAt : null;
+      const selectedDate = single?.upcomingAt ?? null;
       return {
         kind: 'pickDate',
         ids: items.map(item => item.id),
