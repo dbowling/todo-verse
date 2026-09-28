@@ -6,7 +6,7 @@ import { useItemSelector, useModal, useThings } from '../../state';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { DndScope, useAppDnd } from '../../dnd';
 import type { DndData } from '../../dnd';
-import { ConfirmPrompt } from '../ConfirmPrompt';
+import { uncommitDisplayName, useAskUncommit } from '../Commitments';
 import { useTaskEditorModal } from '../TaskForm';
 import { MatrixDeadlinePrompt } from './MatrixDeadlinePrompt';
 import { MatrixCard } from './MatrixCard';
@@ -153,6 +153,7 @@ function MatrixDndMonitor({
   const app = useAppDnd();
   const { importanceOf, setImportance } = useMatrixImportance();
   const { openModal, closeModal } = useModal();
+  const askUncommit = useAskUncommit();
 
   function moveToCell(ids: string[], to: MatrixCellId) {
     const moving = items.filter(item => ids.includes(item.id));
@@ -162,20 +163,27 @@ function MatrixDndMonitor({
     }
 
     // Both writes happen together, after the last question: the importance change and the deadline
-    // the drop needed (`later`/`urgent`) are one user action (EM12: "one record update").
-    function apply(deadline?: Date | null) {
-      if (plan.deadline && deadline !== undefined) {
-        setItemsDeadline(plan.deadline.ids, deadline);
+    // the drop needed (`later`/`urgent`) are one user action (EM12: "one record update"). `removedIds`
+    // are items whose deadline the uncommit question already removed: they no longer need the
+    // deadline question, so only the rest is asked.
+    function apply(deadline?: Date | null, removedIds: string[] = []) {
+      if (removedIds.length > 0) {
+        setItemsDeadline(removedIds, null);
+      }
+      const planned = plan.deadline?.ids.filter(id => !removedIds.includes(id)) ?? [];
+      if (planned.length > 0 && deadline !== undefined) {
+        setItemsDeadline(planned, deadline);
       }
       if (Object.keys(plan.importance).length > 0) {
         setImportance(plan.importance);
       }
     }
 
-    function askDeadline() {
+    function askDeadline(removedIds: string[] = []) {
       const { deadline } = plan;
-      if (!deadline) {
-        apply();
+      const ids = deadline?.ids.filter(id => !removedIds.includes(id)) ?? [];
+      if (!deadline || ids.length === 0) {
+        apply(undefined, removedIds);
         return;
       }
       openModal({
@@ -186,7 +194,7 @@ function MatrixDndMonitor({
             now={now}
             canClear={deadline.kind === 'later' ? deadline.canClear : undefined}
             setDeadline={date => {
-              apply(date);
+              apply(date, removedIds);
               closeModal();
             }}
           />
@@ -195,28 +203,17 @@ function MatrixDndMonitor({
     }
 
     if (plan.uncommitIds.length > 0) {
+      // EM15: the one uncommit dialog (Keep deadline / Remove deadline / Cancel). Into an Urgent
+      // quadrant an item must keep its deadline, so there is nothing to remove.
       const uncommitting = moving.filter(item => plan.uncommitIds.includes(item.id));
-      const label =
-        uncommitting.length === 1
-          ? `'${uncommitting[0].name || (uncommitting[0].kind === 'project' ? 'New project' : 'New To-Do')}'`
-          : `${uncommitting.length} items`;
-      openModal({
-        title: 'Uncommit',
-        body: (
-          <ConfirmPrompt
-            message={`Uncommit ${label}? Moving it ${
-              to === 'unsorted' ? 'back to Unsorted' : 'to Not important'
-            } means it is no longer a commitment.`}
-            confirmLabel="Uncommit"
-            onConfirm={() => {
-              // Close first: `askDeadline` may open the next dialog in its place.
-              closeModal();
-              askDeadline();
-            }}
-            onCancel={closeModal}
-          />
-        )
-      });
+      askUncommit(
+        uncommitting.map(uncommitDisplayName),
+        removeDeadline => askDeadline(removeDeadline ? plan.uncommitIds : []),
+        {
+          canRemoveDeadline: CELL_META[to].urgent !== true,
+          anyDeadline: uncommitting.some(item => item.deadline !== null)
+        }
+      );
       return;
     }
 

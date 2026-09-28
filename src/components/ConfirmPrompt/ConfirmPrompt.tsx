@@ -9,6 +9,10 @@ export interface ConfirmPromptProps {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** A third choice between Cancel and the primary button (EM15's "Remove deadline"). Both props or
+   * neither. */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
   tone?: 'default' | 'danger';
   onConfirm: () => void;
   onCancel: () => void;
@@ -18,6 +22,8 @@ export function ConfirmPrompt({
   message,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
+  secondaryLabel,
+  onSecondary,
   tone = 'default',
   onConfirm,
   onCancel
@@ -30,6 +36,11 @@ export function ConfirmPrompt({
         <button type="button" className="c-confirm__button" onClick={onCancel}>
           {cancelLabel}
         </button>
+        {secondaryLabel && onSecondary && (
+          <button type="button" className="c-confirm__button" onClick={onSecondary}>
+            {secondaryLabel}
+          </button>
+        )}
         <button
           type="button"
           className={clsx(

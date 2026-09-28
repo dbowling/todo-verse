@@ -20,6 +20,10 @@ them, so they're never lost among everything else.
 - A commitment needs a deadline. If there isn't one yet, Toverse asks for it first (today or later); cancel and
   nothing changes. While an item is committed its deadline can be changed but not removed.
 - **Uncommit** takes the promise back. The item stays marked important; it just stops being a commitment.
+  Toverse asks once: "Uncommit 'X'. Also remove its deadline?" with **Keep deadline** (the default),
+  **Remove deadline** and **Cancel**. Uncommitting several items at once asks about all of them together. The
+  same question comes up wherever you uncommit: the editor, the project's **More** menu, the selection bar's
+  **More** menu, and when dragging a committed item into Not important or Unsorted in the matrix.
 
 ## What changes when you commit
 

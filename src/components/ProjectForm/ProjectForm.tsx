@@ -33,7 +33,13 @@ import { ProjectCheckbox } from '../ProjectCheckbox';
 import { ResponsivePopover } from '../ResponsivePopover';
 import { Sheet } from '../Sheet';
 import { SyncIssueIndicator } from '../SyncIssueIndicator';
-import { CommittedBadge, CommitmentNote, useCommitments } from '../Commitments';
+import {
+  CommittedBadge,
+  CommitmentNote,
+  uncommitDisplayName,
+  useAskUncommit,
+  useCommitments
+} from '../Commitments';
 
 // Ports `../app/components/project-form.js` + `../app/templates/components/project-form.hbs`.
 //
@@ -106,6 +112,7 @@ export function ProjectForm({
   // closing the menu (or going back) leaves the project uncommitted.
   const [pendingCommit, setPendingCommit] = useState(false);
   const commitments = useCommitments();
+  const askUncommit = useAskUncommit();
   const committed = commitments.isMarkedCommitted(project.id);
 
   function resetDropdown() {
@@ -230,7 +237,17 @@ export function ProjectForm({
     if (committed) {
       setIsMoreOpen(false);
       resetDropdown();
-      commitments.uncommit([project.id]);
+      // EM15: ask whether to keep the deadline.
+      askUncommit(
+        [uncommitDisplayName(project)],
+        removeDeadline => {
+          if (removeDeadline) {
+            setProjectDeadline(null);
+          }
+          commitments.uncommit([project.id]);
+        },
+        { anyDeadline: project.deadline !== null }
+      );
     } else if (project.deadline) {
       setIsMoreOpen(false);
       resetDropdown();

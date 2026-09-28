@@ -30,7 +30,13 @@ import { DeadlineOptions } from '../DeadlineOptions';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProgressPie } from '../ProgressPie';
 import { ResponsivePopover } from '../ResponsivePopover';
-import { CommittedMark, CommitmentNote, useCommitments } from '../Commitments';
+import {
+  CommittedMark,
+  CommitmentNote,
+  UncommitPrompt,
+  uncommitDisplayName,
+  useCommitments
+} from '../Commitments';
 
 // Ports `../app/components/task-form.js` + `../app/templates/components/task-form.hbs`.
 //
@@ -114,6 +120,19 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
   const deadlineInteractions = useInteractions([
     useClick(deadlineFloating.context),
     useDismiss(deadlineFloating.context, { outsidePressEvent: 'mousedown' })
+  ]);
+
+  // EM15: uncommitting asks whether to keep the deadline. A popover rather than the shared modal: from the
+  // matrix this form is itself in that modal, and opening another would replace it.
+  const [isUncommitOpen, setIsUncommitOpen] = useState(false);
+  const uncommitFloating = useFloating({
+    open: isUncommitOpen,
+    onOpenChange: setIsUncommitOpen,
+    placement: 'bottom-start',
+    middleware: [offset(4), flip(), shift()]
+  });
+  const uncommitInteractions = useInteractions([
+    useDismiss(uncommitFloating.context, { outsidePressEvent: 'mousedown' })
   ]);
 
   const outsideClickRef = useOutsideClick<HTMLDivElement>(event => {
@@ -251,6 +270,20 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
 
   function handleUncommit(event: ReactMouseEvent) {
     event.stopPropagation();
+    if (task!.deadline) {
+      setIsUncommitOpen(true);
+    } else {
+      // Nothing to keep or remove (§2.2's committed-without-a-deadline): just uncommit.
+      commitments.uncommit([task!.id]);
+    }
+  }
+
+  function uncommitTask(removeDeadline: boolean) {
+    setIsUncommitOpen(false);
+    // Through the draft, like the deadline row: it is saved with the rest of the editor's changes.
+    if (removeDeadline) {
+      taskEditor.update({ deadline: null });
+    }
     commitments.uncommit([task!.id]);
   }
 
@@ -486,7 +519,11 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
         {commitments.enabled && !processed && (
           <div className="c-item-form__section c-item-form__section--box">
             {committed ? (
-              <div className="c-item-form__value">
+              <div
+                className="c-item-form__value"
+                ref={uncommitFloating.refs.setReference}
+                {...uncommitInteractions.getReferenceProps()}
+              >
                 <div className="c-item-form__value-box">
                   <span className="c-committed-badge">
                     <CommittedMark size={16} />
@@ -510,6 +547,26 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
                 <div className="c-item-form__placeholder">Commit</div>
               </div>
             )}
+
+            <ResponsivePopover
+              open={isUncommitOpen}
+              onOpenChange={setIsUncommitOpen}
+              anchor={{
+                refs: uncommitFloating.refs,
+                floatingStyles: uncommitFloating.floatingStyles,
+                getFloatingProps: uncommitInteractions.getFloatingProps
+              }}
+              title="Uncommit"
+              className="c-dropdown__content js-items-actions"
+            >
+              <div className="c-dropdown__content-inner">
+                <UncommitPrompt
+                  names={[uncommitDisplayName({ name: task.name, kind: 'task' })]}
+                  onUncommit={uncommitTask}
+                  onCancel={() => setIsUncommitOpen(false)}
+                />
+              </div>
+            </ResponsivePopover>
 
             <CommitmentNote item={task} />
           </div>

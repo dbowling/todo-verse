@@ -34,3 +34,8 @@ export function sortCommittedFirst<T extends Pick<Item, 'id' | 'deadline'>>(
   }
   return committed.length === 0 ? items : [...committed, ...rest];
 }
+
+/** What the uncommit dialog calls an item: its name, or its kind's placeholder while it has none. */
+export function uncommitDisplayName(item: Pick<Item, 'name' | 'kind'>): string {
+  return item.name || (item.kind === 'project' ? 'New project' : 'New To-Do');
+}
