@@ -10,6 +10,7 @@
 @import 'checkbox';
 @import 'folder';
 @import 'sortable-item';
+@import 'drag-preview';
 @import 'sidebar-nav';
 @import 'sidebar-actions';
 @import 'item';

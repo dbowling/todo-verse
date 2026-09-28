@@ -1,11 +1,10 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import clsx from 'clsx';
 import {
-  DndContext,
+  useDndMonitor,
   type DragCancelEvent,
   type DragEndEvent,
-  type DragStartEvent,
-  closestCenter
+  type DragStartEvent
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -24,22 +23,38 @@ import {
 } from '../../models/selectors';
 import { compareOrder } from '../../models/order';
 import { useThings } from '../../state';
-import { useSortableSensors } from '../../hooks/useSortableSensors';
+import { DndScope, useAppDnd, useDropTarget } from '../../dnd';
+import type { DndData, DropTarget } from '../../dnd';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
 
 // Ports `../app/components/sidebar-nav.js` + `../app/templates/components/sidebar-nav.hbs`.
+//
+// WP3 (sidebar/tag drop targets): the projects section's `DndContext` moved up to `AppDndProvider`,
+// shared app-wide (`DndScope` keeps it working stand-alone in this component's own story — see
+// `ItemsList.tsx` for the same pattern and why reordering now goes through a `useDndMonitor`-hosting
+// child rather than a prop directly on this component). Nav links (`Inbox`/`Today`/…) and each project
+// row are also `src/dnd/types.ts` drop targets — a list row (or another sidebar project) dropped on them
+// runs `resolveDrop`/`executeDrop` in `AppDndProvider`, not here.
 export interface SidebarNavProps {
   /** `@reorderItems` — defaults to `useThings().actions.reorderItems`. */
   reorderItems?: (ids: string[]) => void;
 }
 
+const PROJECTS_CONTAINER_ID = 'sidebar-projects';
+const sidebarProjectDndId = (projectId: string) => `sidebar-project:${projectId}`;
+
 function isProjectView(view: View, projectId: string): boolean {
   return typeof view === 'object' && view.project === projectId;
 }
 
+/** The subset of `View` a `NavLink` ever renders — the fixed nav destinations, never `{project}` (that's
+ * `SidebarNavProjectItem`) — which happens to line up exactly with `DropTarget`'s non-`project`/`tag`
+ * variants, so a `NavLink`'s own `view` doubles as its drop-target type. */
+type NavView = Exclude<View, { project: string }>;
+
 interface NavLinkProps {
-  view: View;
+  view: NavView;
   isActive: boolean;
   iconName: Parameters<typeof Icon>[0]['name'];
   onSelect: (view: View) => void;
@@ -48,6 +63,9 @@ interface NavLinkProps {
 }
 
 function NavLink({ view, isActive: active, iconName, onSelect, counter, children }: NavLinkProps) {
+  const target: DropTarget = { type: view };
+  const { setNodeRef, dropClassName } = useDropTarget(`nav:${view}`, target);
+
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     onSelect(view);
@@ -55,8 +73,9 @@ function NavLink({ view, isActive: active, iconName, onSelect, counter, children
 
   return (
     <a
+      ref={setNodeRef}
       href="#"
-      className={clsx('c-sidebar-nav__item', { 'is-active': active })}
+      className={clsx('c-sidebar-nav__item', { 'is-active': active }, dropClassName)}
       onClick={handleClick}
     >
       <Icon name={iconName} className={clsx('c-icon', `c-icon--${iconName}`, 'c-icon--18')} />
@@ -75,9 +94,23 @@ interface SidebarNavProjectItemProps {
 }
 
 function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectItemProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: project.id
-  });
+  const app = useAppDnd();
+  const target: DropTarget = { type: 'project', projectId: project.id };
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } =
+    useSortable({
+      id: sidebarProjectDndId(project.id),
+      data: {
+        source: { itemId: project.id, itemKind: 'project', origin: 'sidebar' },
+        target
+      } satisfies DndData
+    });
+
+  // A drag *between* sidebar projects is always a reorder, never a "move into project" — `collision.ts`
+  // already keeps such a drag from ever winning this row as a `target` hit, but `isOver` still flips
+  // true for the plain reorder hover (dnd-kit's own sortable mechanics), so the `is-drop-target`/
+  // `is-drop-invalid` highlight is gated to drags whose source isn't itself a sidebar project.
+  const showTargetHighlight = isOver && !!app && app.active?.origin !== 'sidebar';
+  const invalid = showTargetHighlight && app!.validity(target) === 'invalid';
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -95,7 +128,9 @@ function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectI
       href="#"
       className={clsx('c-sidebar-nav__item-wrap', {
         'is-active': active,
-        'is-dragging': isDragging
+        'is-dragging': isDragging,
+        'is-drop-target': showTargetHighlight,
+        'is-drop-invalid': invalid
       })}
       onClick={handleClick}
       style={style}
@@ -111,14 +146,73 @@ function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectI
   );
 }
 
+interface ReorderMonitorProps {
+  projectIds: string[];
+  reorderItems(ids: string[]): void;
+  onTouchDraggingChange(dragging: boolean): void;
+}
+
+function isTouchDragEvent(event: DragStartEvent | DragEndEvent | DragCancelEvent) {
+  return event.activatorEvent.type === 'touchstart';
+}
+
+function sortableContainerIdOf(data: Record<string, unknown> | null | undefined): unknown {
+  return (data?.sortable as { containerId?: unknown } | undefined)?.containerId;
+}
+
+// See `ItemsList.tsx`'s `ReorderMonitor` for why this lives in its own component (`useDndMonitor` must
+// be a descendant of the `DndContext` it monitors, which `DndScope` provides as a *child* of
+// `SidebarNav`, not an ancestor of it).
+function ReorderMonitor({ projectIds, reorderItems, onTouchDraggingChange }: ReorderMonitorProps) {
+  useDndMonitor({
+    onDragStart(event) {
+      if (sortableContainerIdOf(event.active.data.current) !== PROJECTS_CONTAINER_ID) {
+        return;
+      }
+      if (isTouchDragEvent(event)) {
+        onTouchDraggingChange(true);
+      }
+    },
+    onDragEnd(event) {
+      if (sortableContainerIdOf(event.active.data.current) !== PROJECTS_CONTAINER_ID) {
+        return;
+      }
+      onTouchDraggingChange(false);
+
+      const { active, over } = event;
+      if (!over || active.id === over.id) {
+        return;
+      }
+
+      const sortableIds = projectIds.map(sidebarProjectDndId);
+      const oldIndex = sortableIds.indexOf(String(active.id));
+      const newIndex = sortableIds.indexOf(String(over.id));
+      if (oldIndex === -1 || newIndex === -1) {
+        return;
+      }
+
+      // `reorderItems` (and the existing story asserting against it) expects plain project ids, not the
+      // `sidebar-project:`-prefixed dnd ids — `arrayMove` runs on `projectIds` itself, only using the
+      // prefixed ids to find the from/to indexes.
+      reorderItems(arrayMove(projectIds, oldIndex, newIndex));
+    },
+    onDragCancel(event) {
+      if (sortableContainerIdOf(event.active.data.current) !== PROJECTS_CONTAINER_ID) {
+        return;
+      }
+      onTouchDraggingChange(false);
+    }
+  });
+
+  return null;
+}
+
 export function SidebarNav({ reorderItems }: SidebarNavProps) {
   const { data, view, setView, actions, now } = useThings();
   const doReorderItems = reorderItems ?? actions.reorderItems;
 
-  const sensors = useSortableSensors();
   // `MOBILE_SPEC.md` §5.4: during a touch drag the sidebar gets `touch-action: none` so the page
-  // doesn't scroll while dragging (`TouchSensor`'s activator event is `touchstart`; `MouseSensor`'s is
-  // `mousedown`).
+  // doesn't scroll while dragging.
   const [isTouchDragging, setIsTouchDragging] = useState(false);
 
   const inboxCount = data.tasks.filter(task => isTaskShownInInbox(task, now)).length;
@@ -131,38 +225,6 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
     .slice()
     .sort(compareOrder)
     .map(project => ({ ...project, progress: projectProgress(project, data) }));
-
-  function isTouchDragEvent(event: DragStartEvent | DragEndEvent | DragCancelEvent) {
-    return event.activatorEvent.type === 'touchstart';
-  }
-
-  const handleDragStart = (event: DragStartEvent) => {
-    if (isTouchDragEvent(event)) {
-      setIsTouchDragging(true);
-    }
-  };
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    setIsTouchDragging(false);
-
-    const { active, over } = event;
-    if (!over || active.id === over.id) {
-      return;
-    }
-
-    const ids = activeProjects.map(project => project.id);
-    const oldIndex = ids.indexOf(String(active.id));
-    const newIndex = ids.indexOf(String(over.id));
-    if (oldIndex === -1 || newIndex === -1) {
-      return;
-    }
-
-    doReorderItems(arrayMove(ids, oldIndex, newIndex));
-  };
-
-  const handleDragCancel = () => {
-    setIsTouchDragging(false);
-  };
 
   return (
     <div className={clsx('c-sidebar-nav', isTouchDragging && 'is-touch-dragging')}>
@@ -217,15 +279,15 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
         </NavLink>
       </div>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-        onDragCancel={handleDragCancel}
-      >
+      <DndScope>
+        <ReorderMonitor
+          projectIds={activeProjects.map(project => project.id)}
+          reorderItems={doReorderItems}
+          onTouchDraggingChange={setIsTouchDragging}
+        />
         <SortableContext
-          items={activeProjects.map(project => project.id)}
+          id={PROJECTS_CONTAINER_ID}
+          items={activeProjects.map(project => sidebarProjectDndId(project.id))}
           strategy={verticalListSortingStrategy}
         >
           <div className="c-sidebar-nav__section">
@@ -239,7 +301,7 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
             ))}
           </div>
         </SortableContext>
-      </DndContext>
+      </DndScope>
     </div>
   );
 }

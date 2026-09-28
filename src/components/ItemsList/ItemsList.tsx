@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
-  DndContext,
-  closestCenter,
+  useDndMonitor,
   type DragCancelEvent,
   type DragEndEvent,
   type DragStartEvent
@@ -17,8 +16,9 @@ import clsx from 'clsx';
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
 import type { Item } from '../../models/types';
 import { useItemSelector, useTaskEditor, useThings } from '../../state';
-import { useSortableSensors } from '../../hooks/useSortableSensors';
 import { collapse } from '../../motion';
+import { DndScope } from '../../dnd';
+import type { DndData, DragSource } from '../../dnd';
 import { ItemsProject } from '../ItemsProject';
 import { ItemsTask } from '../ItemsTask';
 
@@ -44,10 +44,20 @@ import { ItemsTask } from '../ItemsTask';
 // keeps that first render from playing an enter animation for every row already in the new view.
 // `@items` is expected pre-sorted by the caller (the `.hbs` call sites do `sort-by "order"` before
 // handing items to `items-list`), so this component renders them in the given order.
+//
+// WP3 (sidebar/tag drop targets): the `DndContext` this component used to own moved up to
+// `AppDndProvider`, shared by every list/sidebar/tag-filter drop target in the app, so a row dragged out
+// of this list can be dropped on a sidebar project, a nav link or a tag chip. `DndScope` keeps this
+// component working unchanged in its own story (no `AppDndProvider` ancestor) by supplying a local
+// `DndContext` there instead. Reordering (previously a plain `onDragEnd` prop on this component's own
+// `DndContext`) is now done via `useDndMonitor` in `ReorderMonitor` below, filtered to *this* list's own
+// `SortableContext` id — the shared `DndContext` broadcasts every list's/sidebar's drag events to every
+// mounted monitor, so each one has to ignore drags that aren't its own.
 
 interface SortableItemProps {
   id: string;
-  disabled: boolean;
+  source: DragSource;
+  disabled: { draggable: boolean; droppable: boolean };
   selected: boolean;
   children: ReactNode;
 }
@@ -56,9 +66,10 @@ interface SortableItemProps {
 // sibling-adjacent element `AnimatePresence` tracks (UX_IMPROVEMENTS.md Principle 5): dnd-kit's
 // `transform`/`transition` stay on this wrapper (never animated by `motion`, Principle 4), and an
 // inner `m.div` (the `collapse` preset) animates only `height`/`opacity` around `children`.
-function SortableItem({ id, disabled, selected, children }: SortableItemProps) {
+function SortableItem({ id, source, disabled, selected, children }: SortableItemProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
+    data: { source } satisfies DndData,
     disabled
   });
   // Exits are deferred by `AnimatePresence` until the exit animation finishes, so `useIsPresent`
@@ -90,10 +101,82 @@ function SortableItem({ id, disabled, selected, children }: SortableItemProps) {
   );
 }
 
+interface ReorderMonitorProps {
+  itemIds: string[];
+  isSortable: boolean;
+  containerId: string;
+  reorderItems(ids: string[]): void;
+  onTouchDraggingChange(dragging: boolean): void;
+}
+
+function isTouchDragEvent(event: DragStartEvent | DragEndEvent | DragCancelEvent) {
+  return event.activatorEvent.type === 'touchstart';
+}
+
+function sortableContainerIdOf(data: Record<string, unknown> | null | undefined): unknown {
+  return (data?.sortable as { containerId?: unknown } | undefined)?.containerId;
+}
+
+// `useDndMonitor` must be called from a descendant of the `DndContext` it's monitoring (`DndScope`
+// provides that, whether it's the shared `AppDndProvider` one or its own stand-alone fallback) — it
+// can't be called directly in `ItemsList` itself, which sits *above* `DndScope` in the tree. This
+// component exists only to host that hook; it renders nothing.
+function ReorderMonitor({
+  itemIds,
+  isSortable,
+  containerId,
+  reorderItems,
+  onTouchDraggingChange
+}: ReorderMonitorProps) {
+  useDndMonitor({
+    onDragStart(event) {
+      if (sortableContainerIdOf(event.active.data.current) !== containerId) {
+        return;
+      }
+      if (isTouchDragEvent(event)) {
+        onTouchDraggingChange(true);
+      }
+    },
+    onDragEnd(event) {
+      if (sortableContainerIdOf(event.active.data.current) !== containerId) {
+        return;
+      }
+      onTouchDraggingChange(false);
+
+      if (!isSortable) {
+        return;
+      }
+
+      const { active, over } = event;
+      if (!over || active.id === over.id) {
+        return;
+      }
+
+      const oldIndex = itemIds.indexOf(String(active.id));
+      const newIndex = itemIds.indexOf(String(over.id));
+      if (oldIndex === -1 || newIndex === -1) {
+        return;
+      }
+
+      reorderItems(arrayMove(itemIds, oldIndex, newIndex));
+    },
+    onDragCancel(event) {
+      if (sortableContainerIdOf(event.active.data.current) !== containerId) {
+        return;
+      }
+      onTouchDraggingChange(false);
+    }
+  });
+
+  return null;
+}
+
 export interface ItemsListProps {
   items: Item[];
   /** `@isSortable` — `false` disables drag-and-drop entirely (e.g. the read-only upcoming/logbook
-   * sub-lists in `project.hbs`). Defaults to `true`. */
+   * sub-lists in `project.hbs`). Defaults to `true`. Rows are still draggable to app-level drop targets
+   * (sidebar projects, nav links, tag chips) even when `false` — only reordering within the list itself
+   * is disabled. */
   isSortable?: boolean;
   /** `@selectBetween` — the `app-main` "select between" action, forwarded to every `items-task`/`items-project`. */
   selectBetween?(element: HTMLElement): void;
@@ -104,69 +187,42 @@ export function ItemsList({ items, isSortable = true, selectBetween }: ItemsList
   const itemSelector = useItemSelector();
   const taskEditor = useTaskEditor();
 
-  const sensors = useSortableSensors();
+  const containerId = useId();
   // `MOBILE_SPEC.md` §5.4: during a touch drag the list gets `touch-action: none` so the page doesn't
-  // scroll while dragging. `TouchSensor`'s activator event is `touchstart`; `MouseSensor`'s is
-  // `mousedown` — checking `activatorEvent.type` tells them apart without any pointer-type plumbing.
+  // scroll while dragging.
   const [isTouchDragging, setIsTouchDragging] = useState(false);
 
-  function isTouchDragEvent(event: DragStartEvent | DragEndEvent | DragCancelEvent) {
-    return event.activatorEvent.type === 'touchstart';
-  }
-
-  function handleDragStart(event: DragStartEvent) {
-    if (isTouchDragEvent(event)) {
-      setIsTouchDragging(true);
-    }
-  }
-
-  function handleDragEnd(event: DragEndEvent) {
-    setIsTouchDragging(false);
-
-    if (!isSortable) {
-      return;
-    }
-
-    const { active, over } = event;
-    if (!over || active.id === over.id) {
-      return;
-    }
-
-    const ids = items.map(item => item.id);
-    const oldIndex = ids.indexOf(String(active.id));
-    const newIndex = ids.indexOf(String(over.id));
-    if (oldIndex === -1 || newIndex === -1) {
-      return;
-    }
-
-    actions.reorderItems(arrayMove(ids, oldIndex, newIndex));
-  }
-
-  function handleDragCancel() {
-    setIsTouchDragging(false);
-  }
+  const itemIds = items.map(item => item.id);
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
+    <DndScope>
+      <ReorderMonitor
+        itemIds={itemIds}
+        isSortable={isSortable}
+        containerId={containerId}
+        reorderItems={actions.reorderItems}
+        onTouchDraggingChange={setIsTouchDragging}
+      />
+      <SortableContext id={containerId} items={itemIds} strategy={verticalListSortingStrategy}>
         <div className={clsx('c-items-list', isTouchDragging && 'is-touch-dragging')}>
           <AnimatePresence initial={false}>
             {items.map(item => {
-              // `handle=(if (eq @isSortable false) ".does-not-exist" ".is-sortable")`: disabled outright
-              // when the list isn't sortable, and also while a task is mid-edit (mirroring `items-task`'s
-              // `isSortable: not(isEditing)` classNameBinding, which removed the `.is-sortable` handle class).
+              // `handle=(if (eq @isSortable false) ".does-not-exist" ".is-sortable")`: dragging (not
+              // reordering — see `isSortable`'s doc comment) is disabled outright while a task is
+              // mid-edit (mirroring `items-task`'s `isSortable: not(isEditing)` classNameBinding, which
+              // removed the `.is-sortable` handle class).
               const editing = item.kind !== 'project' && taskEditor.isEditing(item.id);
-              const disabled = !isSortable || editing;
               const selected = itemSelector.isSelected(item.id);
+              const source: DragSource = { itemId: item.id, itemKind: item.kind, origin: 'list' };
 
               return (
-                <SortableItem key={item.id} id={item.id} disabled={disabled} selected={selected}>
+                <SortableItem
+                  key={item.id}
+                  id={item.id}
+                  source={source}
+                  disabled={{ draggable: editing, droppable: !isSortable }}
+                  selected={selected}
+                >
                   {item.kind === 'project' ? (
                     <ItemsProject item={item} selectBetween={selectBetween} />
                   ) : (
@@ -178,7 +234,7 @@ export function ItemsList({ items, isSortable = true, selectBetween }: ItemsList
           </AnimatePresence>
         </div>
       </SortableContext>
-    </DndContext>
+    </DndScope>
   );
 }
 

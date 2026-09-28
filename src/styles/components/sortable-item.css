@@ -8,6 +8,9 @@
   transition-duration: 0s;
   z-index: var(--z-index-sortable-item);
   position: relative;
+  /* WP3: dim the row left behind while it's being dragged to an app-level drop target (sidebar
+     project, nav link, tag chip) — the `DragOverlay`/`DragPreview` is what follows the pointer. */
+  opacity: 0.4;
 }
 
 /* `MOBILE_SPEC.md` §5.4: `ItemsList`, `SidebarNav` and `SubtasksList` all use `useSortableSensors()`

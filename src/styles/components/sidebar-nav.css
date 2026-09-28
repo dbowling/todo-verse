@@ -14,6 +14,19 @@
   z-index: var(--z-index-sortable-item);
 }
 
+/* WP3: a list row (or another sidebar project) hovering this project row as a drop target — see
+   `src/dnd/types.ts`'s scheme and `useDropTarget`'s `dropClassName`. Applied to the `-wrap` element
+   (the actual `useSortable`/`useDroppable` node) so it also outlines `.c-sidebar-nav__item`'s padding. */
+.c-sidebar-nav__item-wrap.is-drop-target {
+  outline: 2px solid hsla(216, 83%, 60%, 1);
+  outline-offset: -2px;
+  border-radius: rem(4px);
+}
+
+.c-sidebar-nav__item-wrap.is-drop-invalid {
+  outline-color: hsl(0, 86%, 59%);
+}
+
 .c-sidebar-nav__item {
   display: flex;
   align-items: center;
@@ -25,6 +38,17 @@
   .is-active > & {
     background: #e4e6e8;
   }
+}
+
+/* WP3: the nav links (`Inbox`/`Today`/…) are also drop targets — same highlight as the project rows
+   above, applied directly to `.c-sidebar-nav__item` since `NavLink` has no separate `-wrap` element. */
+.c-sidebar-nav__item.is-drop-target {
+  outline: 2px solid hsla(216, 83%, 60%, 1);
+  outline-offset: -2px;
+}
+
+.c-sidebar-nav__item.is-drop-invalid {
+  outline-color: hsl(0, 86%, 59%);
 }
 
 .c-sidebar-nav__text {

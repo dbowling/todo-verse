@@ -51,6 +51,34 @@ function withSelected(projectId: string) {
   };
 }
 
+// WP3: shows the live selection size so a play function can tell "selection deferred to click" apart
+// from "selection already collapsed" — both leave the clicked row `is-selected`, so the row's class
+// alone can't distinguish them.
+function SelectionCount() {
+  const itemSelector = useItemSelector();
+  return <div data-testid="selection-count">{itemSelector.items.length}</div>;
+}
+
+function withMultiSelection(ids: string[]) {
+  return function Decorator(Story: () => ReactElement) {
+    function SelectOnMount({ children }: { children: ReactNode }) {
+      const itemSelector = useItemSelector();
+      useEffect(() => {
+        itemSelector.select(...ids);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      return <>{children}</>;
+    }
+
+    return (
+      <SelectOnMount>
+        <SelectionCount />
+        <Story />
+      </SelectOnMount>
+    );
+  };
+}
+
 const meta: Meta<typeof ItemsProject> = {
   title: 'Components/ItemsProject',
   component: ItemsProject,
@@ -165,5 +193,28 @@ export const DesktopRegression: Story = {
         canvasElement.querySelector(`[data-test-current-view="${activeProject.id}"]`)
       ).toBeInTheDocument();
     });
+  }
+};
+
+// WP3: a plain mousedown on a row that's already part of a multi-selection must not collapse the
+// selection right away — deferring it to the click lets a drag (started right after this mousedown)
+// still act on the whole selection (`resolveDragIds`).
+export const MouseDownOnSelectedKeepsSelection: Story = {
+  decorators: [withMultiSelection([activeProject.id, somedayProject.id])],
+  play: async ({ canvasElement }) => {
+    const selectionCount = canvasElement.querySelector('[data-testid="selection-count"]');
+    await waitFor(() => expect(selectionCount).toHaveTextContent('2'));
+
+    const item = canvasElement.querySelector('.js-item') as HTMLElement;
+    fireEvent.mouseDown(item);
+
+    // Still selected, and the selection is still both items — not collapsed by the mousedown.
+    await waitFor(() => expect(item.className).toContain('is-selected'));
+    expect(selectionCount).toHaveTextContent('2');
+
+    // No drag followed, so the deferred click now collapses the selection, exactly as a plain click
+    // always did.
+    fireEvent.click(item);
+    await waitFor(() => expect(selectionCount).toHaveTextContent('1'));
   }
 };

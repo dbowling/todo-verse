@@ -7,6 +7,7 @@ import {
   type ReactNode
 } from 'react';
 import clsx from 'clsx';
+import { useDndContext } from '@dnd-kit/core';
 import { AnimatePresence, m, useIsPresent, type Variants } from 'motion/react';
 import type { Task } from '../../models/types';
 import {
@@ -90,6 +91,21 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
   const isProjectShown = typeof view === 'string' && ['logbook', 'trash', 'today'].includes(view);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  // WP3: a plain mousedown on a row that's already part of a multi-selection would otherwise collapse
+  // that selection down to just this row (`selectOnly` below) before a drag ever gets a chance to read
+  // it — so `resolveDragIds` would only ever see one item. Deferring `selectOnly` to the matching click
+  // lets a drag start (and snapshot the *whole* selection, via `AppDndProvider`'s `onDragStart`) while a
+  // plain click (no drag) still collapses the selection exactly as before. `useDndContext()` (safe to
+  // call with no `DndContext` ancestor — this component also has a story with none — unlike
+  // `useDndMonitor`, which would throw) clears the deferral as soon as any drag actually starts.
+  const deferSelectOnlyRef = useRef(false);
+  const dndContext = useDndContext();
+  useEffect(() => {
+    if (dndContext.active) {
+      deferSelectOnlyRef.current = false;
+    }
+  }, [dndContext.active]);
 
   // M9 completion linger: clicking the checkbox to *complete* a to-do (never to un-complete, and never
   // the ActionsBar/keyboard batch actions, which call `markItemsAs` directly) shows it checked right
@@ -207,7 +223,10 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
       }
     } else if (event.metaKey) {
       itemSelector.toggle(task.id);
+    } else if (itemSelector.isSelected(task.id) && itemSelector.items.length > 1) {
+      deferSelectOnlyRef.current = true;
     } else {
+      deferSelectOnlyRef.current = false;
       itemSelector.selectOnly(task.id);
     }
   }
@@ -234,6 +253,10 @@ export function ItemsTask({ task, placeholder = 'New To-Do', selectBetween }: It
   function handleClick(event: ReactMouseEvent<HTMLDivElement>) {
     const pointerType = lastPointerTypeRef.current;
     if (pointerType !== 'touch' && pointerType !== 'pen') {
+      if (deferSelectOnlyRef.current) {
+        deferSelectOnlyRef.current = false;
+        itemSelector.selectOnly(task.id);
+      }
       return;
     }
 

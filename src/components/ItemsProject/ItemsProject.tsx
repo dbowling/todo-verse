@@ -1,9 +1,11 @@
 import {
+  useEffect,
   useRef,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent
 } from 'react';
 import clsx from 'clsx';
+import { useDndContext } from '@dnd-kit/core';
 import type { Project, Status } from '../../models/types';
 import {
   isCanceled,
@@ -56,6 +58,17 @@ export function ItemsProject({
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
+  // WP3: see the matching comment in `ItemsTask.tsx` — defers `selectOnly` on an already-selected row
+  // (part of a multi-selection) to the following click, so a drag started from this mousedown can still
+  // snapshot the whole selection.
+  const deferSelectOnlyRef = useRef(false);
+  const dndContext = useDndContext();
+  useEffect(() => {
+    if (dndContext.active) {
+      deferSelectOnlyRef.current = false;
+    }
+  }, [dndContext.active]);
+
   function markProjectAsNew() {
     actions.markItemsAs([item.id], 'new');
   }
@@ -79,7 +92,10 @@ export function ItemsProject({
       }
     } else if (event.metaKey) {
       itemSelector.toggle(item.id);
+    } else if (itemSelector.isSelected(item.id) && itemSelector.items.length > 1) {
+      deferSelectOnlyRef.current = true;
     } else {
+      deferSelectOnlyRef.current = false;
       itemSelector.selectOnly(item.id);
     }
   }
@@ -106,6 +122,10 @@ export function ItemsProject({
   function handleClick(event: ReactMouseEvent<HTMLDivElement>) {
     const pointerType = lastPointerTypeRef.current;
     if (pointerType !== 'touch' && pointerType !== 'pen') {
+      if (deferSelectOnlyRef.current) {
+        deferSelectOnlyRef.current = false;
+        itemSelector.selectOnly(item.id);
+      }
       return;
     }
 
