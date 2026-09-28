@@ -104,6 +104,13 @@ const preview: Preview = {
     },
     viewport: {
       options: viewportOptions
+    },
+    options: {
+      storySort: {
+        method: '',
+        order: ['App', 'Views', 'Settings', 'Flags', 'Sync', 'State', 'Components'],
+        locales: ''
+      }
     }
   },
   decorators: [
