@@ -22,6 +22,7 @@ function task(id: string, deadline: Date | null = null): Task {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: now,
     tagIds: [],
     subtasks: [],

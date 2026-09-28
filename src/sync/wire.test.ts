@@ -28,6 +28,7 @@ function withTrashedProjectAndTasks(): ThingsData {
         upcomingAt: null,
         processedAt: null,
         deletedAt: NOW,
+        importance: null,
         createdAt: NOW,
         tagIds: []
       }
@@ -49,6 +50,7 @@ function withTrashedProjectAndTasks(): ThingsData {
         upcomingAt: null,
         processedAt: null,
         deletedAt: null,
+        importance: null,
         createdAt: NOW,
         tagIds: [],
         subtasks: []

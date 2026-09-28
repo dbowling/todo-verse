@@ -4,7 +4,7 @@
 // server-only — `toTask`/`toProject`/`toTag` never put them on the client object; `isTombstone` reads them
 // straight off the record instead.
 
-import type { Project, Subtask, Tag, Task } from '../models/types';
+import type { Importance, Project, Subtask, Tag, Task } from '../models/types';
 import type { Collection } from '../state/diff';
 import type { ProjectsResponse, TagsResponse, TasksResponse } from './pb-types';
 import type { ServerRecord } from './types';
@@ -42,6 +42,18 @@ export function fromInstantField(value: string | undefined | null): Date | null 
   return value ? new Date(value) : null;
 }
 
+/** `importance` (E4, DATA_MODEL §5.3): `null` <-> `""`. **`null` means "undecided" on purpose**
+ * (VIEWS_SPEC EM3): PocketBase stores an unset select as `""`, and that empty value must come back as
+ * `null` — the matrix's Unsorted tray — never as `'notImportant'` or any default. A value this build does
+ * not know (a newer server) is treated as undecided rather than trusted. */
+export function toImportanceField(importance: Importance): string {
+  return importance ?? '';
+}
+
+export function fromImportanceField(value: string | undefined | null): Importance {
+  return value === 'notImportant' || value === 'important' || value === 'committed' ? value : null;
+}
+
 export function recordKey(collection: Collection, id: string): string {
   return `${collection}/${id}`;
 }
@@ -72,6 +84,7 @@ function sharedItemFields(record: TasksResponse | ProjectsResponse) {
     upcomingAt: fromDayField(record.upcomingAt),
     processedAt: fromInstantField(record.processedAt),
     deletedAt: fromInstantField(record.deletedAt),
+    importance: fromImportanceField(record.importance),
     createdAt: new Date(record.created),
     tagIds: record.tags ?? []
   };
@@ -130,6 +143,12 @@ export function toRecordFields(
 
     if (DAY_FIELD_KEYS.has(key)) {
       out[key] = toDayField(value as Date | null);
+      continue;
+    }
+
+    if (key === 'importance') {
+      // `null` (undecided, on purpose: EM3) is sent as `""`, which clears the select on the server.
+      out.importance = toImportanceField(value as Importance);
       continue;
     }
 

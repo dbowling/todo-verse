@@ -468,3 +468,54 @@ func assertRule(t *testing.T, label string, rule *string, wantSubstring string) 
 		t.Errorf("%s: expected rule to contain %q, got %q", label, wantSubstring, *rule)
 	}
 }
+
+// E4 (VIEWS_SPEC.md §2.2): `importance` is an optional select on tasks and projects. Empty means
+// "undecided" ON PURPOSE (EM3) - a record created without it must come back empty, not defaulted.
+func TestMigrationsImportance(t *testing.T) {
+	app, fx := newFixturedTestApp(t)
+	defer app.Cleanup()
+
+	for _, name := range []string{"tasks", "projects"} {
+		collection, err := app.FindCollectionByNameOrId(name)
+		if err != nil {
+			t.Fatalf("%s collection not found: %v", name, err)
+		}
+		field, ok := collection.Fields.GetByName("importance").(*core.SelectField)
+		if !ok {
+			t.Fatalf("%s.importance is not a select field", name)
+		}
+		if field.Required {
+			t.Errorf("%s.importance must not be required (empty = undecided, EM3)", name)
+		}
+		if field.MaxSelect != 1 {
+			t.Errorf("%s.importance MaxSelect = %d, want 1", name, field.MaxSelect)
+		}
+		want := []string{"notImportant", "important", "committed"}
+		if len(field.Values) != len(want) {
+			t.Fatalf("%s.importance values = %v, want %v", name, field.Values, want)
+		}
+		for i, v := range want {
+			if field.Values[i] != v {
+				t.Errorf("%s.importance values = %v, want %v", name, field.Values, want)
+			}
+		}
+	}
+
+	for _, record := range []*core.Record{fx.taskA, fx.projectA} {
+		if got := record.GetString("importance"); got != "" {
+			t.Errorf("%s: a record created without importance should be undecided (\"\"), got %q", record.Collection().Name, got)
+		}
+
+		for _, value := range []string{"notImportant", "important", "committed", ""} {
+			record.Set("importance", value)
+			if err := app.Save(record); err != nil {
+				t.Errorf("%s: saving importance %q failed: %v", record.Collection().Name, value, err)
+			}
+		}
+
+		record.Set("importance", "urgent")
+		if err := app.Save(record); err == nil {
+			t.Errorf("%s: an unknown importance value should be rejected", record.Collection().Name)
+		}
+	}
+}

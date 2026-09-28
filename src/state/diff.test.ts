@@ -16,6 +16,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
     subtasks: [],
@@ -39,6 +40,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
     ...overrides
@@ -64,6 +66,31 @@ describe('diffThingsData', () => {
       tags: [makeTag()]
     });
     expect(diffThingsData(data, clone)).toEqual([]);
+  });
+
+  // E4: importance is a synced field; `null` (undecided, on purpose: EM3) is a value like any other.
+  it('an importance change is its own field update, including back to null', () => {
+    const before = makeTask({ importance: 'committed' });
+    const undecided = { ...before, importance: null };
+    expect(diffThingsData(dataOf({ tasks: [before] }), dataOf({ tasks: [undecided] }))).toEqual([
+      { collection: 'tasks', op: 'update', id: before.id, fields: { importance: null } }
+    ]);
+
+    const project = makeProject({ importance: null });
+    const decided = { ...project, importance: 'important' as const };
+    expect(
+      diffThingsData(dataOf({ projects: [project] }), dataOf({ projects: [decided] }))
+    ).toEqual([
+      { collection: 'projects', op: 'update', id: project.id, fields: { importance: 'important' } }
+    ]);
+  });
+
+  it('a commit is one update carrying importance and deadline together', () => {
+    const before = makeTask({ deadline: null });
+    const after = { ...before, importance: 'committed' as const, deadline: new Date(2026, 5, 20) };
+    const changes = diffThingsData(dataOf({ tasks: [before] }), dataOf({ tasks: [after] }));
+    expect(changes).toHaveLength(1);
+    expect(Object.keys(changes[0].fields ?? {}).sort()).toEqual(['deadline', 'importance']);
   });
 
   it('an update only includes the fields that actually changed', () => {

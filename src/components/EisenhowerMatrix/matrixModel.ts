@@ -1,28 +1,20 @@
 // E2 (VIEWS_SPEC.md §2.1/§2.3): the pure half of the Eisenhower matrix mockup — urgency, importance and
 // which cell an item belongs in. `importance` does not exist in the data model yet (E4 adds it), so
 // everything here takes it as an argument (`importanceOf`), fed by `MockImportanceProvider` (EM13). When
-// E4 lands, `isUrgent` moves to `src/models/selectors.ts` (with the urgency window) and `importanceOf`
-// becomes `item.importance`.
+// E6 lands, `importanceOf` becomes `item.importance`. `isUrgent` moved to `src/models/selectors.ts` (E4).
 
-import { endOfDay } from 'date-fns';
-import type { Item } from '../../models/types';
+import type { Importance, Item } from '../../models/types';
 import { compareOrder } from '../../models/order';
+import { isUrgent } from '../../models/selectors';
 
-/** EM3: `null` means "undecided" on purpose — it is what puts an item in the Unsorted tray, so it must
- * never be collapsed into `notImportant`. */
-export type Importance = null | 'notImportant' | 'important' | 'committed';
+// The type lives in the data model now (E4); re-exported so the matrix files keep importing it from here.
+export type { Importance };
 
 export type QuadrantId = 'do' | 'schedule' | 'delegate' | 'eliminate';
 export type MatrixCellId = QuadrantId | 'unsorted';
 
 export const QUADRANT_IDS: QuadrantId[] = ['do', 'schedule', 'delegate', 'eliminate'];
 export const MATRIX_CELL_IDS: MatrixCellId[] = [...QUADRANT_IDS, 'unsorted'];
-
-/** EM1: urgent when the deadline is on or before the end of the urgency window — always "the end of
- * today" until Epic P's P4 makes it a preference (EM2). Overdue items are urgent. */
-export function isUrgent(item: Pick<Item, 'deadline'>, now: Date): boolean {
-  return item.deadline !== null && item.deadline.getTime() <= endOfDay(now).getTime();
-}
 
 /** EM14: what the app treats an item's importance as. With `item.commitments` off there are no
  * commitments anywhere, so a stored `committed` reads as `important` (same quadrant, no badge, no

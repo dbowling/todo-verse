@@ -28,6 +28,7 @@ function manyAnytimeTasks(count: number): Task[] {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: now,
     tagIds: [],
     subtasks: [],

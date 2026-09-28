@@ -18,6 +18,14 @@ export interface Tag {
   name: string;
 }
 
+/** E4 (VIEWS_SPEC.md §2.2): how much an item matters, for the Eisenhower matrix and commitments.
+ *
+ * `null` means "undecided" **on purpose** (VIEWS_SPEC EM3): it is what puts an item in the matrix's Unsorted
+ * tray, and every new item starts there. Never collapse it into `'notImportant'` (that is a decision), and
+ * never default it to anything else. `'committed'` counts as important (EM4) and requires a deadline
+ * (§2.2, enforced by the `commit` action; the server does not enforce it). */
+export type Importance = null | 'notImportant' | 'important' | 'committed';
+
 interface ItemBase {
   id: string;
   name: string;
@@ -31,6 +39,8 @@ interface ItemBase {
   upcomingAt: Date | null;
   processedAt: Date | null;
   deletedAt: Date | null;
+  /** `null` = undecided, on purpose (VIEWS_SPEC EM3); see `Importance`. */
+  importance: Importance;
   createdAt: Date;
   tagIds: string[];
 }

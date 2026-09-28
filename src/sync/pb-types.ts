@@ -123,11 +123,20 @@ export const ProjectsWhenOptions = {
   someday: 'someday'
 } as const;
 export type ProjectsWhenOptions = (typeof ProjectsWhenOptions)[keyof typeof ProjectsWhenOptions];
+
+export const ProjectsImportanceOptions = {
+  notImportant: 'notImportant',
+  important: 'important',
+  committed: 'committed'
+} as const;
+export type ProjectsImportanceOptions =
+  (typeof ProjectsImportanceOptions)[keyof typeof ProjectsImportanceOptions];
 export type ProjectsRecord = {
   created: IsoAutoDateString;
   deadline?: IsoDateString;
   deletedAt?: IsoDateString;
   id: string;
+  importance?: ProjectsImportanceOptions;
   isDeleted?: boolean;
   name?: string;
   notes?: string;
@@ -165,11 +174,20 @@ export const TasksWhenOptions = {
   someday: 'someday'
 } as const;
 export type TasksWhenOptions = (typeof TasksWhenOptions)[keyof typeof TasksWhenOptions];
+
+export const TasksImportanceOptions = {
+  notImportant: 'notImportant',
+  important: 'important',
+  committed: 'committed'
+} as const;
+export type TasksImportanceOptions =
+  (typeof TasksImportanceOptions)[keyof typeof TasksImportanceOptions];
 export type TasksRecord<Tsubtasks = unknown> = {
   created: IsoAutoDateString;
   deadline?: IsoDateString;
   deletedAt?: IsoDateString;
   id: string;
+  importance?: TasksImportanceOptions;
   isDeleted?: boolean;
   isInbox?: boolean;
   name?: string;

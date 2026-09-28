@@ -3,6 +3,7 @@ import { useDndMonitor, useDroppable, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { Item, ThingsData } from '../../models/types';
 import { useItemSelector, useModal, useThings } from '../../state';
+import { isUrgent } from '../../models/selectors';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { DndScope, useAppDnd } from '../../dnd';
 import type { DndData } from '../../dnd';
@@ -17,7 +18,6 @@ import {
   MATRIX_CELL_IDS,
   QUADRANT_IDS,
   groupIntoCells,
-  isUrgent,
   type MatrixCellId,
   type MatrixCells,
   type QuadrantId

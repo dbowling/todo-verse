@@ -5,7 +5,16 @@
 // `../app/services/data.js` is gone too: that bucket is now derived at read time (`models/selectors.ts`'s
 // `isToday`/`isUpcoming`/`effectiveWhen`, given `now`) instead of being written back into the record.
 
-import type { Item, Project, Status, Tag, Task, ThingsData, When } from '../models/types';
+import type {
+  Importance,
+  Item,
+  Project,
+  Status,
+  Tag,
+  Task,
+  ThingsData,
+  When
+} from '../models/types';
 import { getProject, isProcessed, projectActiveTasks } from '../models/selectors';
 import { keyAfterLast, keysBetween, reorderKeys } from '../models/order';
 
@@ -30,6 +39,7 @@ export type TaskPatch = Partial<
     | 'order'
     | 'when'
     | 'deadline'
+    | 'importance'
     | 'upcomingAt'
     | 'status'
     | 'isInbox'
@@ -50,6 +60,7 @@ export type ProjectPatch = Partial<
     | 'order'
     | 'when'
     | 'deadline'
+    | 'importance'
     | 'upcomingAt'
     | 'status'
     | 'isDeleted'
@@ -64,6 +75,16 @@ export type Action =
   | { type: 'SET_ITEM_NOTES'; id: string; notes: string }
   | { type: 'MARK_ITEMS_AS'; ids: string[]; status: Status; childrenStatus?: Status }
   | { type: 'SET_ITEMS_DEADLINE'; ids: string[]; deadline: Date | null }
+  /** E4 (VIEWS_SPEC.md §2.2/§2.4). `importance: null` means "undecided" **on purpose** (EM3): a drop into
+   * the matrix's Unsorted tray sends it, and it must not be treated as "no change" or as `notImportant`. */
+  | { type: 'SET_ITEMS_IMPORTANCE'; ids: string[]; importance: Importance }
+  /** E4 (§2.5): marks items committed. A commitment needs a deadline: an item that has none is skipped
+   * unless `deadline` is given, in which case it fills in the missing deadline in the same step (one
+   * record update). */
+  | { type: 'COMMIT_ITEMS'; ids: string[]; deadline?: Date }
+  /** E4 (§2.5, EM15): back to `important` (still important, no longer a promise), and the deadline goes
+   * too when `removeDeadline` — in the same step. */
+  | { type: 'UNCOMMIT_ITEMS'; ids: string[]; removeDeadline: boolean }
   | { type: 'REORDER_ITEMS'; ids: string[] }
   | { type: 'DELETE_ITEMS'; ids: string[] }
   | { type: 'UNDELETE_ITEMS'; ids: string[] }
@@ -388,6 +409,46 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         data
       );
 
+    case 'SET_ITEMS_IMPORTANCE':
+      return action.ids.reduce(
+        (acc, id) => updateItemById(acc, id, item => ({ ...item, importance: action.importance })),
+        data
+      );
+
+    case 'COMMIT_ITEMS': {
+      // Refusal (§2.2, a commitment needs a deadline): an item with no deadline, and none passed to fill
+      // it, is skipped and left exactly as it was. A passed `deadline` only fills in a missing one — an
+      // item that already has a deadline keeps it. Nothing to do at all returns `data` itself.
+      const ids = action.ids.filter(id => {
+        const item = findItem(data, id);
+        return item !== undefined && (item.deadline ?? action.deadline ?? null) !== null;
+      });
+      return ids.reduce(
+        (acc, id) =>
+          updateItemById(acc, id, item => ({
+            ...item,
+            importance: 'committed',
+            deadline: item.deadline ?? action.deadline ?? null
+          })),
+        data
+      );
+    }
+
+    case 'UNCOMMIT_ITEMS': {
+      // Only committed items are uncommitted; anything else is left alone (no accidental promotion of an
+      // undecided item to `important`).
+      const ids = action.ids.filter(id => findItem(data, id)?.importance === 'committed');
+      return ids.reduce(
+        (acc, id) =>
+          updateItemById(acc, id, item => ({
+            ...item,
+            importance: 'important',
+            deadline: action.removeDeadline ? null : item.deadline
+          })),
+        data
+      );
+    }
+
     case 'REORDER_ITEMS': {
       const items = action.ids
         .map(id => findItem(data, id))
@@ -466,6 +527,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         upcomingAt: null,
         processedAt: null,
         deletedAt: null,
+        importance: null, // undecided on purpose (EM3): every new item starts in the matrix's Unsorted tray
         createdAt: new Date(),
         tagIds: [],
         subtasks: [],
@@ -497,6 +559,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         upcomingAt: null,
         processedAt: null,
         deletedAt: null,
+        importance: null, // undecided on purpose (EM3), as for a new task
         createdAt: new Date(),
         tagIds: []
       };

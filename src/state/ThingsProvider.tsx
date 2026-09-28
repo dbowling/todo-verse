@@ -108,6 +108,7 @@ export type TaskDraft = Pick<
   | 'order'
   | 'when'
   | 'deadline'
+  | 'importance'
   | 'upcomingAt'
   | 'status'
   | 'isInbox'
@@ -487,6 +488,7 @@ export function ThingsProvider({
           order: task.order,
           when: task.when,
           deadline: task.deadline,
+          importance: task.importance,
           upcomingAt: task.upcomingAt,
           status: task.status,
           isInbox: task.isInbox,

@@ -1,13 +1,6 @@
-import { addDays, endOfDay, startOfDay, subDays } from 'date-fns';
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../models/types';
-import {
-  cellFor,
-  effectiveImportance,
-  groupIntoCells,
-  isUrgent,
-  type Importance
-} from './matrixModel';
+import { cellFor, effectiveImportance, groupIntoCells, type Importance } from './matrixModel';
 
 const now = new Date(2026, 8, 28, 10, 30);
 
@@ -25,6 +18,7 @@ function task(id: string, patch: Partial<Task> = {}): Task {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: now,
     tagIds: [],
     subtasks: [],
@@ -33,22 +27,6 @@ function task(id: string, patch: Partial<Task> = {}): Task {
     ...patch
   };
 }
-
-describe('isUrgent (EM1)', () => {
-  it('is false without a deadline', () => {
-    expect(isUrgent(task('a'), now)).toBe(false);
-  });
-
-  it('is true for a deadline today, at any time of day, and for overdue ones', () => {
-    expect(isUrgent(task('a', { deadline: startOfDay(now) }), now)).toBe(true);
-    expect(isUrgent(task('a', { deadline: endOfDay(now) }), now)).toBe(true);
-    expect(isUrgent(task('a', { deadline: subDays(now, 4) }), now)).toBe(true);
-  });
-
-  it('is false from tomorrow on', () => {
-    expect(isUrgent(task('a', { deadline: startOfDay(addDays(now, 1)) }), now)).toBe(false);
-  });
-});
 
 describe('cellFor (VIEWS_SPEC.md §2.3)', () => {
   it('maps importance x urgency onto the four quadrants and the tray', () => {

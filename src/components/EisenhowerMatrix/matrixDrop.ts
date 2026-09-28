@@ -5,13 +5,8 @@
 // everything untouched ("cancelling puts the card back").
 
 import type { Item } from '../../models/types';
-import {
-  CELL_META,
-  isImportant,
-  isUrgent,
-  type Importance,
-  type MatrixCellId
-} from './matrixModel';
+import { isUrgent } from '../../models/selectors';
+import { CELL_META, isImportant, type Importance, type MatrixCellId } from './matrixModel';
 
 export interface MatrixDropPlan {
   /** The importance each moved item ends up with — only items whose importance changes. */

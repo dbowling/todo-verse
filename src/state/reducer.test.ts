@@ -22,6 +22,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
     subtasks: [],
@@ -45,6 +46,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     upcomingAt: null,
     processedAt: null,
     deletedAt: null,
+    importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
     ...overrides
@@ -567,5 +569,185 @@ describe('MOVE_TO_COLUMN (K5, KB16)', () => {
       expect(movedNext.when).toBe('today');
       expect(movedNext.order).not.toBe(keyZ);
     });
+  });
+});
+
+// E4 (DATA_MODEL.md §3.1/§3.2, VIEWS_SPEC.md §2.2/§2.5): importance and commitments.
+describe('importance actions (E4)', () => {
+  const day = new Date(2026, 5, 20);
+  const other = new Date(2026, 6, 4);
+
+  describe('setImportance', () => {
+    it('sets every listed task and project, and only those', () => {
+      const data = dataOf({
+        tasks: [makeTask({ id: 't1' }), makeTask({ id: 't2' }), makeTask({ id: 't3' })],
+        projects: [makeProject({ id: 'p1' })]
+      });
+      const next = reducer(data, {
+        type: 'SET_ITEMS_IMPORTANCE',
+        ids: ['t1', 'p1'],
+        importance: 'important'
+      });
+      expect(next.tasks.map(t => t.importance)).toEqual(['important', null, null]);
+      expect(next.projects[0].importance).toBe('important');
+    });
+
+    it('null is a value — it puts an item back to undecided (EM3), not "no change"', () => {
+      const data = dataOf({ tasks: [makeTask({ id: 't1', importance: 'notImportant' })] });
+      const next = reducer(data, { type: 'SET_ITEMS_IMPORTANCE', ids: ['t1'], importance: null });
+      expect(next.tasks[0].importance).toBeNull();
+    });
+
+    it('does not touch the deadline, and ignores unknown ids', () => {
+      const data = dataOf({ tasks: [makeTask({ id: 't1', deadline: day })] });
+      const next = reducer(data, {
+        type: 'SET_ITEMS_IMPORTANCE',
+        ids: ['t1', 'nope'],
+        importance: 'committed'
+      });
+      expect(next.tasks[0].deadline).toEqual(day);
+      expect(next.tasks[0].importance).toBe('committed');
+    });
+  });
+
+  describe('commit', () => {
+    it('commits items that have a deadline', () => {
+      const data = dataOf({
+        tasks: [makeTask({ id: 't1', deadline: day })],
+        projects: [makeProject({ id: 'p1', deadline: day })]
+      });
+      const next = reducer(data, { type: 'COMMIT_ITEMS', ids: ['t1', 'p1'] });
+      expect(next.tasks[0].importance).toBe('committed');
+      expect(next.projects[0].importance).toBe('committed');
+      expect(next.tasks[0].deadline).toEqual(day);
+    });
+
+    it('refuses an item without a deadline: the state is returned unchanged', () => {
+      const data = dataOf({
+        tasks: [makeTask({ id: 't1', importance: 'important' })],
+        projects: [makeProject({ id: 'p1' })]
+      });
+      expect(reducer(data, { type: 'COMMIT_ITEMS', ids: ['t1', 'p1'] })).toBe(data);
+    });
+
+    it('refuses only the items without a deadline when the batch is mixed', () => {
+      const data = dataOf({
+        tasks: [makeTask({ id: 'with', deadline: day }), makeTask({ id: 'without' })]
+      });
+      const next = reducer(data, { type: 'COMMIT_ITEMS', ids: ['with', 'without'] });
+      expect(next.tasks.find(t => t.id === 'with')!.importance).toBe('committed');
+      expect(next.tasks.find(t => t.id === 'without')).toBe(data.tasks[1]);
+    });
+
+    it('with a deadline, sets importance and the missing deadline in one step', () => {
+      const data = dataOf({
+        tasks: [makeTask({ id: 't1' })],
+        projects: [makeProject({ id: 'p1' })]
+      });
+      const next = reducer(data, { type: 'COMMIT_ITEMS', ids: ['t1', 'p1'], deadline: day });
+      expect(next.tasks[0]).toMatchObject({ importance: 'committed', deadline: day });
+      expect(next.projects[0]).toMatchObject({ importance: 'committed', deadline: day });
+    });
+
+    it('a passed deadline fills in a missing one but never replaces an existing one', () => {
+      const data = dataOf({
+        tasks: [makeTask({ id: 'has', deadline: other }), makeTask({ id: 'lacks' })]
+      });
+      const next = reducer(data, { type: 'COMMIT_ITEMS', ids: ['has', 'lacks'], deadline: day });
+      expect(next.tasks.find(t => t.id === 'has')!.deadline).toEqual(other);
+      expect(next.tasks.find(t => t.id === 'lacks')!.deadline).toEqual(day);
+    });
+
+    it('writes one record per item: the untouched ones keep their identity', () => {
+      const data = dataOf({
+        tasks: [makeTask({ id: 't1', deadline: day }), makeTask({ id: 't2', deadline: day })]
+      });
+      const next = reducer(data, { type: 'COMMIT_ITEMS', ids: ['t1'] });
+      expect(next.tasks[0]).not.toBe(data.tasks[0]);
+      expect(next.tasks[1]).toBe(data.tasks[1]);
+    });
+  });
+
+  describe('uncommit', () => {
+    const committed = () =>
+      dataOf({
+        tasks: [makeTask({ id: 't1', importance: 'committed', deadline: day })],
+        projects: [makeProject({ id: 'p1', importance: 'committed', deadline: day })]
+      });
+
+    it('keeps the deadline: importance becomes important', () => {
+      const next = reducer(committed(), {
+        type: 'UNCOMMIT_ITEMS',
+        ids: ['t1', 'p1'],
+        removeDeadline: false
+      });
+      expect(next.tasks[0]).toMatchObject({ importance: 'important', deadline: day });
+      expect(next.projects[0]).toMatchObject({ importance: 'important', deadline: day });
+    });
+
+    it('removes the deadline in the same step when asked', () => {
+      const next = reducer(committed(), {
+        type: 'UNCOMMIT_ITEMS',
+        ids: ['t1', 'p1'],
+        removeDeadline: true
+      });
+      expect(next.tasks[0]).toMatchObject({ importance: 'important', deadline: null });
+      expect(next.projects[0]).toMatchObject({ importance: 'important', deadline: null });
+    });
+
+    it('leaves items that are not committed alone (an undecided item is not promoted)', () => {
+      const data = dataOf({
+        tasks: [
+          makeTask({ id: 'n', importance: null, deadline: day }),
+          makeTask({ id: 'i', importance: 'important', deadline: day })
+        ]
+      });
+      expect(reducer(data, { type: 'UNCOMMIT_ITEMS', ids: ['n', 'i'], removeDeadline: true })).toBe(
+        data
+      );
+    });
+
+    it('writes one record per item', () => {
+      const data = dataOf({
+        tasks: [
+          makeTask({ id: 't1', importance: 'committed', deadline: day }),
+          makeTask({ id: 't2', importance: 'committed', deadline: day })
+        ]
+      });
+      const next = reducer(data, { type: 'UNCOMMIT_ITEMS', ids: ['t1'], removeDeadline: true });
+      expect(next.tasks[1]).toBe(data.tasks[1]);
+    });
+  });
+
+  it('the bound actions dispatch the matching reducer actions', () => {
+    const dispatched: Action[] = [];
+    const actions = createActions(
+      action => dispatched.push(action),
+      () => dataOf(),
+      () => 'inbox',
+      () => {}
+    );
+    actions.setImportance('a', null);
+    actions.commit(['a', 'b'], day);
+    actions.uncommit('a', { removeDeadline: true });
+    expect(dispatched).toEqual([
+      { type: 'SET_ITEMS_IMPORTANCE', ids: ['a'], importance: null },
+      { type: 'COMMIT_ITEMS', ids: ['a', 'b'], deadline: day },
+      { type: 'UNCOMMIT_ITEMS', ids: ['a'], removeDeadline: true }
+    ]);
+  });
+
+  it('new tasks and projects start undecided (EM3)', () => {
+    const withTask = reducer(dataOf(), {
+      type: 'CREATE_TASK',
+      id: 'new-task',
+      order: 'a0',
+      isInbox: true,
+      when: 'anytime',
+      projectId: null
+    });
+    expect(withTask.tasks[0].importance).toBeNull();
+    const withProject = reducer(dataOf(), { type: 'CREATE_PROJECT', id: 'new-proj', order: 'a0' });
+    expect(withProject.projects[0].importance).toBeNull();
   });
 });

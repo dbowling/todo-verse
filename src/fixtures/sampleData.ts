@@ -6,6 +6,10 @@ import type { Project, Subtask, Tag, Task, ThingsData } from '../models/types';
 // logbook (completed & canceled), trash, and project sub-lists (anytime/upcoming/someday/logbook).
 //
 // IDs use PocketBase record format: exactly 15 characters of [a-z0-9].
+//
+// `importance` (E4): mostly `null` — undecided on purpose (VIEWS_SPEC EM3), so the matrix's Unsorted tray
+// has work to do. The few decided values mirror `sampleImportance` in
+// `components/EisenhowerMatrix/MockImportanceProvider.tsx`, which the matrix still reads until E6.
 
 const now = new Date();
 
@@ -24,6 +28,7 @@ export const projects: Project[] = [
   {
     id: 'prjwebsite00000',
     kind: 'project',
+    importance: 'important',
     name: 'Website Redesign',
     notes: 'Refresh the marketing site: new visual design, copy pass, and a faster build pipeline.',
     order: 'a0',
@@ -40,6 +45,7 @@ export const projects: Project[] = [
   {
     id: 'prjjapantrip000',
     kind: 'project',
+    importance: null,
     name: 'Plan Japan Trip',
     notes: 'Flights, JR pass, and a rough itinerary for Tokyo/Kyoto/Osaka.',
     order: 'a1',
@@ -56,6 +62,7 @@ export const projects: Project[] = [
   {
     id: 'prjnewsletter00',
     kind: 'project',
+    importance: null,
     name: 'Newsletter Relaunch',
     notes: 'Old newsletter revamp — shipped and wrapped up.',
     order: 'a2',
@@ -76,6 +83,7 @@ export const tasks: Task[] = [
   {
     id: 'tskreplysarah00',
     kind: 'task',
+    importance: null,
     name: "Reply to Sarah's email",
     notes: 'She asked about the Q3 budget numbers.',
     order: 'a0',
@@ -95,6 +103,7 @@ export const tasks: Task[] = [
   {
     id: 'tskbirthday0000',
     kind: 'task',
+    importance: 'notImportant',
     name: "Buy Mom's birthday gift",
     notes: '',
     order: 'a1',
@@ -116,6 +125,7 @@ export const tasks: Task[] = [
   {
     id: 'tskstandup00000',
     kind: 'task',
+    importance: 'important',
     name: 'Daily stand-up meeting',
     notes: '',
     order: 'a2',
@@ -135,6 +145,7 @@ export const tasks: Task[] = [
   {
     id: 'tsktaxdocs00000',
     kind: 'task',
+    importance: 'committed',
     name: 'Submit tax documents',
     notes: 'Overdue — accountant is waiting on these.',
     order: 'a3',
@@ -156,6 +167,7 @@ export const tasks: Task[] = [
   {
     id: 'tskdentist00000',
     kind: 'task',
+    importance: 'important',
     name: 'Dentist appointment',
     notes: '',
     order: 'a4',
@@ -175,6 +187,7 @@ export const tasks: Task[] = [
   {
     id: 'tskrenewpass000',
     kind: 'task',
+    importance: 'important',
     name: 'Renew passport',
     notes: 'Needed before the Japan trip.',
     order: 'a5',
@@ -196,6 +209,7 @@ export const tasks: Task[] = [
   {
     id: 'tskreadhabits00',
     kind: 'task',
+    importance: 'notImportant',
     name: "Read 'Atomic Habits'",
     notes: '',
     order: 'a6',
@@ -215,6 +229,7 @@ export const tasks: Task[] = [
   {
     id: 'tskweekendcamp0',
     kind: 'task',
+    importance: null,
     name: 'Plan weekend camping trip',
     notes: 'Checklist for the trip.',
     order: 'a7',
@@ -240,6 +255,7 @@ export const tasks: Task[] = [
   {
     id: 'tsklearnguitar0',
     kind: 'task',
+    importance: null,
     name: 'Learn to play guitar',
     notes: '',
     order: 'a8',
@@ -259,6 +275,7 @@ export const tasks: Task[] = [
   {
     id: 'tskwatchshow000',
     kind: 'task',
+    importance: 'notImportant',
     name: 'Rewatch that show everyone recommended',
     notes: '',
     order: 'a9',
@@ -280,6 +297,7 @@ export const tasks: Task[] = [
   {
     id: 'tskcompleted000',
     kind: 'task',
+    importance: null,
     name: 'Buy groceries',
     notes: '',
     order: 'aA',
@@ -299,6 +317,7 @@ export const tasks: Task[] = [
   {
     id: 'tskcanceled0000',
     kind: 'task',
+    importance: null,
     name: 'Sign up for the gym',
     notes: 'Decided to run outside instead.',
     order: 'aB',
@@ -320,6 +339,7 @@ export const tasks: Task[] = [
   {
     id: 'tsktrashed00000',
     kind: 'task',
+    importance: null,
     name: 'Old idea that went nowhere',
     notes: '',
     order: 'aC',
@@ -341,6 +361,7 @@ export const tasks: Task[] = [
   {
     id: 'tskwireframes00',
     kind: 'task',
+    importance: 'important',
     name: 'Draft homepage wireframes',
     notes: '',
     order: 'aD',
@@ -363,6 +384,7 @@ export const tasks: Task[] = [
   {
     id: 'tskchoosefont00',
     kind: 'task',
+    importance: null,
     name: 'Choose a new typeface',
     notes: '',
     order: 'aE',
@@ -382,6 +404,7 @@ export const tasks: Task[] = [
   {
     id: 'tskhostingquote',
     kind: 'task',
+    importance: null,
     name: 'Get a quote for hosting',
     notes: '',
     order: 'aF',
@@ -403,6 +426,7 @@ export const tasks: Task[] = [
   {
     id: 'tskbookflights0',
     kind: 'task',
+    importance: null,
     name: 'Book flights',
     notes: '',
     order: 'aG',
