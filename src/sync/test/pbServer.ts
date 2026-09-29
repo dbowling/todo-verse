@@ -27,6 +27,27 @@ if (typeof globalThis.EventSource === 'undefined') {
 
 const TEST_PASSWORD = 'toverse-test-password';
 
+/** Keeps the last `limit` bytes of a child process's output: enough to explain a failed start, without
+ * holding every dev-mode SQL log line of a long scenario in memory. */
+class OutputTail {
+  private chunks: Buffer[] = [];
+  private size = 0;
+
+  constructor(private readonly limit = 64 * 1024) {}
+
+  push(chunk: Buffer): void {
+    this.chunks.push(chunk);
+    this.size += chunk.length;
+    while (this.size > this.limit && this.chunks.length > 1) {
+      this.size -= this.chunks.shift()!.length;
+    }
+  }
+
+  text(): string {
+    return Buffer.concat(this.chunks).toString();
+  }
+}
+
 async function findFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -130,10 +151,10 @@ export async function startPbServer(): Promise<PbServer> {
     );
   }
 
-  const state: { child: ChildProcess; exited: boolean; stderrChunks: Buffer[] } = {
+  const state: { child: ChildProcess; exited: boolean; output: OutputTail } = {
     child: null as unknown as ChildProcess,
     exited: true,
-    stderrChunks: []
+    output: new OutputTail()
   };
 
   function spawnServe(): void {
@@ -142,8 +163,16 @@ export async function startPbServer(): Promise<PbServer> {
     });
     state.child = child;
     state.exited = false;
-    state.stderrChunks = [];
-    child.stderr?.on('data', (chunk: Buffer) => state.stderrChunks.push(chunk));
+    state.output = new OutputTail();
+    // Both streams MUST be drained for the whole life of the process, not just stderr. The binary lives
+    // under `os.tmpdir()` (`backendBinary.ts`), which PocketBase's `osutils.IsProbablyGoRun()` takes for a
+    // `go run`, so it starts in dev mode and prints every SQL statement to stdout (~70 KB for startup
+    // migrations alone, then more per request). An unread pipe fills up and PocketBase blocks in
+    // `write(1, ...)` mid-request — inside a batch transaction, so the whole server stalls. Linux's pipe
+    // (plus Node's readable buffer) holds only ~78 KB before that happens, macOS's about twice that, which
+    // is why the heaviest scenarios hung on CI but passed locally.
+    child.stdout?.on('data', (chunk: Buffer) => state.output.push(chunk));
+    child.stderr?.on('data', (chunk: Buffer) => state.output.push(chunk));
     child.once('exit', () => {
       state.exited = true;
     });
@@ -170,9 +199,7 @@ export async function startPbServer(): Promise<PbServer> {
   } catch (error) {
     await killAndWait();
     rmSync(dir, { recursive: true, force: true });
-    throw new Error(
-      `${(error as Error).message}\nserver stderr:\n${Buffer.concat(state.stderrChunks).toString()}`
-    );
+    throw new Error(`${(error as Error).message}\nserver output (tail):\n${state.output.text()}`);
   }
 
   async function superuserClient(): Promise<PocketBase> {
