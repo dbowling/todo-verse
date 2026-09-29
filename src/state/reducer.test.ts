@@ -751,3 +751,61 @@ describe('importance actions (E4)', () => {
     expect(withProject.projects[0].importance).toBeNull();
   });
 });
+
+// E6 (VIEWS_SPEC.md §2.4): a matrix drop is one action carrying each item's importance and/or deadline.
+describe('SET_ITEMS_IMPORTANCE_AND_DEADLINE (E6)', () => {
+  const day = new Date(2026, 8, 30);
+  const other = new Date(2026, 9, 5);
+
+  it('changes importance and deadline of an item together, and leaves absent fields alone', () => {
+    const data = dataOf({
+      tasks: [
+        makeTask({ id: 'a', importance: 'notImportant', deadline: day }),
+        makeTask({ id: 'b', importance: 'important', deadline: day })
+      ],
+      projects: [makeProject({ id: 'p', importance: null })]
+    });
+    const next = reducer(data, {
+      type: 'SET_ITEMS_IMPORTANCE_AND_DEADLINE',
+      changes: [
+        { id: 'a', importance: 'important', deadline: other },
+        { id: 'b', deadline: other },
+        { id: 'p', importance: 'notImportant' }
+      ]
+    });
+    expect(next.tasks[0]).toMatchObject({ importance: 'important', deadline: other });
+    expect(next.tasks[1]).toMatchObject({ importance: 'important', deadline: other });
+    expect(next.projects[0]).toMatchObject({ importance: 'notImportant', deadline: null });
+  });
+
+  it('null is a value: undecided and no deadline', () => {
+    const data = dataOf({ tasks: [makeTask({ id: 'a', importance: 'committed', deadline: day })] });
+    const next = reducer(data, {
+      type: 'SET_ITEMS_IMPORTANCE_AND_DEADLINE',
+      changes: [{ id: 'a', importance: null, deadline: null }]
+    });
+    expect(next.tasks[0]).toMatchObject({ importance: null, deadline: null });
+  });
+
+  it('skips unknown ids', () => {
+    const data = dataOf({ tasks: [makeTask({ id: 'a' })] });
+    const next = reducer(data, {
+      type: 'SET_ITEMS_IMPORTANCE_AND_DEADLINE',
+      changes: [{ id: 'nope', importance: 'important' }]
+    });
+    expect(next).toEqual(data);
+  });
+
+  it('is what setImportanceAndDeadline dispatches', () => {
+    const dispatched: Action[] = [];
+    createActions(
+      action => dispatched.push(action),
+      () => dataOf(),
+      () => 'inbox',
+      () => {}
+    ).setImportanceAndDeadline([{ id: 'a', importance: null }]);
+    expect(dispatched).toEqual([
+      { type: 'SET_ITEMS_IMPORTANCE_AND_DEADLINE', changes: [{ id: 'a', importance: null }] }
+    ]);
+  });
+});

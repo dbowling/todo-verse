@@ -10,6 +10,7 @@ import { planReorder } from '../components/ItemsList/reorder';
 import { sortCommittedFirst } from '../components/Commitments/commitmentsModel';
 import { createActions, type ThingsActions } from './actions';
 import { diffThingsData, type Change } from './diff';
+import { dropChanges, planMatrixDrop } from '../components/EisenhowerMatrix/matrixDrop';
 import { reducer, type Action } from './reducer';
 
 const due = new Date(2026, 8, 30);
@@ -199,5 +200,51 @@ describe('a drag inside a committed-first list changes one order key (E5)', () =
         groups
       )
     ).toBeNull();
+  });
+});
+
+// E6: a matrix drop through the drop planner and the one store action.
+describe('a matrix drop on the wire (E6)', () => {
+  const now = new Date(2026, 8, 28, 10, 30);
+  const today = new Date(2026, 8, 28);
+
+  it('into an Urgent quadrant: one update per item, importance and deadline together', () => {
+    const items = [
+      task({ id: 'tsk0000000000a1' }),
+      task({ id: 'tsk0000000000a2', importance: 'important' })
+    ];
+    const plan = planMatrixDrop(items, 'do', now, true);
+    const { changes, data } = wire({ tasks: items, projects: [], tags: [] }, a =>
+      a.setImportanceAndDeadline(dropChanges(plan, { deadline: today }))
+    );
+    expect(changes).toHaveLength(2);
+    expect(fieldNames(changes.find(c => c.id === 'tsk0000000000a1')!)).toEqual([
+      'deadline',
+      'importance'
+    ]);
+    // Already important: only the deadline changes.
+    expect(fieldNames(changes.find(c => c.id === 'tsk0000000000a2')!)).toEqual(['deadline']);
+    expect(data.tasks.map(t => t.deadline)).toEqual([today, today]);
+  });
+
+  it('uncommitting into Not important and removing the deadline is one update', () => {
+    const item = task({ importance: 'committed', deadline: today });
+    const plan = planMatrixDrop([item], 'eliminate', now, true);
+    const { changes } = wire({ tasks: [item], projects: [], tags: [] }, a =>
+      a.setImportanceAndDeadline(dropChanges(plan, { deadline: null, removedIds: [item.id] }))
+    );
+    expect(changes).toHaveLength(1);
+    expect(fieldNames(changes[0])).toEqual(['deadline', 'importance']);
+  });
+
+  it('into Unsorted writes importance: null and keeps the deadline', () => {
+    const item = task({ importance: 'important', deadline: today });
+    const plan = planMatrixDrop([item], 'unsorted', now, true);
+    const { changes } = wire({ tasks: [item], projects: [], tags: [] }, a =>
+      a.setImportanceAndDeadline(dropChanges(plan))
+    );
+    expect(changes).toEqual([
+      { collection: 'tasks', op: 'update', id: item.id, fields: { importance: null } }
+    ]);
   });
 });

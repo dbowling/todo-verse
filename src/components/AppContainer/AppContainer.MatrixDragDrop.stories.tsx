@@ -8,7 +8,7 @@ import { AppContainer } from './AppContainer';
 import { ViewOutlet } from '../Views';
 
 // E3 (VIEWS_SPEC.md §2.4, EM12): the matrix's drag and drop, through the real app shell — a real
-// `ThingsProvider` store, `AppContainer`'s single `AppDndProvider`, the app-level mock importance, and
+// `ThingsProvider` store, `AppContainer`'s single `AppDndProvider`, importance as store data (E6), and
 // the same modal the sidebar's drops use. One story per row of the §2.4 table, plus a drop on a sidebar
 // list and the I/T/U/A/S/D keys. `view.eisenhower` is opt-in, so every story pins it on (see
 // `ThingsApp.stories.tsx`'s `Matrix`), and so is `item.commitments` (EM14: off, there are no commitments).

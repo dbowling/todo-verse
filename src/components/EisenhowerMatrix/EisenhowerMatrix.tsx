@@ -1,9 +1,12 @@
+import { useMemo } from 'react';
 import clsx from 'clsx';
 import { useDndMonitor, useDroppable, type DragEndEvent } from '@dnd-kit/core';
-import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { Item, ThingsData } from '../../models/types';
 import { useItemSelector, useModal, useThings } from '../../state';
-import { isUrgent } from '../../models/selectors';
+import { createMatrixCellsSelector, effectiveImportance, isUrgent } from '../../models/selectors';
+import { useFlag } from '../../flags/useFlag';
+import type { ItemImportanceChange } from '../../state/reducer';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { DndScope, useAppDnd } from '../../dnd';
 import type { DndData } from '../../dnd';
@@ -11,13 +14,12 @@ import { uncommitDisplayName, useAskUncommit } from '../Commitments';
 import { useTaskEditorModal } from '../TaskForm';
 import { MatrixDeadlinePrompt } from './MatrixDeadlinePrompt';
 import { MatrixCard } from './MatrixCard';
-import { useMatrixImportance } from './useMatrixImportance';
-import { isEmptyPlan, planMatrixDrop } from './matrixDrop';
+import { planReorder } from '../ItemsList/reorder';
+import { dropChanges, isEmptyPlan, planMatrixDrop } from './matrixDrop';
 import {
   CELL_META,
   MATRIX_CELL_IDS,
   QUADRANT_IDS,
-  groupIntoCells,
   type MatrixCellId,
   type MatrixCells,
   type QuadrantId
@@ -37,8 +39,9 @@ import {
 // (`origin: 'matrix'`, `MatrixCard.tsx`), so they can also be dropped on the sidebar's targets. Each cell
 // is a plain droppable carrying `matrixCell` (never a `target`), and `MatrixDndMonitor` below resolves
 // drops on cells itself — `planMatrixDrop` says what each §2.4 row means, this file asks the questions
-// (confirm to uncommit, deadline picker) and applies the answer: mock importance, plus the real
-// `setItemsDeadline`, together, only once every question is answered. Cancelling changes nothing.
+// (confirm to uncommit, deadline picker) and applies the answers as one store action
+// (`setImportanceAndDeadline`: each item's importance and deadline together, so each record syncs as one
+// update), only once every question is answered. Cancelling changes nothing.
 
 const EMPTY_TEXT: Record<MatrixCellId, string> = {
   do: 'Nothing urgent and important',
@@ -73,7 +76,8 @@ export interface EisenhowerMatrixProps {
   /** Default to `useThings().actions`, mirroring `KanbanBoard`'s own `reorderItems` prop — lets
    * stand-alone stories pass spies. */
   reorderItems?(ids: string[]): void;
-  setItemsDeadline?(ids: string[], deadline: Date | null): void;
+  /** A drop's whole effect (E6); defaults to the store's `setImportanceAndDeadline`. */
+  applyChanges?(changes: ItemImportanceChange[]): void;
 }
 
 interface CellProps {
@@ -137,7 +141,7 @@ interface MatrixDndMonitorProps {
   items: Item[];
   now: Date;
   reorderItems(ids: string[]): void;
-  setItemsDeadline(ids: string[], deadline: Date | null): void;
+  applyChanges(changes: ItemImportanceChange[]): void;
 }
 
 // See `KanbanColumn.tsx`'s `ColumnDndMonitor` for why this lives in its own leaf component:
@@ -148,34 +152,28 @@ function MatrixDndMonitor({
   items,
   now,
   reorderItems,
-  setItemsDeadline
+  applyChanges
 }: MatrixDndMonitorProps) {
   const app = useAppDnd();
-  const { importanceOf, setImportance } = useMatrixImportance(items);
+  const commitmentsOn = useFlag('item.commitments');
   const { openModal, closeModal } = useModal();
   const askUncommit = useAskUncommit();
 
   function moveToCell(ids: string[], to: MatrixCellId) {
     const moving = items.filter(item => ids.includes(item.id));
-    const plan = planMatrixDrop(moving, to, importanceOf, now);
+    const plan = planMatrixDrop(moving, to, now, commitmentsOn);
     if (isEmptyPlan(plan)) {
       return;
     }
 
-    // Both writes happen together, after the last question: the importance change and the deadline
-    // the drop needed (`later`/`urgent`) are one user action (EM12: "one record update"). `removedIds`
-    // are items whose deadline the uncommit question already removed: they no longer need the
-    // deadline question, so only the rest is asked.
+    // One store action after the last question: the importance change and the deadline the drop needed
+    // (`later`/`urgent`) or the uncommit question removed are one user action, one update per record
+    // (EM12). `removedIds` are items whose deadline the uncommit question already removed: they no longer
+    // need the deadline question, so only the rest is asked.
     function apply(deadline?: Date | null, removedIds: string[] = []) {
-      if (removedIds.length > 0) {
-        setItemsDeadline(removedIds, null);
-      }
-      const planned = plan.deadline?.ids.filter(id => !removedIds.includes(id)) ?? [];
-      if (planned.length > 0 && deadline !== undefined) {
-        setItemsDeadline(planned, deadline);
-      }
-      if (Object.keys(plan.importance).length > 0) {
-        setImportance(plan.importance);
+      const changes = dropChanges(plan, { deadline, removedIds });
+      if (changes.length > 0) {
+        applyChanges(changes);
       }
     }
 
@@ -221,18 +219,24 @@ function MatrixDndMonitor({
   }
 
   function reorderWithinCell(cell: MatrixCellId, activeId: string, overId: string) {
-    // VIEWS_SPEC.md §2.5: committed items stay ahead of uncommitted ones, so a card can't be dropped
-    // across that line (it would only ever snap back — the cell always sorts committed first).
-    if ((importanceOf(activeId) === 'committed') !== (importanceOf(overId) === 'committed')) {
-      return;
+    // VIEWS_SPEC.md §2.5: committed items stay ahead of uncommitted ones (the cell always sorts committed
+    // first), so a card can't be dropped across that line, and only its own group is reordered — a drag
+    // changes one `order` key (DATA_MODEL §3.3).
+    const groups = new Map<string, unknown>(
+      cells[cell].map(item => [
+        item.id,
+        effectiveImportance(item.importance, commitmentsOn) === 'committed'
+      ])
+    );
+    const ids = planReorder(
+      cells[cell].map(item => item.id),
+      activeId,
+      overId,
+      groups
+    );
+    if (ids) {
+      reorderItems(ids);
     }
-    const ids = cells[cell].map(item => item.id);
-    const oldIndex = ids.indexOf(activeId);
-    const newIndex = ids.indexOf(overId);
-    if (oldIndex === -1 || newIndex === -1) {
-      return;
-    }
-    reorderItems(arrayMove(ids, oldIndex, newIndex));
   }
 
   useDndMonitor({
@@ -280,13 +284,16 @@ export function EisenhowerMatrix({
   data,
   now,
   reorderItems,
-  setItemsDeadline
+  applyChanges
 }: EisenhowerMatrixProps) {
   const { actions } = useThings();
-  const { importanceOf } = useMatrixImportance(items);
+  const commitmentsOn = useFlag('item.commitments');
   const itemSelector = useItemSelector();
 
-  const cells = groupIntoCells(items, importanceOf, now);
+  // E6: quadrants and the tray are a selector over the items' own `importance`, memoized so a re-render
+  // or an edit elsewhere (which keeps every shown item's identity) doesn't regroup.
+  const selectCells = useMemo(createMatrixCellsSelector, []);
+  const cells = selectCells(items, now, commitmentsOn);
   const openTask = useTaskEditorModal(taskId => items.some(item => item.id === taskId));
 
   // Like the board's KB18: ↑/↓ move the selection within the selected card's own cell.
@@ -334,7 +341,7 @@ export function EisenhowerMatrix({
           items={items}
           now={now}
           reorderItems={reorderItems ?? actions.reorderItems}
-          setItemsDeadline={setItemsDeadline ?? actions.setItemsDeadline}
+          applyChanges={applyChanges ?? actions.setImportanceAndDeadline}
         />
 
         <div className="c-matrix__tray">
