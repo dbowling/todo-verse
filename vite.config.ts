@@ -70,7 +70,9 @@ export default defineConfig({
         test: {
           name: 'integration',
           environment: 'node',
-          include: ['src/**/*.int.test.ts']
+          include: ['src/**/*.int.test.ts'],
+          // Builds the backend binary once, outside every test's timeout (a cold `go build` can take minutes).
+          globalSetup: ['src/sync/test/globalSetup.ts']
         }
       },
       {

@@ -1,28 +1,19 @@
 // Starts a real PocketBase server for integration tests (SYNC_DESIGN.md §17.2), independent of
-// `mise run dev`/`mise run backend` and of other agents' worktrees: it builds the backend binary once per
-// test run (cached by a hash of its Go sources, so repeated `npm test` runs in the same checkout skip the
-// rebuild), starts it on a random free port with its own temp `--dir`, and creates users through the
-// superuser API — never against the committed dev seed. `*.int.test.ts` files import this; see
-// `src/sync/CLAUDE.md` for how they fit into `npm test`/`mise run check`.
+// `mise run dev`/`mise run backend` and of other agents' worktrees: it runs the backend binary that
+// `globalSetup.ts` builds once per test run (`backendBinary.ts`, cached by a hash of its Go sources),
+// starts it on a random free port with its own temp `--dir`, and creates users through the superuser
+// API — never against the committed dev seed. `*.int.test.ts` files import this; see
+// `src/sync/CLAUDE.md` for how they fit into `npm run test:int`.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync
-} from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import type PocketBase from 'pocketbase';
 import { generateId } from '../../state/id';
 import { createClient } from '../client';
+import { ensureBinaryBuilt } from './backendBinary';
 
 // The PocketBase SDK's `RealtimeService` needs a global `EventSource` (SYNC_DESIGN.md §9's realtime
 // subscriptions), which Node doesn't provide outside browsers/edge runtimes — it's still experimental and
@@ -34,73 +25,7 @@ if (typeof globalThis.EventSource === 'undefined') {
   (globalThis as { EventSource?: unknown }).EventSource = EventSource;
 }
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-// src/sync/test/pbServer.ts -> repo root/backend.
-const BACKEND_DIR = join(HERE, '../../../backend');
-const BUILD_CACHE_DIR = join(tmpdir(), 'toverse-pbserver-build-cache');
 const TEST_PASSWORD = 'toverse-test-password';
-
-function listGoSources(): string[] {
-  const files: string[] = [];
-  function walk(dir: string): void {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      // `pb_data*` is gitignored, per-worktree, and can be large — never worth hashing (root CLAUDE.md's
-      // "Paths not to read"), and any stray one here would make the cache key non-reproducible.
-      if (entry.name.startsWith('pb_data')) continue;
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.name.endsWith('.go')) {
-        files.push(full);
-      }
-    }
-  }
-  walk(BACKEND_DIR);
-  files.sort();
-  return files;
-}
-
-/** Cache key for the built binary: every `backend/**\/*.go` file's path and contents, plus `go.sum` (so a
- * dependency bump also invalidates it). Order-independent (sorted paths) and content-addressed, so it's
- * stable across machines and safe to share the cache dir with other worktrees. */
-function hashBackendSources(): string {
-  const hash = createHash('sha256');
-  for (const file of listGoSources()) {
-    hash.update(file);
-    hash.update(readFileSync(file));
-  }
-  hash.update(readFileSync(join(BACKEND_DIR, 'go.sum')));
-  return hash.digest('hex').slice(0, 16);
-}
-
-function checkGoAvailable(): void {
-  const result = spawnSync('go', ['version']);
-  if (result.error || result.status !== 0) {
-    throw new Error(
-      'src/sync/test/pbServer.ts needs a `go` toolchain on PATH to build the backend test binary ' +
-        '(mise.toml installs Go 1.27 — run `mise install`, or via `mise run` so its shims are on PATH). ' +
-        `\`go version\` failed: ${result.error?.message ?? result.stderr?.toString() ?? 'unknown error'}`
-    );
-  }
-}
-
-function ensureBinaryBuilt(): string {
-  checkGoAvailable();
-  const hash = hashBackendSources();
-  mkdirSync(BUILD_CACHE_DIR, { recursive: true });
-  const exeSuffix = process.platform === 'win32' ? '.exe' : '';
-  const binPath = join(BUILD_CACHE_DIR, `toverse-backend-${hash}${exeSuffix}`);
-  if (!existsSync(binPath)) {
-    const result = spawnSync('go', ['build', '-o', binPath, '.'], { cwd: BACKEND_DIR });
-    if (result.status !== 0) {
-      throw new Error(
-        `failed to build the backend test binary (\`go build\` in ${BACKEND_DIR}): ` +
-          (result.stderr?.toString() || result.error?.message || `exit code ${result.status}`)
-      );
-    }
-  }
-  return binPath;
-}
 
 async function findFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -176,7 +101,7 @@ export interface PbServer {
 }
 
 /**
- * Starts a real PocketBase server: the backend binary (built/cached by `ensureBinaryBuilt`) on a random
+ * Starts a real PocketBase server: the backend binary (`backendBinary.ts`'s `ensureBinaryBuilt`) on a random
  * free port with a fresh temp `--dir`. `serve` applies pending migrations itself
  * (`apis.Serve` → `app.RunAllMigrations()`, per `backend/CLAUDE.md`), so the schema is ready as soon as the
  * health check passes — no separate `migrate up` needed.
