@@ -1,6 +1,21 @@
 name: 'Chromatic Publish'
 
-on: push
+# Only PRs that can change what Storybook renders: code and Storybook config.
+# Pushes to main publish the accepted baselines for the same set of files.
+on:
+  pull_request:
+    paths: &chromatic-paths
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.mts'
+      - '**/*.cts'
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '.storybook/**'
+  push:
+    branches: [main]
+    paths: *chromatic-paths
 
 jobs:
   chromatic:
@@ -9,6 +24,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          # Build the PR head, not GitHub's synthetic merge commit, so Chromatic
+          # attributes the build to the right branch and commit.
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24
