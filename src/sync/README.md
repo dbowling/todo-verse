@@ -365,7 +365,7 @@ store.save()` before resolving, the same "resolves once durable" contract `Index
 | `panel/LogSection.tsx`             | B7.4: the engine's last 200 log entries, with Copy                                                                                                                                                  |
 | `panel/ConfirmDiscardButton.tsx`   | shared "discard needs confirmation" button (panel + `SyncIssueDialog`)                                                                                                                              |
 | `panel/format.ts`                  | shared display formatting: relative/absolute timestamps, readable field values                                                                                                                      |
-| `test/pbServer.ts`                 | starts a real PocketBase on a random free port for integration tests (builds the backend binary once, cached by a hash of its Go sources)                                                           |
+| `test/pbServer.ts`                 | starts a real PocketBase on a random free port for integration tests, from the binary `test/backendBinary.ts` builds (once per run, via `test/globalSetup.ts`; cached by a hash of its Go sources)  |
 | `test/harness.ts`                  | `Device` — a headless stand-in for `ThingsProvider` that drives a real `SyncEngine`; `waitFor` for polling convergence in real time                                                                 |
 | `test/fakeEngine.ts`               | `createFakeSyncEngine` — a fixed-snapshot `SyncEngine` stand-in for stories/dialog tests, never a real engine                                                                                       |
 | `test/syncFixtures.ts`             | `OutboxUnit`/`QuarantineEntry`/`SyncError` fixture builders, paired with `fakeEngine.ts`                                                                                                            |
@@ -375,9 +375,10 @@ store.save()` before resolving, the same "resolves once durable" contract `Index
 
 `test/*.int.test.ts` form Vitest's `integration` project: run them with `npm run test:int` (or
 `mise run check:full`). `npm test` and `mise run check` leave them out to stay fast; CI's `integration` job
-runs them on every pull request and on `main`. The first run in a
-checkout builds the Go backend binary (a few seconds); after that, `pbServer.ts` reuses the cached build
-(keyed by a hash of `backend/`'s Go sources) unless something in `backend/` changed. Each test starts its own
+runs them on every pull request and on `main`. Before any test file starts, the project's `globalSetup`
+(`test/globalSetup.ts` → `test/backendBinary.ts`) builds the Go backend binary once, outside every test
+timeout: a cold build (fresh CI runner, empty Go cache) can take over a minute. After that, `pbServer.ts`
+reuses the cached build (keyed by a hash of `backend/`'s Go sources) unless something in `backend/` changed. Each test starts its own
 PocketBase on a random free port with a temp `--dir`, so it runs fine alongside `mise run dev`/`mise run
 backend` and other agents' worktrees without colliding, and creates its own users through the superuser API
 — never against the committed dev seed. The integration scenarios take roughly 30–40 s.
