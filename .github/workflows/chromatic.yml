@@ -1,6 +1,7 @@
 name: 'Chromatic Publish'
 
-# Only PRs that can change what Storybook renders: code and Storybook config.
+# Only PRs that can change what Storybook renders: code and Storybook config, plus
+# edits to this workflow itself so a trigger or step change is exercised before merge.
 # Pushes to main publish the accepted baselines for the same set of files.
 on:
   pull_request:
@@ -13,6 +14,7 @@ on:
       - '**/*.mjs'
       - '**/*.cjs'
       - '.storybook/**'
+      - '.github/workflows/chromatic.yml'
   push:
     branches: [main]
     paths: *chromatic-paths
