@@ -1,11 +1,13 @@
-// E3 (VIEWS_SPEC.md §2.4, EM12): what dropping cards into a matrix cell means, as a pure plan. The
-// component (`EisenhowerMatrix.tsx`) turns a plan into the confirm / deadline prompts and the two writes
-// (mock importance now, `setItemsDeadline` for real); keeping the rules here makes each row of the §2.4
-// table unit-testable. Nothing is applied until the prompts are answered, and cancelling anywhere leaves
-// everything untouched ("cancelling puts the card back").
+// E3/E6 (VIEWS_SPEC.md §2.4, EM12): what dropping cards into a matrix cell means, as a pure plan. The
+// component (`EisenhowerMatrix.tsx`) turns a plan into the confirm / deadline prompts and then applies the
+// answers as ONE store action (`setImportanceAndDeadline`, via `dropChanges`), so each record syncs as one
+// update. Keeping the rules here makes each row of the §2.4 table unit-testable. Nothing is applied until
+// the prompts are answered, and cancelling anywhere leaves everything untouched ("cancelling puts the card
+// back").
 
 import type { Item } from '../../models/types';
-import { isUrgent } from '../../models/selectors';
+import { effectiveImportance, isUrgent } from '../../models/selectors';
+import type { ItemImportanceChange } from '../../state/reducer';
 import { CELL_META, isImportant, type Importance, type MatrixCellId } from './matrixModel';
 
 export interface MatrixDropPlan {
@@ -26,12 +28,13 @@ export function isEmptyPlan(plan: MatrixDropPlan): boolean {
   return Object.keys(plan.importance).length === 0 && plan.deadline === null;
 }
 
-/** The plan for moving `items` into `to`, from their current importance and urgency. */
+/** The plan for moving `items` into `to`, from their own importance (EM14: with `commitmentsOn` false a
+ * stored committed reads as important, so nothing asks about uncommitting) and urgency. */
 export function planMatrixDrop(
   items: Item[],
   to: MatrixCellId,
-  importanceOf: (id: string) => Importance,
-  now: Date
+  now: Date,
+  commitmentsOn: boolean
 ): MatrixDropPlan {
   const meta = CELL_META[to];
   const plan: MatrixDropPlan = { importance: {}, uncommitIds: [], deadline: null };
@@ -40,7 +43,7 @@ export function planMatrixDrop(
   let clearRefused = false;
 
   for (const item of items) {
-    const current = importanceOf(item.id);
+    const current = effectiveImportance(item.importance, commitmentsOn);
 
     let next: Importance;
     if (meta.important === null) {
@@ -79,4 +82,45 @@ export function planMatrixDrop(
   }
 
   return plan;
+}
+
+/** The answers to a plan's questions. `removedIds` are items whose deadline the uncommit question already
+ * removed (they need no deadline question); `deadline` is what the picker returned for the rest
+ * (`undefined`: no picker was needed, `null`: cleared). */
+export interface DropAnswers {
+  deadline?: Date | null;
+  removedIds?: string[];
+}
+
+/** The one store action a drop becomes: per item, its importance change and its deadline change together,
+ * so every record is one update. Items the drop leaves unchanged are absent. */
+export function dropChanges(
+  plan: MatrixDropPlan,
+  answers: DropAnswers = {}
+): ItemImportanceChange[] {
+  const removed = new Set(answers.removedIds ?? []);
+  const changes = new Map<string, ItemImportanceChange>();
+  const change = (id: string) => {
+    let existing = changes.get(id);
+    if (!existing) {
+      existing = { id };
+      changes.set(id, existing);
+    }
+    return existing;
+  };
+
+  for (const [id, importance] of Object.entries(plan.importance)) {
+    change(id).importance = importance;
+  }
+  for (const id of removed) {
+    change(id).deadline = null;
+  }
+  if (plan.deadline && answers.deadline !== undefined) {
+    for (const id of plan.deadline.ids) {
+      if (!removed.has(id)) {
+        change(id).deadline = answers.deadline;
+      }
+    }
+  }
+  return [...changes.values()];
 }

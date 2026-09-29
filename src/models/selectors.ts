@@ -14,6 +14,7 @@ import {
   isYesterday,
   format
 } from 'date-fns';
+import { compareOrder } from './order';
 import type { Importance, Item, Project, Tag, Task, ThingsData, When } from './types';
 
 // ---------------------------------------------------------------------------
@@ -33,6 +34,94 @@ export function isUrgent(item: Pick<Item, 'deadline'>, now: Date): boolean {
  * on brings the commitment back. `null` stays `null` (EM3). */
 export function effectiveImportance(importance: Importance, commitmentsOn: boolean): Importance {
   return importance === 'committed' && !commitmentsOn ? 'important' : importance;
+}
+
+// ---------------------------------------------------------------------------
+// Eisenhower matrix (E6, VIEWS_SPEC.md §2.3)
+// ---------------------------------------------------------------------------
+
+export type QuadrantId = 'do' | 'schedule' | 'delegate' | 'eliminate';
+export type MatrixCellId = QuadrantId | 'unsorted';
+
+export const QUADRANT_IDS: QuadrantId[] = ['do', 'schedule', 'delegate', 'eliminate'];
+export const MATRIX_CELL_IDS: MatrixCellId[] = [...QUADRANT_IDS, 'unsorted'];
+
+/** EM4: committed counts as important in the matrix. */
+export function isImportant(importance: Importance): boolean {
+  return importance === 'important' || importance === 'committed';
+}
+
+/** The cell an item with this importance and urgency belongs in. `null` (undecided) is the Unsorted tray
+ * whatever the deadline (EM3). */
+export function cellFor(importance: Importance, urgent: boolean): MatrixCellId {
+  if (importance === null) {
+    return 'unsorted';
+  }
+  if (isImportant(importance)) {
+    return urgent ? 'do' : 'schedule';
+  }
+  return urgent ? 'delegate' : 'eliminate';
+}
+
+export type MatrixCells = Record<MatrixCellId, Item[]>;
+
+/** Sorts `items` into the four quadrants and the Unsorted tray, from each item's own `importance` (EM14:
+ * through `effectiveImportance`, so with commitments off committed reads as important) and `isUrgent`.
+ * Inside a cell: committed items first, then the existing `order` key (§2.3). */
+export function matrixCells(items: Item[], now: Date, commitmentsOn: boolean): MatrixCells {
+  const cells: MatrixCells = { do: [], schedule: [], delegate: [], eliminate: [], unsorted: [] };
+  const importanceOf = (item: Item) => effectiveImportance(item.importance, commitmentsOn);
+
+  for (const item of items) {
+    cells[cellFor(importanceOf(item), isUrgent(item, now))].push(item);
+  }
+
+  for (const id of MATRIX_CELL_IDS) {
+    cells[id].sort((a, b) => {
+      const aCommitted = importanceOf(a) === 'committed';
+      const bCommitted = importanceOf(b) === 'committed';
+      if (aCommitted !== bCommitted) {
+        return aCommitted ? -1 : 1;
+      }
+      return compareOrder(a, b);
+    });
+  }
+
+  return cells;
+}
+
+/** A memoized `matrixCells` for one view to hold on to (`useMemo(createMatrixCellsSelector, [])`). Views
+ * rebuild their `items` array on every render, so it compares the items themselves (the reducer keeps an
+ * unchanged record's identity, so a re-render or an edit elsewhere is a hit) and the day rather than
+ * `now`: urgency only changes when the end of the day passes. */
+export function createMatrixCellsSelector(): (
+  items: Item[],
+  now: Date,
+  commitmentsOn: boolean
+) => MatrixCells {
+  let lastItems: Item[] | null = null;
+  let lastDay = 0;
+  let lastFlag = false;
+  let lastCells: MatrixCells | null = null;
+
+  return (items, now, commitmentsOn) => {
+    const day = endOfDay(now).getTime();
+    if (
+      lastCells &&
+      lastItems &&
+      day === lastDay &&
+      commitmentsOn === lastFlag &&
+      items.length === lastItems.length &&
+      items.every((item, index) => item === lastItems![index])
+    ) {
+      return lastCells;
+    }
+    lastItems = items;
+    lastDay = day;
+    lastFlag = commitmentsOn;
+    lastCells = matrixCells(items, now, commitmentsOn);
+    return lastCells;
+  };
 }
 
 // ---------------------------------------------------------------------------

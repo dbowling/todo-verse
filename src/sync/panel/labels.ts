@@ -18,6 +18,7 @@ const ACTION_LABELS: Record<string, string> = {
   MARK_ITEMS_AS: 'Changed status',
   SET_ITEMS_DEADLINE: 'Set a deadline',
   SET_ITEMS_IMPORTANCE: 'Changed importance',
+  SET_ITEMS_IMPORTANCE_AND_DEADLINE: 'Sorted in the matrix',
   COMMIT_ITEMS: 'Committed',
   UNCOMMIT_ITEMS: 'Uncommitted',
   REORDER_ITEMS: 'Reordered items',

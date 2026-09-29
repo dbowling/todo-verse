@@ -70,6 +70,14 @@ export type ProjectPatch = Partial<
   >
 >;
 
+/** E6 (VIEWS_SPEC.md §2.4): one item's part of a matrix drop. A field that is absent is left alone;
+ * `importance: null` and `deadline: null` are values (undecided / no deadline), not "unchanged". */
+export interface ItemImportanceChange {
+  id: string;
+  importance?: Importance;
+  deadline?: Date | null;
+}
+
 export type Action =
   | { type: 'SET_ITEM_NAME'; id: string; name: string }
   | { type: 'SET_ITEM_NOTES'; id: string; notes: string }
@@ -85,6 +93,12 @@ export type Action =
   /** E4 (§2.5, EM15): back to `important` (still important, no longer a promise), and the deadline goes
    * too when `removeDeadline` — in the same step. */
   | { type: 'UNCOMMIT_ITEMS'; ids: string[]; removeDeadline: boolean }
+  /** E6 (§2.4): what a matrix drop does to several items in one step — each item's importance and/or
+   * deadline changes together, so each record syncs as one update (a drop that also needs a date updates
+   * one record with both fields). Ids that don't exist are skipped. Unlike `COMMIT_ITEMS` it does not
+   * enforce "committed needs a deadline": the drop planner (`planMatrixDrop`) never clears the deadline of an
+   * item that stays committed. */
+  | { type: 'SET_ITEMS_IMPORTANCE_AND_DEADLINE'; changes: ItemImportanceChange[] }
   | { type: 'REORDER_ITEMS'; ids: string[] }
   | { type: 'DELETE_ITEMS'; ids: string[] }
   | { type: 'UNDELETE_ITEMS'; ids: string[] }
@@ -412,6 +426,17 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
     case 'SET_ITEMS_IMPORTANCE':
       return action.ids.reduce(
         (acc, id) => updateItemById(acc, id, item => ({ ...item, importance: action.importance })),
+        data
+      );
+
+    case 'SET_ITEMS_IMPORTANCE_AND_DEADLINE':
+      return action.changes.reduce(
+        (acc, change) =>
+          updateItemById(acc, change.id, item => ({
+            ...item,
+            importance: change.importance === undefined ? item.importance : change.importance,
+            deadline: change.deadline === undefined ? item.deadline : change.deadline
+          })),
         data
       );
 

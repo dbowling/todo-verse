@@ -369,7 +369,7 @@ store.save()` before resolving, the same "resolves once durable" contract `Index
 | `test/harness.ts`                  | `Device` — a headless stand-in for `ThingsProvider` that drives a real `SyncEngine`; `waitFor` for polling convergence in real time                                                                 |
 | `test/fakeEngine.ts`               | `createFakeSyncEngine` — a fixed-snapshot `SyncEngine` stand-in for stories/dialog tests, never a real engine                                                                                       |
 | `test/syncFixtures.ts`             | `OutboxUnit`/`QuarantineEntry`/`SyncError` fixture builders, paired with `fakeEngine.ts`                                                                                                            |
-| `test/*.int.test.ts`               | integration tests against `pbServer.ts` (`smoke.int.test.ts`, `sync.int.test.ts`'s §17.2 scenarios plus B7.3's Undo scenario)                                                                       |
+| `test/*.int.test.ts`               | integration tests against `pbServer.ts` (`smoke.int.test.ts`, `sync.int.test.ts`'s §17.2 scenarios plus B7.3's Undo scenario, `matrix.int.test.ts`'s commitments and matrix drops on two engines)   |
 
 ## 11. Running the integration tests
 

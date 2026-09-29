@@ -8,6 +8,7 @@ import { keyAfterLast } from '../models/order';
 import { generateId } from './id';
 import type {
   Action,
+  ItemImportanceChange,
   MoveToColumnPosition,
   MoveToColumnTarget,
   ProjectPatch,
@@ -26,6 +27,9 @@ export interface ThingsActions {
   commit(ids: string | string[], deadline?: Date): void;
   /** E4 (EM15): `important`, and no deadline when `removeDeadline` — one update per item. */
   uncommit(ids: string | string[], options: { removeDeadline: boolean }): void;
+  /** E6 (§2.4): a matrix drop as one action — each item's importance and/or deadline (an absent field is
+   * left alone; `null` is a value) change together, so every record syncs as one update. */
+  setImportanceAndDeadline(changes: ItemImportanceChange[]): void;
   reorderItems(ids: string[]): void;
   deleteItems(ids: string | string[]): void;
   undeleteItems(ids: string | string[]): void;
@@ -93,6 +97,10 @@ export function createActions(
 
     uncommit(ids, { removeDeadline }) {
       dispatch({ type: 'UNCOMMIT_ITEMS', ids: castArray(ids), removeDeadline });
+    },
+
+    setImportanceAndDeadline(changes) {
+      dispatch({ type: 'SET_ITEMS_IMPORTANCE_AND_DEADLINE', changes });
     },
 
     reorderItems(ids) {
