@@ -60,7 +60,17 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/**/*.test.ts']
+          include: ['src/**/*.test.ts'],
+          // Real-PocketBase tests are slow (a Go build plus a server per file); they live in `integration`.
+          exclude: ['src/**/*.int.test.ts']
+        }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'integration',
+          environment: 'node',
+          include: ['src/**/*.int.test.ts']
         }
       },
       {

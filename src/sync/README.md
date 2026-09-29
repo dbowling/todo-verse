@@ -373,13 +373,14 @@ store.save()` before resolving, the same "resolves once durable" contract `Index
 
 ## 11. Running the integration tests
 
-`test/*.int.test.ts` are part of `npm test`/`mise run check` — no separate command. The first run in a
+`test/*.int.test.ts` form Vitest's `integration` project: run them with `npm run test:int` (or
+`mise run check:full`). `npm test` and `mise run check` leave them out to stay fast; CI's `integration` job
+runs them on every pull request and on `main`. The first run in a
 checkout builds the Go backend binary (a few seconds); after that, `pbServer.ts` reuses the cached build
 (keyed by a hash of `backend/`'s Go sources) unless something in `backend/` changed. Each test starts its own
 PocketBase on a random free port with a temp `--dir`, so it runs fine alongside `mise run dev`/`mise run
 backend` and other agents' worktrees without colliding, and creates its own users through the superuser API
-— never against the committed dev seed. The whole suite (unit + integration) takes about a minute; the
-integration scenarios are the long pole, at roughly 30–40 s.
+— never against the committed dev seed. The integration scenarios take roughly 30–40 s.
 
 ## 12. Recipes
 

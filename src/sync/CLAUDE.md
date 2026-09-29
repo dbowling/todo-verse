@@ -71,11 +71,12 @@ It is the source of truth for this directory; where it disagrees with `DATA_MODE
 
 ## Commands
 
-| Command            | When                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `mise run check`   | Before reporting any task in this directory done — typecheck, tests, format, backend tests, typegen drift    |
-| `npm test`         | Unit tests (Vitest) for the pure modules, plus `test/*.int.test.ts` against a real PocketBase (~1 min total) |
-| `mise run typegen` | After any backend schema change (new migration) — regenerates `pb-types.ts`                                  |
+| Command            | When                                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run check`   | Before reporting any task in this directory done — typecheck, unit/story tests, format, backend tests, typegen drift                                        |
+| `npm test`         | Unit tests (Vitest) for the pure modules (and every story)                                                                                                  |
+| `npm run test:int` | `test/*.int.test.ts` against a real PocketBase (~30–40 s); not in `check`, CI runs it on every PR — run it locally when you change the engine's server path |
+| `mise run typegen` | After any backend schema change (new migration) — regenerates `pb-types.ts`                                                                                 |
 
 Integration tests (`test/pbServer.ts`) build the backend binary once per run (cached by a hash of `backend/`'s
 Go sources) and start it on a random free port with a temp `PB_DATA_DIR`, so they run fine alongside

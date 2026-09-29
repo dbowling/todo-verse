@@ -15,7 +15,7 @@ PB_PORT = "{{env.PB_PORT | default(value='8090')}}"
 PB_DATA_DIR = "{{env.PB_DATA_DIR | default(value=config_root ~ '/backend/pb_data')}}"
 
 [tasks.check]
-description = "Everything that must pass before a task is done: typecheck, tests, the built-Storybook story check, format, go test, and the pb-types.ts drift check."
+description = "Everything that must pass before a task is done: typecheck, unit and story tests, the built-Storybook story check, format, go test, and the pb-types.ts drift check. Skips the slow real-PocketBase integration tests (see check:full)."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -23,7 +23,7 @@ set -euo pipefail
 echo "==> typecheck"
 npm run typecheck
 
-echo "==> test (unit + storybook, non-watch)"
+echo "==> test (unit + storybook, non-watch; integration tests run in check:full and CI)"
 npm test
 
 echo "==> storybook build + render every story from it (what Chromatic sees; ROADMAP Q1)"
@@ -41,6 +41,17 @@ git ls-files --error-unmatch src/sync/pb-types.ts >/dev/null
 git diff --exit-code -- src/sync/pb-types.ts
 
 echo "==> check passed"
+"""
+
+[tasks."check:full"]
+description = "check plus the real-PocketBase integration tests (src/**/*.int.test.ts). CI runs the same pair on pull requests and main."
+depends = ["check"]
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+echo "==> integration tests (real PocketBase)"
+npm run test:int
+echo "==> check:full passed"
 """
 
 [tasks.backend]
