@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { addDays } from 'date-fns';
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { useState } from 'react';
 import { Calendar } from './Calendar';
 
@@ -36,10 +36,13 @@ export const WithMinDate: Story = {
     minDate: new Date()
   },
   play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() =>
-      expect(canvas.getByText(new Date().getDate().toString())).toBeInTheDocument()
-    );
+    // Wait for today's cell by class, not by its number: the grid also shows the neighbouring months'
+    // days, so on e.g. the 30th `getByText('30')` matches two cells.
+    await waitFor(() => {
+      if (!canvasElement.querySelector('.ember-power-calendar-day--today')) {
+        throw new Error("today's cell hasn't rendered yet");
+      }
+    });
 
     const disabledDays = canvasElement.querySelectorAll('.ember-power-calendar-day--disabled');
     expect(disabledDays.length).toBeGreaterThan(0);
