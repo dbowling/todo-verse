@@ -160,6 +160,40 @@
   max-height: rem(560px);
   overflow-y: auto;
   padding: rem(8px);
+  position: relative;
+}
+
+/* K5 (KB16): where a dragged card will land. Absolutely positioned in the body's content space, so it adds
+   no layout (nothing shifts while it moves); rounded ends stand in for caps. */
+.c-kanban-column__insertion-line {
+  position: absolute;
+  left: rem(4px);
+  right: rem(4px);
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: hsla(216, 83%, 60%, 1);
+  pointer-events: none;
+  z-index: 2;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: inherit;
+  }
+
+  &::before {
+    left: -3px;
+  }
+
+  &::after {
+    right: -3px;
+  }
 }
 
 .c-kanban-column__empty {

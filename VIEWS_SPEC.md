@@ -75,6 +75,8 @@ decides what happens, exactly as for the sidebar. What the board adds:
   on release; the card stays where it was.
 - **Positioned drop (K5):** one new reducer action, `moveToColumn(ids, column, { date?, beforeId?, afterId? })`,
   applying `resolveDrop`'s effect **and** the `order` key between the neighbours in one change per record.
+  While dragging over another column, an insertion line (computed by the same function as the drop) shows where a
+  positioned drop lands; Done, invalid drops and Upcoming drops the date picker places show none.
 
 ### 1.4 Cards
 

@@ -56,3 +56,23 @@ export async function dragOnto(element: Element) {
   await waitForDropHighlight(element);
   fireEvent.mouseUp(document);
 }
+
+// K5 (KB16): mid-drag helpers for the board's insertion line, which is only visible while the pointer is
+// held down over a column (nothing to assert once released).
+
+/** Moves an in-progress drag's pointer to an exact point, without releasing it. */
+export function moveMouseToPoint(x: number, y: number) {
+  fireEvent.mouseMove(document, { clientX: x, clientY: y });
+}
+
+/** Waits for the board's insertion line inside `column` to appear, returning it. Throws a plain `Error`
+ * (never a failing `expect()`) inside the retry, per CONVERSION_SPEC.md rule 6. */
+export async function waitForInsertionLine(column: Element): Promise<HTMLElement> {
+  return waitFor(() => {
+    const line = column.querySelector<HTMLElement>('[data-testid="kanban-insertion-line"]');
+    if (!line || line.style.visibility === 'hidden') {
+      throw new Error('insertion line not shown yet');
+    }
+    return line;
+  });
+}

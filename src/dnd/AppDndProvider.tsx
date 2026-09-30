@@ -5,13 +5,22 @@ import {
   DragOverlay,
   type DragCancelEvent,
   type DragEndEvent,
+  type DragMoveEvent,
+  type DragOverEvent,
   type DragStartEvent
 } from '@dnd-kit/core';
 import { useItemSelector, useThings } from '../state';
+import type { Item } from '../models/types';
 import { useSortableSensors } from '../hooks/useSortableSensors';
 import { DragPreview } from '../components/DragPreview';
 import { appCollisionDetection } from './collision';
-import { computeBoardDropPosition } from './boardPosition';
+import {
+  computeBoardDropPosition,
+  boardColumnIdOfTarget,
+  sameBoardDropSlot,
+  upcomingHonoursPosition,
+  type BoardDropSlot
+} from './boardPosition';
 import { executeDrop, resolveDragIds, resolveDrop } from './resolveDrop';
 import type { DropEffect, DropHandlers, DropUi } from './resolveDrop';
 import type { DndData, DragSource, DropTarget } from './types';
@@ -35,6 +44,10 @@ export interface AppDndContextValue {
   /** What dropping the current drag onto `target` would do, without doing it — used by `useDropTarget`
    * to show `is-drop-invalid` while hovering. */
   validity(target: DropTarget): 'valid' | 'invalid' | 'noop';
+  /** K5 (KB16): where a board drag hovering a column would land, computed by the same
+   * `computeBoardDropPosition` the drop uses; `null` when there's nothing to show (no board drag, Done,
+   * an invalid/no-op drop, an Upcoming drop the date picker places). */
+  boardSlot: BoardDropSlot | null;
 }
 
 const AppDndContext = createContext<AppDndContextValue | null>(null);
@@ -59,9 +72,47 @@ export function AppDndProvider({ handlers, ui, children }: AppDndProviderProps) 
   const [active, setActive] = useState<DragSource | null>(null);
   const [dragIds, setDragIds] = useState<string[]>([]);
 
+  const [boardSlot, setBoardSlot] = useState<BoardDropSlot | null>(null);
+
   function resetDrag() {
     setActive(null);
     setDragIds([]);
+    setBoardSlot(null);
+  }
+
+  // Only state-updates when the slot changes, so a pointer move within one slot re-renders nothing.
+  function updateBoardSlot(event: DragMoveEvent | DragOverEvent) {
+    setBoardSlot(previous => {
+      const next = computeBoardSlot(event);
+      return sameBoardDropSlot(previous, next) ? previous : next;
+    });
+  }
+
+  function computeBoardSlot(event: DragMoveEvent | DragOverEvent): BoardDropSlot | null {
+    const source = (event.active.data.current as DndData | undefined)?.source;
+    const target = (event.over?.data.current as DndData | undefined)?.target;
+    // Done sorts by processed date: its column highlight is enough.
+    if (source?.origin !== 'board' || !target || target.type === 'logbook' || !dragIds.length) {
+      return null;
+    }
+    const columnId = boardColumnIdOfTarget(target);
+    const position = computeBoardDropPosition(event, target, dragIds);
+    if (!columnId || !position) {
+      return null;
+    }
+    const resolution = resolveDrop(dragIds, target, data, now);
+    if (resolution.kind === 'noop' || resolution.kind === 'reject') {
+      return null;
+    }
+    if (target.type === 'upcoming') {
+      const all: Item[] = [...data.tasks, ...data.projects];
+      const lookup = (id: string) => all.find(item => item.id === id);
+      const dragged = dragIds.map(lookup).filter((item): item is Item => !!item);
+      if (!upcomingHonoursPosition(position, dragged, lookup)) {
+        return null;
+      }
+    }
+    return { columnId, position };
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -126,7 +177,7 @@ export function AppDndProvider({ handlers, ui, children }: AppDndProviderProps) 
     [dragIds, data, now]
   );
 
-  const contextValue: AppDndContextValue = { active, dragIds, validity };
+  const contextValue: AppDndContextValue = { active, dragIds, validity, boardSlot };
 
   return (
     <AppDndContext.Provider value={contextValue}>
@@ -134,6 +185,8 @@ export function AppDndProvider({ handlers, ui, children }: AppDndProviderProps) 
         sensors={sensors}
         collisionDetection={appCollisionDetection}
         onDragStart={handleDragStart}
+        onDragMove={updateBoardSlot}
+        onDragOver={updateBoardSlot}
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
       >
