@@ -21,11 +21,12 @@ const BOARD_COLUMN_TEST_ID: Partial<Record<DropTarget['type'], string>> = {
   logbook: 'kanban-column-done'
 };
 
-/** The target column's card ids in DOM (== display) order, or `null` when `target` isn't a board column
- * or that column isn't currently rendered (e.g. a story/test without the real board mounted). `excludeIds`
- * drops any of the dragged items themselves that happen to already sit in the target column's DOM (a
- * multi-select drag spanning columns) so they can never be read back as their own neighbour. */
-function boardColumnItemIds(target: DropTarget, excludeIds: readonly string[]): string[] | null {
+/** The target column's cards in DOM (== display) order with their on-screen vertical bounds, or `null`
+ * when `target` isn't a board column or that column isn't currently rendered (e.g. a story/test without
+ * the real board mounted). `excludeIds` drops any of the dragged items themselves that happen to already
+ * sit in the target column's DOM (a multi-select drag spanning columns) so they can never be read back as
+ * their own neighbour. */
+function boardColumnCards(target: DropTarget, excludeIds: readonly string[]): CardBounds[] | null {
   const testId = BOARD_COLUMN_TEST_ID[target.type];
   if (!testId) {
     return null;
@@ -35,53 +36,71 @@ function boardColumnItemIds(target: DropTarget, excludeIds: readonly string[]): 
     return null;
   }
   return Array.from(column.querySelectorAll<HTMLElement>('[data-item-id]'))
-    .map(element => element.dataset.itemId)
-    .filter((id): id is string => Boolean(id))
-    .filter(id => !excludeIds.includes(id));
+    .filter(element => element.dataset.itemId && !excludeIds.includes(element.dataset.itemId))
+    .map(element => {
+      const rect = element.getBoundingClientRect();
+      return { id: element.dataset.itemId!, top: rect.top, bottom: rect.bottom };
+    });
+}
+
+export interface CardBounds {
+  id: string;
+  top: number;
+  bottom: number;
 }
 
 /**
- * `{ beforeId, afterId }` for a board-origin drag's end event, or `undefined` when `target` isn't a
- * board column (or it can't be found in the DOM) — the plain, unpositioned drop `resolveDrop` already
- * handles. An empty target column returns `{}` (no bounds: KB16 "dropping on a column's empty space
- * appends", which an absent `beforeId`/`afterId` already means to `moveToColumn`).
+ * The slot a pointer at `pointerY` points at among a column's cards (in display order): before the first
+ * card whose vertical midpoint is below the pointer, else after the last. Deciding by the pointer against
+ * every card — not by whichever droppable dnd-kit reports as `over` — is what makes the gap between two
+ * cards, and the column's empty space below them, land where the insertion line shows.
+ */
+export function slotForPointer(pointerY: number, cards: readonly CardBounds[]): DropPosition {
+  if (cards.length === 0) {
+    return {};
+  }
+  const index = cards.findIndex(card => pointerY < (card.top + card.bottom) / 2);
+  if (index === -1) {
+    return { afterId: cards[cards.length - 1].id };
+  }
+  return { beforeId: cards[index].id, afterId: index > 0 ? cards[index - 1].id : undefined };
+}
+
+/** The pointer's current Y in viewport coordinates: where the drag started plus how far it has moved. Falls
+ * back to the dragged card's centre for an activator without coordinates (e.g. a keyboard drag). */
+function pointerYOf(
+  event: Pick<DragEndEvent, 'active' | 'activatorEvent' | 'delta'>
+): number | null {
+  const activator = event.activatorEvent as (MouseEvent & TouchEvent) | null;
+  const startY = activator?.touches?.[0]?.clientY ?? activator?.clientY;
+  if (typeof startY === 'number') {
+    return startY + event.delta.y;
+  }
+  const rect = event.active.rect.current.translated ?? event.active.rect.current.initial;
+  return rect ? rect.top + rect.height / 2 : null;
+}
+
+/**
+ * `{ beforeId, afterId }` for a board-origin drag event (move, over or end), or `undefined` when `target`
+ * isn't a board column (or it can't be found in the DOM) — the plain, unpositioned drop `resolveDrop`
+ * already handles. An empty target column returns `{}` (no bounds: KB16 "dropping on a column's empty
+ * space appends", which an absent `beforeId`/`afterId` already means to `moveToColumn`). The insertion line
+ * and the drop both call this, so they always agree.
  */
 export function computeBoardDropPosition(
-  event: Pick<DragEndEvent, 'active' | 'over'>,
+  event: Pick<DragEndEvent, 'active' | 'activatorEvent' | 'delta'>,
   target: DropTarget,
   dragIds: readonly string[]
 ): DropPosition | undefined {
-  const ids = boardColumnItemIds(target, dragIds);
-  if (!ids) {
+  const cards = boardColumnCards(target, dragIds);
+  if (!cards) {
     return undefined;
   }
-  if (ids.length === 0) {
-    return {};
+  const pointerY = pointerYOf(event);
+  if (pointerY === null) {
+    return cards.length ? { afterId: cards[cards.length - 1].id } : {};
   }
-
-  const overId = event.over ? String(event.over.id) : null;
-  const overIndex = overId ? ids.indexOf(overId) : -1;
-
-  if (overIndex === -1) {
-    // Dropped on the column body itself, not a specific card: append at the end (KB16).
-    return { afterId: ids[ids.length - 1] };
-  }
-
-  const overRect = event.over!.rect;
-  const activeRect = event.active.rect.current.translated ?? event.active.rect.current.initial;
-  const activeCenterY = activeRect ? activeRect.top + activeRect.height / 2 : overRect.top;
-  const overCenterY = overRect.top + overRect.height / 2;
-
-  if (activeCenterY < overCenterY) {
-    // Above the hovered card's center: insert before it.
-    return { beforeId: ids[overIndex], afterId: overIndex > 0 ? ids[overIndex - 1] : undefined };
-  }
-
-  // At or below the hovered card's center: insert after it.
-  return {
-    afterId: ids[overIndex],
-    beforeId: overIndex < ids.length - 1 ? ids[overIndex + 1] : undefined
-  };
+  return slotForPointer(pointerY, cards);
 }
 
 /** The board column id (`KanbanColumn`'s `BoardColumnId`) a board `DropTarget` renders in, or `null` for
