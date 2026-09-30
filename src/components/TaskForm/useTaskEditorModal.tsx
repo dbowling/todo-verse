@@ -21,17 +21,24 @@ export function useTaskEditorModal(owns: (taskId: string) => boolean): (item: It
   const { openModal, closeModal } = useModal();
   const openTaskIdRef = useRef<string | null>(null);
 
+  // The modal's `stopEditing`/`onClose` are captured once, when it opens, but the draft keeps changing
+  // while it's open: read the editor and actions through refs so committing sees the latest draft (a
+  // closure over the opening render's `taskEditor` diffs the untouched draft and saves nothing).
+  const latest = useRef({ taskEditor, actions, closeModal });
+  latest.current = { taskEditor, actions, closeModal };
+
   function commitAndCloseTaskEditor() {
-    const draft = taskEditor.task;
+    const { taskEditor: editor, actions: currentActions, closeModal: close } = latest.current;
+    const draft = editor.task;
     if (draft) {
       // Only the fields that actually changed, like `ItemsTask`'s own `stopEditing` -- see its comment.
-      const patch = taskEditor.changes();
+      const patch = editor.changes();
       if (Object.keys(patch).length > 0) {
-        actions.updateTask(draft.id, patch);
+        currentActions.updateTask(draft.id, patch);
       }
     }
-    taskEditor.clear();
-    closeModal();
+    editor.clear();
+    close();
   }
 
   useEffect(() => {
@@ -50,7 +57,10 @@ export function useTaskEditorModal(owns: (taskId: string) => boolean): (item: It
     openTaskIdRef.current = task.id;
     openModal({
       title: task.name || 'New To-Do',
-      body: <TaskForm stopEditing={commitAndCloseTaskEditor} />
+      body: <TaskForm stopEditing={commitAndCloseTaskEditor} />,
+      // Dismissing the dialog (close button, scrim, Escape) saves the draft too, like clicking outside
+      // an inline row editor does.
+      onClose: commitAndCloseTaskEditor
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskEditor.task?.id]);
