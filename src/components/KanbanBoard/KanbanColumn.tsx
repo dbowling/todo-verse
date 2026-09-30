@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent
+} from 'react';
 import { format, isTomorrow, isSameYear, differenceInCalendarDays } from 'date-fns';
 import clsx from 'clsx';
 import { useDndContext, useDndMonitor, type DragEndEvent, type DragOverEvent } from '@dnd-kit/core';
@@ -14,6 +21,7 @@ import { useItemSelector, useThings } from '../../state';
 import { Icon, type IconName } from '../Icon';
 import { useAppDnd, useDropTarget } from '../../dnd';
 import type { DndData, DropTarget } from '../../dnd';
+import { insertionLineTop, type BoardDropSlot } from '../../dnd/boardPosition';
 import { KanbanCard } from './KanbanCard';
 import type { BoardColumnId } from './boardColumns';
 
@@ -166,6 +174,46 @@ function ColumnDndMonitor({
   });
 
   return null;
+}
+
+// K5 (KB16): the insertion line. Absolutely positioned inside the (relative, scrollable) column body, so it
+// takes no layout space and nothing jitters; measured from the neighbours' DOM rects when the slot changes.
+function InsertionLine({ slot }: { slot: BoardDropSlot }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  const { beforeId, afterId } = slot.position;
+
+  useLayoutEffect(() => {
+    const body = ref.current?.parentElement;
+    if (!body) {
+      return;
+    }
+    const bodyRect = body.getBoundingClientRect();
+    const find = (id: string | undefined) =>
+      id ? body.querySelector<HTMLElement>(`[data-item-id="${id}"]`) : null;
+    const before = find(beforeId)?.closest('.c-kanban-card-wrap')?.getBoundingClientRect();
+    const after = find(afterId)?.closest('.c-kanban-card-wrap')?.getBoundingClientRect();
+    const toContent = (y: number) => y - bodyRect.top + body.scrollTop;
+    setTop(
+      insertionLineTop(
+        before ? toContent(before.top) : undefined,
+        after ? toContent(after.bottom) : undefined,
+        4
+      )
+    );
+  }, [beforeId, afterId]);
+
+  return (
+    <div
+      ref={ref}
+      className="c-kanban-column__insertion-line"
+      data-testid="kanban-insertion-line"
+      data-before-id={beforeId}
+      data-after-id={afterId}
+      style={{ top: top ?? 0, visibility: top === null ? 'hidden' : undefined }}
+      aria-hidden="true"
+    />
+  );
 }
 
 interface BoardSortableCardProps {
@@ -348,6 +396,9 @@ export function KanbanColumn({
 
       <SortableContext id={containerId} items={visibleIds} strategy={verticalListSortingStrategy}>
         <div className="c-kanban-column__body">
+          {app?.boardSlot && app.boardSlot.columnId === id && (
+            <InsertionLine slot={app.boardSlot} />
+          )}
           {items.length === 0 ? (
             <div className="c-kanban-column__empty">{emptyText}</div>
           ) : id === 'upcoming' ? (

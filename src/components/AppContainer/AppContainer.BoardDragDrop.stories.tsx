@@ -3,7 +3,14 @@ import { subDays } from 'date-fns';
 import { expect, fireEvent, waitFor, within } from 'storybook/test';
 import { sampleData } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
-import { dragOnto, startMouseDrag, waitForDropHighlight, waitForDropTarget } from '../../test/drag';
+import {
+  dragOnto,
+  moveMouseToPoint,
+  startMouseDrag,
+  waitForDropHighlight,
+  waitForDropTarget,
+  waitForInsertionLine
+} from '../../test/drag';
 import { AppContainer } from './AppContainer';
 import { ViewOutlet } from '../Views';
 
@@ -228,6 +235,104 @@ export const DropsBetweenTwoTodayCards: Story = {
         'kanban-card-tsktaxdocs00000'
       ]);
     });
+  }
+};
+
+function cardIds(column: HTMLElement): (string | null)[] {
+  return Array.from(column.querySelectorAll('[data-testid^="kanban-card-"]')).map(el =>
+    el.getAttribute('data-testid')
+  );
+}
+
+// K5 (KB16): while a card is held over another column, an insertion line shows the exact slot it will land
+// in (`computeBoardDropPosition`, the same function the drop uses). Holds mid-drag, then releases to check
+// the drop lands at the indicated index.
+export const InsertionLineBetweenTwoCards: Story = {
+  play: async ({ canvasElement }) => {
+    const card = findCard(canvasElement, 'tskreadhabits00');
+    const todayColumn = findColumn(canvasElement, 'today');
+    const first = findCard(canvasElement, 'tskstandup00000');
+    const second = findCard(canvasElement, 'tsktaxdocs00000');
+
+    await startMouseDrag(card);
+    const secondRect = second.getBoundingClientRect();
+    moveMouseToPoint(secondRect.x + secondRect.width / 2, secondRect.y + 4);
+
+    const line = await waitForInsertionLine(todayColumn);
+    expect(line).toHaveAttribute('data-before-id', 'tsktaxdocs00000');
+    expect(line).toHaveAttribute('data-after-id', 'tskstandup00000');
+    const lineY = line.getBoundingClientRect().top;
+    expect(lineY).toBeGreaterThanOrEqual(first.getBoundingClientRect().bottom - 1);
+    expect(lineY).toBeLessThanOrEqual(second.getBoundingClientRect().top + 1);
+
+    fireEvent.mouseUp(document);
+    await waitFor(() => {
+      if (cardIds(todayColumn).indexOf('kanban-card-tskreadhabits00') !== 1) {
+        throw new Error('not dropped at the indicated index yet');
+      }
+    });
+    await waitFor(() =>
+      expect(todayColumn.querySelector('[data-testid="kanban-insertion-line"]')).toBeNull()
+    );
+  }
+};
+
+export const InsertionLineAtTopOfEmptyColumn: Story = {
+  parameters: {
+    things: {
+      initialData: { ...sampleData, tasks: sampleData.tasks.filter(task => !task.isInbox) },
+      initialView: 'board'
+    } satisfies ThingsStoryParameters,
+    flags: { 'view.kanban': true }
+  },
+  play: async ({ canvasElement }) => {
+    const card = findCard(canvasElement, 'tskreadhabits00');
+    const inboxColumn = findColumn(canvasElement, 'inbox');
+    expect(cardIds(inboxColumn)).toEqual([]);
+
+    await startMouseDrag(card);
+    const rect = inboxColumn.getBoundingClientRect();
+    moveMouseToPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+
+    const line = await waitForInsertionLine(inboxColumn);
+    expect(line).not.toHaveAttribute('data-before-id');
+    expect(line).not.toHaveAttribute('data-after-id');
+    const body = inboxColumn.querySelector('.c-kanban-column__body')!;
+    expect(line.getBoundingClientRect().top - body.getBoundingClientRect().top).toBeLessThan(10);
+
+    fireEvent.mouseUp(document);
+    await waitFor(() => {
+      if (!within(inboxColumn).queryByTestId('kanban-card-tskreadhabits00')) {
+        throw new Error('not dropped yet');
+      }
+    });
+  }
+};
+
+export const NoInsertionLineOverDoneOrInvalidTarget: Story = {
+  play: async ({ canvasElement }) => {
+    const doneColumn = findColumn(canvasElement, 'done');
+    const card = findCard(canvasElement, 'tskreadhabits00');
+
+    await startMouseDrag(card);
+    const doneRect = doneColumn.getBoundingClientRect();
+    moveMouseToPoint(doneRect.x + doneRect.width / 2, doneRect.y + doneRect.height / 2);
+    await waitForDropHighlight(doneColumn);
+    expect(canvasElement.querySelector('[data-testid="kanban-insertion-line"]')).toBeNull();
+    // Left mid-drag on purpose: releasing over Done would open the confirm prompt.
+  }
+};
+
+export const NoInsertionLineOverInvalidTarget: Story = {
+  play: async ({ canvasElement }) => {
+    const inboxColumn = findColumn(canvasElement, 'inbox');
+    // A project can't go to the Inbox (KB6): the column is flagged invalid and shows no line.
+    await startMouseDrag(findCard(canvasElement, 'prjwebsite00000'));
+    const rect = inboxColumn.getBoundingClientRect();
+    moveMouseToPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await waitFor(() => expect(inboxColumn).toHaveClass('is-drop-invalid'));
+    expect(canvasElement.querySelector('[data-testid="kanban-insertion-line"]')).toBeNull();
+    fireEvent.mouseUp(document);
   }
 };
 

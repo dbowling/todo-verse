@@ -5,6 +5,7 @@
 // from, and it doesn't otherwise know which column's data it's looking at, or in what order.
 
 import type { DragEndEvent } from '@dnd-kit/core';
+import type { Item } from '../models/types';
 import type { DropPosition } from './resolveDrop';
 import type { DropTarget } from './types';
 
@@ -46,7 +47,7 @@ function boardColumnItemIds(target: DropTarget, excludeIds: readonly string[]): 
  * appends", which an absent `beforeId`/`afterId` already means to `moveToColumn`).
  */
 export function computeBoardDropPosition(
-  event: DragEndEvent,
+  event: Pick<DragEndEvent, 'active' | 'over'>,
   target: DropTarget,
   dragIds: readonly string[]
 ): DropPosition | undefined {
@@ -81,6 +82,71 @@ export function computeBoardDropPosition(
     afterId: ids[overIndex],
     beforeId: overIndex < ids.length - 1 ? ids[overIndex + 1] : undefined
   };
+}
+
+/** The board column id (`KanbanColumn`'s `BoardColumnId`) a board `DropTarget` renders in, or `null` for
+ * a target that isn't a board column. */
+export function boardColumnIdOfTarget(target: DropTarget): string | null {
+  const testId = BOARD_COLUMN_TEST_ID[target.type];
+  return testId ? testId.slice('kanban-column-'.length) : null;
+}
+
+/** K5 (KB16): where the drag currently hovering a board column would land, for the insertion line. */
+export interface BoardDropSlot {
+  columnId: string;
+  position: DropPosition;
+}
+
+export function sameBoardDropSlot(a: BoardDropSlot | null, b: BoardDropSlot | null): boolean {
+  if (a === b) {
+    return true;
+  }
+  return (
+    !!a &&
+    !!b &&
+    a.columnId === b.columnId &&
+    a.position.beforeId === b.position.beforeId &&
+    a.position.afterId === b.position.afterId
+  );
+}
+
+/** Whether an Upcoming drop honours `position` (DATA_MODEL.md §3.3): Upcoming sorts by date first, so a
+ * position only holds among cards of the dropped item's own day. A single dragged item that already has an
+ * `upcomingAt` keeps it as the date picker's preselection; the slot counts when one of its neighbours is
+ * on that same day. Anything else (no kept date, several items) leaves placement to the date picker. */
+export function upcomingHonoursPosition(
+  position: DropPosition,
+  draggedItems: readonly Item[],
+  lookup: (id: string) => Item | undefined
+): boolean {
+  if (draggedItems.length !== 1 || !draggedItems[0].upcomingAt) {
+    return false;
+  }
+  const day = draggedItems[0].upcomingAt.toDateString();
+  return [position.beforeId, position.afterId].some(
+    id => id !== undefined && lookup(id)?.upcomingAt?.toDateString() === day
+  );
+}
+
+/** Y offset (px, in the column body's scrollable content space) of the insertion line: the middle of the
+ * gap between the two neighbours, half a gap above the first card or below the last, or `emptyTop` in an
+ * empty column. */
+export function insertionLineTop(
+  beforeTop: number | undefined,
+  afterBottom: number | undefined,
+  emptyTop: number,
+  gap = 8
+): number {
+  if (beforeTop !== undefined && afterBottom !== undefined) {
+    return (beforeTop + afterBottom) / 2;
+  }
+  if (beforeTop !== undefined) {
+    return beforeTop - gap / 2;
+  }
+  if (afterBottom !== undefined) {
+    return afterBottom + gap / 2;
+  }
+  return emptyTop;
 }
 
 export default computeBoardDropPosition;

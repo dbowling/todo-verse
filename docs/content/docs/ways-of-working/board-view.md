@@ -28,7 +28,8 @@ Every to-do appears in exactly one column: a to-do for today sits under Today, n
 ## Moving to-dos
 
 - **Drag a card to another column** to reschedule it. Dropping into **Upcoming** asks for a date; cancel and the
-  card goes back where it was.
+  card goes back where it was. A blue line shows the exact spot between cards where it will land; there's no
+  line over **Done**, which sorts by when you finished things.
 - **Drag within a column** to reorder.
 - On a phone, **long-press** a card to pick it up. With a keyboard, cards can be picked up and moved with the
   arrow keys.
