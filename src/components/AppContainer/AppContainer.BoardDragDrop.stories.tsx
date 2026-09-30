@@ -359,3 +359,61 @@ export const DoubleClickOpensTaskEditor: Story = {
     expect(titleInput).toBeInTheDocument();
   }
 };
+
+// Opens the stand-up card's editor and renames it; resolves once the editor's name input is in the DOM.
+async function openEditorAndRename(canvasElement: HTMLElement, name: string) {
+  const card = findCard(canvasElement, 'tskstandup00000');
+  fireEvent.mouseDown(card);
+  fireEvent.doubleClick(card);
+  const input = await waitFor(() => {
+    const element = canvasElement.ownerDocument.querySelector<HTMLInputElement>(
+      '[data-test-task-name-input]'
+    );
+    if (!element) {
+      throw new Error('task editor not open yet');
+    }
+    return element;
+  });
+  fireEvent.change(input, { target: { value: name } });
+}
+
+async function waitForCardText(canvasElement: HTMLElement, text: string) {
+  await waitFor(() => {
+    const document = canvasElement.ownerDocument;
+    if (document.querySelector('.c-dialog')) {
+      throw new Error('dialog still open');
+    }
+    if (!findCard(canvasElement, 'tskstandup00000').textContent?.includes(text)) {
+      throw new Error(`card doesn't show "${text}" yet`);
+    }
+  });
+}
+
+/** Closing the board's task editor with its close button saves the edit (the dialog used to commit a
+ * stale draft on Done and drop it on close, so the card kept its old value). */
+export const EditorSavesOnCloseButton: Story = {
+  play: async ({ canvasElement }) => {
+    await openEditorAndRename(canvasElement, 'Stand-up, renamed');
+    const close = canvasElement.ownerDocument.querySelector<HTMLElement>('.c-dialog__button');
+    if (!close) {
+      throw new Error('no close button');
+    }
+    fireEvent.click(close);
+    await waitForCardText(canvasElement, 'Stand-up, renamed');
+    expect(findCard(canvasElement, 'tskstandup00000')).toHaveTextContent('Stand-up, renamed');
+  }
+};
+
+/** Clicking outside the dialog saves the edit too. */
+export const EditorSavesOnClickOutside: Story = {
+  play: async ({ canvasElement }) => {
+    await openEditorAndRename(canvasElement, 'Stand-up, from outside');
+    const scrim = canvasElement.ownerDocument.querySelector<HTMLElement>('.c-dialog');
+    if (!scrim) {
+      throw new Error('no dialog');
+    }
+    fireEvent.click(scrim);
+    await waitForCardText(canvasElement, 'Stand-up, from outside');
+    expect(findCard(canvasElement, 'tskstandup00000')).toHaveTextContent('Stand-up, from outside');
+  }
+};

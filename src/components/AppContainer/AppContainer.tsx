@@ -705,7 +705,7 @@ export function AppContainer({
 
         <AnimatePresence>
           {modal && (
-            <ModalDialog title={modal.title} close={closeModal}>
+            <ModalDialog title={modal.title} close={modal.onClose ?? closeModal}>
               {modal.body}
             </ModalDialog>
           )}

@@ -161,6 +161,9 @@ export const TagsFilterContext = createContext<TagsFilterContextValue | null>(nu
 export interface Modal {
   title: ReactNode;
   body: ReactNode;
+  /** Called instead of `closeModal` when the user dismisses the dialog (its close button, the scrim,
+   * Escape), so a modal holding unsaved state can commit it first. It must close the modal itself. */
+  onClose?: () => void;
 }
 
 export interface ModalContextValue {
