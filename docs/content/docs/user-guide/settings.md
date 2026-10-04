@@ -4,8 +4,8 @@ weight: 8
 ---
 
 Open **Settings** with the gear at the bottom of the sidebar (on a phone, open the sidebar drawer first). The
-screen has a section for each group of choices; this page covers **General** and the settings inside **Ways of
-working**. Opt-in views and workflows are described under [Ways of Working](/docs/ways-of-working/).
+screen has a section for each group of choices; this page covers **General**, the settings inside **Ways of
+working** and **Account**. Opt-in views and workflows are described under [Ways of Working](/docs/ways-of-working/).
 
 ## General
 
@@ -32,3 +32,18 @@ working has an **Urgent means** choice: **Due today** (the default), **Within 2 
 [Urgent means](/docs/ways-of-working/priority-matrix/#urgent-means) for what it changes.
 
 Like Week starts on, it is saved to your account, follows you to every device and can be changed while offline.
+
+## Account
+
+**Account** is the last section. It has three actions:
+
+- **Log out.** Closes Settings and signs you out of this device. Toverse keeps this device's copy of your data
+  and any changes that haven't been sent yet, ready for when you sign back in.
+- **Log out and erase.** Signs you out and removes this device's copy, for a shared or borrowed computer. If
+  anything hasn't been sent yet, Toverse warns you first and says how many changes would be lost. The warning
+  offers **Export JSON** (a file with those unsent changes), **Cancel** and **Erase anyway**. With nothing
+  unsent, it erases straight away.
+- **Export my data.** Downloads a JSON file of your data as it is on this device right now.
+
+Log out works offline. Log out and Log out and erase only appear when you use a Toverse account; a build
+without sync shows just Export my data.

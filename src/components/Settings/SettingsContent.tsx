@@ -1,5 +1,5 @@
 import { usePreferences } from '../../state';
-import { AccountSettings } from './AccountSettings';
+import { AccountSettingsLive } from './AccountSettingsLive';
 import { GeneralSettings } from './GeneralSettings';
 import { SettingsScreen } from './SettingsScreen';
 import { UrgencyWindowPicker } from './UrgencyWindowPicker';
@@ -7,11 +7,10 @@ import { WaysOfWorkingLive } from './WaysOfWorkingLive';
 
 // The app's Settings content (PREFERENCES.md §3.1, PR6). General's Week starts on is live (P3): it reads and
 // writes `usePreferences()`, so it syncs, works offline and survives closing the dialog. So does the Matrix
-// card's Urgent means picker (P4): the matrix reads the same `urgencyWindow`. P5 wires Account's callbacks to the real sync actions.
+// card's Urgent means picker (P4): the matrix reads the same `urgencyWindow`. Account is live too (P5).
 
 export function SettingsContent() {
   const { weekStartsOn, urgencyWindow, setPreferences } = usePreferences();
-  const mode = import.meta.env.VITE_SYNC === 'local' ? 'local' : 'pocketbase';
 
   return (
     <SettingsScreen
@@ -47,15 +46,7 @@ export function SettingsContent() {
         {
           id: 'account',
           label: 'Account',
-          content: (
-            // P1: no-ops. P5 wires the real log out, log out and erase, and export.
-            <AccountSettings
-              mode={mode}
-              onLogout={() => {}}
-              onLogoutAndErase={() => {}}
-              onExport={() => {}}
-            />
-          )
+          content: <AccountSettingsLive />
         }
       ]}
     />

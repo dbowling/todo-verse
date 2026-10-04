@@ -261,10 +261,11 @@ rendered them.
   `start()` and resumes the (unmodified) outbox in place. A **different** user is handed up to `SyncedApp`,
   which loads their own cache and remounts `SyncedInner` (`key={userId}`) for them — their own namespace,
   untouched by the previous user's data staying on the device (D8).
-- **Log out / Log out and erase** (B6.3) live in `DevMenu`'s PocketBase mode for now, next to Sync panel —
-  the owner will place them in the real UI later. Log out calls `engine.logout()` directly. Log out and
-  erase warns first (`EraseWarningDialog`, `src/sync/panel/`) when the outbox or quarantine isn't empty,
-  with Export JSON (outbox + quarantine) and Cancel/Erase anyway; with nothing pending it erases immediately.
+- **Log out / Log out and erase** (B6.3) live in Settings → Account (P5, PREFERENCES.md PR4), both through
+  `useAccountActions` (`src/sync/panel/useAccountActions.tsx`). Log out closes the dialog and calls
+  `engine.logout()`. Log out and erase warns first (`EraseWarningDialog`, `src/sync/panel/`) when the outbox or
+  quarantine isn't empty, with Export JSON (outbox + quarantine) and Cancel/Erase anyway; with nothing pending
+  it erases immediately. The dev menu no longer has them.
 
 ## 8. Storage platform selection (A5, macOS)
 
@@ -359,6 +360,7 @@ store.save()` before resolving, the same "resolves once durable" contract `Index
 | `tauriAuthStore.ts`                | A5: `createTauriAuthStore` — a PocketBase `AsyncAuthStore` backed by `storage/tauriStore.ts` (§8)                                                                                                                                                             |
 | `panel/SyncPanel.tsx`              | the full sync panel UI and stories (§14, §14.1): Status, Waiting to upload, Quarantined, Recently deleted, Recovery, Log                                                                                                                                      |
 | `panel/EraseWarningDialog.tsx`     | B6.3: the "Log out and erase" warning (unsent/failed counts, Export JSON, Cancel/Erase anyway)                                                                                                                                                                |
+| `panel/useAccountActions.tsx`      | P5: `useAccountActions()`, the one Log out / Log out and erase implementation (warning included) used by Settings → Account                                                                                                                                   |
 | `panel/download.ts`                | shared "download a JSON file" helper, used by the panel's Export JSON actions and `EraseWarningDialog`'s                                                                                                                                                      |
 | `panel/labels.ts`                  | B7.1: `describeAction`/`recordName`/`describeChangedRecords` — readable action phrases and record names                                                                                                                                                       |
 | `panel/recoveryDiff.ts`            | B7.2: `diffRecoverySlot` — pure diff of a recovery slot's data against the current `ThingsData`                                                                                                                                                               |
