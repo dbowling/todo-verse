@@ -17,5 +17,6 @@ them. This site summarizes them; these are the sources of truth.
 | [`UX_IMPROVEMENTS.md`](https://github.com/dbowling/todo-verse/blob/main/UX_IMPROVEMENTS.md) | The motion plan                                                        |
 | [`FEATURE_FLAGS.md`](https://github.com/dbowling/todo-verse/blob/main/FEATURE_FLAGS.md)     | Feature flags and Ways of Working                                      |
 | [`VIEWS_SPEC.md`](https://github.com/dbowling/todo-verse/blob/main/VIEWS_SPEC.md)           | The Kanban board, the Eisenhower matrix and commitments                |
+| [`REMINDERS_SYNC.md`](https://github.com/dbowling/todo-verse/blob/main/REMINDERS_SYNC.md)   | Two-way sync with Apple Reminders through EventKit (Epic R)            |
 | [`UX_PROBLEMS.md`](https://github.com/dbowling/todo-verse/blob/main/UX_PROBLEMS.md)         | Known UX problems awaiting refinement                                  |
 | [`CLAUDE.md`](https://github.com/dbowling/todo-verse/blob/main/CLAUDE.md)                   | Conventions and the definition of done (the entry point for agents)    |

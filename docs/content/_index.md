@@ -53,6 +53,7 @@ layout: hextra-home
 {{< hextra/feature-card title="Board view" icon="view-boards" link="docs/ways-of-working/board-view/" subtitle="See your to-dos as Kanban columns (Inbox, Today, Upcoming, Anytime, Someday and Done) and drag them between columns to reschedule." >}}
 {{< hextra/feature-card title="Priority matrix" icon="view-grid" link="docs/ways-of-working/priority-matrix/" subtitle="The Eisenhower matrix: sort to-dos by urgency and importance into Do, Schedule, Delegate and Eliminate." >}}
 {{< hextra/feature-card title="Commitments" icon="badge-check" link="docs/ways-of-working/commitments/" subtitle="Mark the promises you've made. Committed items get a badge everywhere and rise to the top of Today." >}}
+{{< hextra/feature-card title="Apple Reminders" icon="bell" link="docs/ways-of-working/apple-reminders/" subtitle="Capture with Siri and get notified by Reminders. The lists you choose and Toverse stay in step, both ways, from the Mac app." >}}
 {{< /hextra/feature-grid >}}
 
 <div style="margin-top: 4rem; margin-bottom: 1rem;">
