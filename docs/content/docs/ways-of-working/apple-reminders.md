@@ -30,13 +30,14 @@ iCloud and your Toverse server already deliver everything to your other devices.
 
 ## What stays in step
 
-| In Toverse                     | In Reminders    | Both ways? |
-| ------------------------------ | --------------- | ---------- |
-| Name and notes                 | Title and notes | Yes        |
-| Completed                      | Completed       | Yes        |
-| Scheduled date (Today, a date) | Due date        | Yes        |
-| Inbox or project               | The paired list | Yes        |
-| Moved to Trash                 | Deleted         | Yes        |
+| In Toverse                     | In Reminders                       | Both ways?          |
+| ------------------------------ | ---------------------------------- | ------------------- |
+| Name and notes                 | Title and notes                    | Yes                 |
+| Completed                      | Completed                          | Yes                 |
+| Scheduled date (Today, a date) | Due date                           | Yes                 |
+| Inbox or project               | The paired list                    | Yes                 |
+| Moved to Trash                 | Deleted                            | Yes                 |
+| Deadline                       | An extra alarm on the deadline day | Toverse → Reminders |
 
 Toverse writes dates without a time, so Reminders notifies at your "Today notification" time from its own
 settings. A time you set in Reminders is kept when you move the date in Toverse.
@@ -47,7 +48,7 @@ section shows what happened.
 
 ## What stays where it is
 
-Tags, checklists, flags, priorities and deadlines stay in the app you set them in. Reminders that repeat aren't
+Tags, checklists, flags and priorities stay in the app you set them in. A deadline set in Toverse adds an alarm to the reminder so you're notified that day (at a time you choose, 9:00 by default), but changing that alarm in Reminders doesn't change the deadline. Reminders that repeat aren't
 synced (Settings shows how many). Subtasks in Reminders arrive in Toverse as separate to-dos, because Apple
 doesn't share the hierarchy with other apps.
 

@@ -39,8 +39,7 @@ avoided by design or shown to the user once.
 
 - Mirroring every Reminders field. Tags, subtasks, flags, priority, locations, attachments and recurrence have
   no public API (§3) or no Toverse counterpart; §7 says what happens to each.
-- Running while the Mac app is closed. The bridge is in-process; catching up happens at launch (§8.6). A
-  background helper is future work (§15).
+- Running while the Mac app is closed. The bridge is in-process; catching up happens at launch (§8.6). A background helper is deliberately not planned (§15).
 - iOS. The design is iOS-ready (same Rust bindings, same TypeScript reconciler) but the iPhone build is roadmap
   `A2`, deferred. §13's R9 picks it up.
 - Replacing PocketBase with iCloud, or sharing a Toverse account through Reminders' list sharing.
@@ -61,7 +60,7 @@ Settled with the owner on 2026-10-04 (R1–R4), plus the engineering decisions t
 | R8  | One bridge per account | **Exactly one device runs the bridge** for a Toverse account. Both iCloud and PocketBase already fan out to every device; a second bridge would race the first and create duplicates. Until Epic P lands, the Settings card says so; P3 adds a server-side lock (§8.7)                                                                                       |
 | R9  | Pairing records        | **A device-local link table** keyed by Toverse task id, holding both EventKit identifiers (§3) and the last-synced **shadow** of every mirrored field. No data-model change in v1 (§10). A server-side copy of the external identifier, for handing the bridge to another device, is R9                                                                      |
 | R10 | Conflict rule          | **Three-way merge per field against the shadow.** A field changed on one side only takes that side. Changed on both: **Toverse wins**, except completion, where **completed wins** (nobody ever un-completes someone's work). No clock comparison: EventKit's `lastModifiedDate` is coarse and device-local, and Toverse's store has no per-field timestamps |
-| R11 | Due date semantics     | **Reminders' due date ↔ Toverse's scheduled date** (`when`/`upcomingAt`), because both mean "show it to me that day." Toverse deadlines are not mirrored in v1 (§7, §15)                                                                                                                                                                                     |
+| R11 | Due date semantics     | **Reminders' due date ↔ Toverse's scheduled date** (`when`/`upcomingAt`), because both mean "show it to me that day." A Toverse **deadline becomes an extra alarm** on the reminder, Toverse → Reminders only, at a configurable time of day (default 09:00), so Reminders notifies when a deadline arrives (§7.1)                                           |
 | R12 | Deletes                | **Trash in Toverse ↔ delete in Reminders**, both ways, by default. Reminders has no trash, so a to-do deleted from Reminders lands in Toverse's Trash (recoverable) and is unlinked; emptying Toverse's Trash does nothing more in Reminders. A setting can turn the outbound delete into "complete it instead"                                              |
 | R13 | Repeating reminders    | **Not synced** in v1. Toverse has no repetition; completing a repeating reminder spawns the next occurrence, which a mirror can't represent. They're counted in Settings so the user knows                                                                                                                                                                   |
 | R14 | Opt-in                 | **A Ways of working flag, `integration.appleReminders`** (`userOptIn`), reveals an **Apple Reminders** section in Settings. The flag follows the user; the connection is per device, because the permission is                                                                                                                                               |
@@ -134,8 +133,7 @@ on **one** reconciler:
 1. **Import** (R4/R6 first half): Reminders → Toverse, with the shadow and link table in place from day one.
    Already useful on its own, and every merge test fixture is written now.
 2. **Outbound** (R6 second half): Toverse → Reminders through the same reconciler, now with both sides' changes
-   feeding the three-way merge. Behind the same flag; the Settings card gains "Send to-dos to Reminders" as a
-   switch so the owner can live on import-only until the outbound half has soaked.
+   feeding the three-way merge. Behind the same flag; the Settings card gains "Send to-dos to Reminders" as a switch, **off by default**, so the owner lives on import-only until the outbound half has soaked.
 
 Nothing in stage 1 is thrown away in stage 2, and the merge rule (R10) is what makes stage 2 safe: a field never
 moves unless exactly one side changed it, or both did and the deterministic winner applies.
@@ -154,9 +152,7 @@ EventKit is an Objective-C framework. Three ways to call it from a Tauri app, an
 **Decision (R5): Rust with `objc2-event-kit`.** The deciding factors are the single toolchain and iOS reuse. The
 adapter is deliberately thin (eight commands, one event; §6.2) so the unsafe surface stays small and reviewable,
 and all the logic that could go wrong lives in TypeScript where Vitest can drive it with fakes. The spike (R1)
-must prove four things before R2 starts: the permission prompt appears from `tauri dev`; lists and reminders
-fetch with completion blocks; a reminder saves and the change notification arrives; `NSDateComponents` round-trip
-without time-zone drift. If any of those fights the bindings for more than a day, R2 switches to `swift-rs` with
+must prove five things before R2 starts: the permission prompt appears from `tauri dev`; lists and reminders fetch with completion blocks; a reminder saves and the change notification arrives; `NSDateComponents` round-trip without time-zone drift; an absolute-date `EKAlarm` on a different day than the due date fires and shows sensibly in the Reminders app (§7.1). If any of those fights the bindings for more than a day, R2 switches to `swift-rs` with
 the same command surface, and nothing above the adapter changes.
 
 Libraries considered and their roles:
@@ -300,27 +296,45 @@ Implementation notes for R2:
 Direction key: **↔** mirrored both ways · **→** Toverse to Reminders only · **←** Reminders to Toverse only ·
 **✗** not mirrored.
 
-| Toverse (`Task`)        | Reminders (`EKReminder`)                | Dir | Rule                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------- | --------------------------------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                  | `title`                                 | ↔   | Verbatim. An empty title becomes "New Reminder", as the Reminders app itself does                                                                                                                                                                                                                                                                                                |
-| `notes`                 | `notes`                                 | ↔   | Verbatim. Reminders' `url` is **not** folded into notes; it's preserved untouched (✗)                                                                                                                                                                                                                                                                                            |
-| `status`                | `isCompleted` / `completionDate`        | ↔   | `completed` ↔ `true`; `new` ↔ `false`. `canceled` → `true` (lossy: the shadow remembers `canceled`, so the reverse pass doesn't flip it to `completed`). Reminders → Toverse completion uses `markItemsAs`, so DATA_MODEL §3.1's `processedAt` rule applies                                                                                                                      |
-| `when` + `upcomingAt`   | `dueDateComponents`                     | ↔   | `today` → due today (date only); `upcoming` + `upcomingAt` → due that date; `anytime`/`someday` → no due date. Back: due ≤ today → `today`; due > today → `upcoming` with that date; no due → `anytime` unless the shadow already had `someday`/`anytime` (then unchanged). The **time** component is preserved when only the date changes, and never set by Toverse (R11, §9.4) |
-| `deadline`              | —                                       | ✗   | Not mirrored in v1 (R11). Listed in the lossy notice (§9.5). See §15                                                                                                                                                                                                                                                                                                             |
-| `isInbox` / `projectId` | `calendar` (the list)                   | ↔   | Through the pairing table (R7): a paired project ↔ its list, Inbox ↔ the Inbox list. Moving a reminder between two paired lists moves the task (`moveTasksToProject` / `moveTasksToInbox`). Moving it to an **unpaired** list unlinks the task and leaves it where it is; moving it back re-links by `externalId` instead of creating a duplicate                                |
-| `isDeleted`             | existence                               | ↔   | R12. Toverse trash → `remove` (or complete, per setting); reminder gone → `deleteItems` + unlink. Reminders has no trash                                                                                                                                                                                                                                                         |
-| `order`                 | —                                       | ✗   | Reminders' manual order isn't exposed. New tasks from Reminders get `keyAfterLast` in their list; never rewritten by the bridge                                                                                                                                                                                                                                                  |
-| `tagIds`                | —                                       | ✗   | No API. Reminders tags typed as `#tag` in a title stay literal text in Toverse's `name`                                                                                                                                                                                                                                                                                          |
-| `subtasks`              | —                                       | ✗   | No API. Reminders subtasks arrive as separate top-level reminders (§3) and therefore as separate Toverse to-dos; Toverse checklists stay in Toverse                                                                                                                                                                                                                              |
-| `createdAt`             | `creationDate`                          | ←   | On import only, so Logbook and "created" sorting reflect when the reminder was really made                                                                                                                                                                                                                                                                                       |
-| —                       | `priority`, `url`, `alarms`, `location` | ✗   | Preserved: the bridge only writes the fields in the ↔ rows, so everything else survives round trips                                                                                                                                                                                                                                                                              |
-| —                       | `recurrenceRules`                       | ✗   | R13: repeating reminders are skipped entirely and counted in Settings                                                                                                                                                                                                                                                                                                            |
-| `Project` (name)        | list title                              | ✗   | Pairing is by id; renaming either side doesn't rename the other in v1 (the pairing row shows both names)                                                                                                                                                                                                                                                                         |
+| Toverse (`Task`)        | Reminders (`EKReminder`)                      | Dir | Rule                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | --------------------------------------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                  | `title`                                       | ↔   | Verbatim. An empty title becomes "New Reminder", as the Reminders app itself does                                                                                                                                                                                                                                                                                                |
+| `notes`                 | `notes`                                       | ↔   | Verbatim. Reminders' `url` is **not** folded into notes; it's preserved untouched (✗)                                                                                                                                                                                                                                                                                            |
+| `status`                | `isCompleted` / `completionDate`              | ↔   | `completed` ↔ `true`; `new` ↔ `false`. `canceled` → `true` (lossy: the shadow remembers `canceled`, so the reverse pass doesn't flip it to `completed`). Reminders → Toverse completion uses `markItemsAs`, so DATA_MODEL §3.1's `processedAt` rule applies                                                                                                                      |
+| `when` + `upcomingAt`   | `dueDateComponents`                           | ↔   | `today` → due today (date only); `upcoming` + `upcomingAt` → due that date; `anytime`/`someday` → no due date. Back: due ≤ today → `today`; due > today → `upcoming` with that date; no due → `anytime` unless the shadow already had `someday`/`anytime` (then unchanged). The **time** component is preserved when only the date changes, and never set by Toverse (R11, §9.4) |
+| `deadline`              | one absolute-date `EKAlarm`                   | →   | R11: an alarm at the deadline date, at the "deadline alarm time" setting (default 09:00 local). Replaced when the deadline moves, removed when it's cleared, never read back; see §7.1                                                                                                                                                                                           |
+| `isInbox` / `projectId` | `calendar` (the list)                         | ↔   | Through the pairing table (R7): a paired project ↔ its list, Inbox ↔ the Inbox list. Moving a reminder between two paired lists moves the task (`moveTasksToProject` / `moveTasksToInbox`). Moving it to an **unpaired** list unlinks the task and leaves it where it is; moving it back re-links by `externalId` instead of creating a duplicate                                |
+| `isDeleted`             | existence                                     | ↔   | R12. Toverse trash → `remove` (or complete, per setting); reminder gone → `deleteItems` + unlink. Reminders has no trash                                                                                                                                                                                                                                                         |
+| `order`                 | —                                             | ✗   | Reminders' manual order isn't exposed. New tasks from Reminders get `keyAfterLast` in their list; never rewritten by the bridge                                                                                                                                                                                                                                                  |
+| `tagIds`                | —                                             | ✗   | No API. Reminders tags typed as `#tag` in a title stay literal text in Toverse's `name`                                                                                                                                                                                                                                                                                          |
+| `subtasks`              | —                                             | ✗   | No API. Reminders subtasks arrive as separate top-level reminders (§3) and therefore as separate Toverse to-dos; Toverse checklists stay in Toverse                                                                                                                                                                                                                              |
+| `createdAt`             | `creationDate`                                | ←   | On import only, so Logbook and "created" sorting reflect when the reminder was really made                                                                                                                                                                                                                                                                                       |
+| —                       | `priority`, `url`, `location`, other `alarms` | ✗   | Preserved: the bridge only writes the fields in the ↔ and → rows (and only its own deadline alarm), so everything else survives round trips                                                                                                                                                                                                                                      |
+| —                       | `recurrenceRules`                             | ✗   | R13: repeating reminders are skipped entirely and counted in Settings                                                                                                                                                                                                                                                                                                            |
+| `Project` (name)        | list title                                    | ✗   | Pairing is by id; renaming either side doesn't rename the other in v1 (the pairing row shows both names)                                                                                                                                                                                                                                                                         |
 
 A **project** completed or canceled in Toverse completes its tasks (DATA_MODEL §3.1), which the bridge mirrors
 as task completions; the list itself is never deleted or archived by the bridge. A paired project deleted in
 Toverse ends the pairing (its tasks were trashed by the cascade, so their reminders are removed per R12, or
 completed per the setting) and the row disappears from Settings with a toast.
+
+### 7.1 Deadline alarms
+
+Reminders has one due date but any number of alarms, and an alarm's absolute date doesn't have to match the due
+date. The bridge uses that to carry Toverse's second date:
+
+- When a linked to-do has a `deadline`, the bridge adds **one alarm** with `absoluteDate` = the deadline's date at
+  the **deadline alarm time** (`settings.deadlineAlarmTime`, a per-device setting shown in the Apple Reminders
+  section, default `09:00` local). The due date stays the scheduled date (R11).
+- The shadow records the alarm date the bridge wrote. On the next run the bridge finds its alarm by that exact
+  date, so alarms the user added in Reminders are never touched. When the deadline moves, the alarm is replaced;
+  when it's cleared, removed.
+- **One-way.** Changing or deleting the alarm in Reminders changes nothing in Toverse, and the bridge re-asserts
+  it only when the Toverse deadline changes, not on every run, so a user who dismisses the alarm in Reminders isn't
+  fought.
+- A to-do with a deadline but no scheduled date gets an alarm and no due date. R1 verifies that such an alarm
+  fires and how the Reminders app displays it; if Reminders renders a bare alarm badly, the fallback is to also set
+  the due date to the deadline for that case only, and the spec is amended.
 
 ## 8. Reconciliation
 
@@ -419,8 +433,7 @@ happen without a sentence explaining it; every lossy edge is said once, up front
 3. Granted → **Choose lists**: a checklist of Reminders lists (with their colors and source, so an Exchange list
    looks different from iCloud), each with a pairing control: _Inbox_ or _a project_ (existing, or "New project
    named like the list"). The default list is pre-checked and paired with Inbox. Read-only lists are disabled
-   with "Can't be changed from here". **Send to-dos to Reminders** (outbound) is a separate switch, on by default
-   once stage 2 ships, with a one-line explanation.
+   with "Can't be changed from here". **Send to-dos to Reminders** (outbound) is a separate switch, **off by default**, with a one-line explanation; the owner turns it on once import-only has soaked. The **deadline alarm time** (default 09:00) sits beside it.
 4. **Preview before the first sync** (§9.3). Then **Start syncing**.
 
 ### 9.2 Living with it
@@ -458,12 +471,11 @@ With **Start syncing** and **Change lists**. The same screen appears whenever a 
 Toverse writes **date-only** due dates and never invents a time: Reminders notifies all-day reminders at the
 user's "Today notification" time, and a time the user set in Reminders survives Toverse rescheduling the date.
 A reminder due in the past shows in Toverse's Today (DATA_MODEL §2's derived bucket) and as overdue in Reminders,
-which is what both apps mean by it.
+which is what both apps mean by it. A Toverse deadline adds a single alarm at the deadline alarm time (§7.1), so Reminders also notifies when a deadline arrives.
 
 ### 9.5 Saying the lossy parts once
 
-The section's footer, and the first-sync preview, carry a fixed note: "Tags, checklists, flags, priorities and
-deadlines stay in the app you set them in. Repeating reminders aren't synced." Linked to the user guide page.
+The section's footer, and the first-sync preview, carry a fixed note: "Tags, checklists, flags and priorities stay in the app you set them in. Repeating reminders aren't synced." Linked to the user guide page.
 Nothing per-item nags about this.
 
 ### 9.6 Error states
@@ -481,12 +493,12 @@ Nothing per-item nags about this.
 All in the sync `KeyValueStore` (A5's Tauri store on macOS), namespaced per user like the engine's own keys
 (SYNC_DESIGN §7), so switching users or "Log out and erase" behaves the same way:
 
-| Key                                      | Shape                                                                                                                    |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `toverse.reminders.v1.<userId>.settings` | `{ schemaVersion, enabled, outbound, deleteBehavior: 'remove' \| 'complete', pairings: Pairing[], completedWindowDays }` |
-| `toverse.reminders.v1.<userId>.links`    | `Link[]` with `retired: boolean`                                                                                         |
-| `toverse.reminders.v1.<userId>.shadow`   | `Record<taskId, MirroredFields>`                                                                                         |
-| `toverse.reminders.v1.<userId>.log`      | last 200 activity entries                                                                                                |
+| Key                                      | Shape                                                                                                                                                |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `toverse.reminders.v1.<userId>.settings` | `{ schemaVersion, enabled, outbound, deleteBehavior: 'remove' \| 'complete', deadlineAlarmTime: 'HH:MM', pairings: Pairing[], completedWindowDays }` |
+| `toverse.reminders.v1.<userId>.links`    | `Link[]` with `retired: boolean`                                                                                                                     |
+| `toverse.reminders.v1.<userId>.shadow`   | `Record<taskId, MirroredFields>`                                                                                                                     |
+| `toverse.reminders.v1.<userId>.log`      | last 200 activity entries                                                                                                                            |
 
 ```ts
 interface Pairing {
@@ -529,7 +541,7 @@ All in `src-tauri/`, in R1/R2, documented in `src-tauri/CLAUDE.md`:
 
 | Layer           | How                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mapping.ts`    | Unit tests: every row of §7 both ways; date components at DST boundaries and in three time zones; time preservation                                                                                                                                                                                                                                                                                  |
+| `mapping.ts`    | Unit tests: every row of §7 both ways; date components at DST boundaries and in three time zones; time preservation; the deadline alarm (added, moved, cleared, user alarms untouched)                                                                                                                                                                                                               |
 | `reconcile.ts`  | Unit tests with the fake adapter and sample `ThingsData`: each cell of §8.3; creates both ways; first-sync twin matching; deletes (§8.4); unpaired-list round trip; repeating reminders skipped; **convergence** (two consecutive runs with no external change produce zero writes) and **idempotence** (replaying a run's output is a no-op) as property-style tests over randomized edit sequences |
 | `scheduler.ts`  | Fake timers: debounce, single-flight, dirty re-run, the `replaceAll` hold                                                                                                                                                                                                                                                                                                                            |
 | Settings UI     | Stories for every state in §9 (disconnected, denied, choosing lists, preview, syncing, paused, error, mobile) on the fake adapter; play tests for connect and pairing                                                                                                                                                                                                                                |
@@ -562,14 +574,14 @@ iOS and the server-side external id and bridge lock.
 
 ## 15. Open questions for the owner
 
-1. **Deadlines (R11).** Keep deadlines out of Reminders, or add a setting "Use Reminders' due date for: scheduled
-   date (default) | deadline"? The latter is cheap in `mapping.ts` but makes the reverse mapping depend on a
-   setting that could be changed mid-life.
-2. **Minimum macOS 14 (R15).** Fine for your own Macs? The alternative is keeping 10.13 and adding the
-   deprecated `requestAccess(to:)` path with a runtime version check.
-3. **Outbound default.** Should "Send to-dos to Reminders" default on as soon as stage 2 ships, or stay off
-   until you've lived on import-only for a while?
-4. **Delete behavior default (R12).** Trashing in Toverse removes the reminder, or completes it? Remove is the
-   honest mirror; complete is the cautious one for shared lists where someone else might look.
-5. **Background bridge (future).** A menu-bar/agent mode that keeps syncing with the main window closed would need
-   a login item and a Tauri tray; worth a roadmap entry after R8?
+Settled on 2026-10-04, after R0's first draft:
+
+| Question            | Answer                                                                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deadlines           | **Both dates, deadline as an extra alarm.** Due date = scheduled date; the deadline becomes one absolute-date alarm, Toverse → Reminders only (R11, §7.1) |
+| Deadline alarm time | **A per-device setting, default 09:00** (§7.1)                                                                                                            |
+| Minimum macOS       | **Require macOS 14** for the whole app (R15)                                                                                                              |
+| Outbound default    | **Off until the owner turns it on** (§4, §9.1)                                                                                                            |
+| Trash               | **Delete the reminder** by default; "complete it instead" stays a setting (R12)                                                                           |
+
+| Background bridge | **Not planned.** While the app is open (even minimized) the bridge syncs continuously (§8.6); a fully quit app catches up at the next launch. No menu-bar or agent mode |
