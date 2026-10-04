@@ -56,6 +56,50 @@ export const WithMinDate: Story = {
   }
 };
 
+// PREFERENCES.md PR7: the first column follows `weekStartsOn` -- the header row rotates with it and the
+// first row of the grid starts on that day. A fixed `center` keeps the month deterministic.
+const headerLabels = (canvasElement: HTMLElement) =>
+  [...canvasElement.querySelectorAll('.ember-power-calendar-weekday')].map(el => el.textContent);
+
+const GRID_ROW = '.ember-power-calendar-row:not(.ember-power-calendar-weekdays)';
+const gridCells = (canvasElement: HTMLElement) => [
+  ...canvasElement.querySelectorAll(`${GRID_ROW} > div`)
+];
+
+export const SundayFirstWeek: Story = {
+  args: { selected: null, weekStartsOn: 0, center: new Date(2026, 9, 15) },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(headerLabels(canvasElement)).toHaveLength(7));
+    expect(headerLabels(canvasElement)).toEqual(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']);
+    // October 2026 starts on a Thursday, so a Sunday-first grid opens on Sunday 27 September.
+    const [first] = gridCells(canvasElement);
+    expect(first).toHaveTextContent('27');
+    expect(first).toHaveClass('ember-power-calendar-day--other-month');
+    expect(gridCells(canvasElement).length % 7).toBe(0);
+  }
+};
+
+export const MondayFirstWeek: Story = {
+  args: { selected: null, weekStartsOn: 1, center: new Date(2026, 9, 15) },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(headerLabels(canvasElement)).toHaveLength(7));
+    expect(headerLabels(canvasElement)).toEqual(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
+    // ...and a Monday-first grid opens on Monday 28 September.
+    const [first] = gridCells(canvasElement);
+    expect(first).toHaveTextContent('28');
+    expect(gridCells(canvasElement).length % 7).toBe(0);
+  }
+};
+
+// The default, with no `weekStartsOn`, is Monday (PREFERENCES.md PR7).
+export const DefaultsToMondayFirst: Story = {
+  args: { selected: null, center: new Date(2026, 9, 15) },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(headerLabels(canvasElement)).toHaveLength(7));
+    expect(headerLabels(canvasElement)[0]).toBe('Mo');
+  }
+};
+
 export const Interactive: Story = {
   render: function InteractiveCalendar() {
     const [selected, setSelected] = useState<Date | null>(null);

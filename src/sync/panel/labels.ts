@@ -38,6 +38,7 @@ const ACTION_LABELS: Record<string, string> = {
   DELETE_TAG: 'Deleted a tag',
   UPDATE_TASK: 'Edited a to-do',
   UPDATE_PROJECT: 'Edited a project',
+  SET_PREFERENCES: 'Changed a preference',
   // Synthetic, added by this layer (never a reducer `Action['type']`):
   UNDO_DELETE: 'Restored a deleted item',
   UNMIGRATABLE_OUTBOX: 'Unreadable saved changes'
@@ -61,6 +62,8 @@ export function describeAction(actionType: string): string {
  * this is the common case for anything shown in Recovery or Recently deleted. An empty name (the user never
  * typed one) also falls back to the id, since an empty string reads as nothing at all in a list. */
 export function recordName(collection: Collection, id: string, data: ThingsData): string {
+  // The settings singleton is addressed by the user's id, which means nothing to a person.
+  if (collection === 'user_settings') return 'Preferences';
   const list =
     collection === 'tasks' ? data.tasks : collection === 'projects' ? data.projects : data.tags;
   const record = (list as Array<{ id: string; name: string }>).find(r => r.id === id);

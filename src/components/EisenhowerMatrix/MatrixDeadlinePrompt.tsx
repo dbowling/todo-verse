@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { addDays, startOfDay } from 'date-fns';
+import { usePreferences } from '../../state';
 import { Calendar } from '../Calendar';
 
 // E3 (VIEWS_SPEC.md §2.4): the deadline question a matrix drop can ask, shown in the shared modal
@@ -28,6 +29,7 @@ export function MatrixDeadlinePrompt({
 }: MatrixDeadlinePromptProps) {
   const today = startOfDay(now);
   const [center, setCenter] = useState<Date | undefined>(undefined);
+  const { weekStartsOn } = usePreferences();
 
   if (kind === 'urgent') {
     return (
@@ -40,6 +42,7 @@ export function MatrixDeadlinePrompt({
         </div>
 
         <Calendar
+          weekStartsOn={weekStartsOn}
           selected={today}
           center={center ?? today}
           onCenterChange={setCenter}
@@ -61,6 +64,7 @@ export function MatrixDeadlinePrompt({
       </div>
 
       <Calendar
+        weekStartsOn={weekStartsOn}
         selected={null}
         center={center ?? addDays(today, 1)}
         onCenterChange={setCenter}

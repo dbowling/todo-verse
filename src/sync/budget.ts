@@ -3,6 +3,7 @@
 // only paces — the server's 429 is always the backstop, never something this module is meant to prevent
 // outright.
 
+import { COLLECTIONS, emptyCounts, perCollection, SYNCED_COLLECTIONS } from './collections';
 import type { Collection } from './types';
 import type { BatchPlan } from './batch';
 
@@ -66,8 +67,6 @@ export class TokenBucket {
 
 const MINUTE_MS = 60_000;
 
-const COLLECTIONS: Collection[] = ['tasks', 'projects', 'tags'];
-
 /**
  * Bundles §8.4's three buckets: batches (≤ 20/min, ≥ 2 s apart — modeled as capacity 20, refilling one
  * token every 3 s, which satisfies both "≤20/min" and a floor on how bursty consecutive batches can be
@@ -82,22 +81,22 @@ export class RateBudget {
 
   constructor(private readonly now: () => number) {
     this.batches = new TokenBucket({ capacity: 20, refillPerMs: 20 / MINUTE_MS, now });
-    this.creates = Object.fromEntries(
-      COLLECTIONS.map(c => [c, new TokenBucket({ capacity: 40, refillPerMs: 40 / MINUTE_MS, now })])
-    ) as Record<Collection, TokenBucket>;
-    this.others = Object.fromEntries(
-      COLLECTIONS.map(c => [
-        c,
-        new TokenBucket({ capacity: 200, refillPerMs: 200 / MINUTE_MS, now })
-      ])
-    ) as Record<Collection, TokenBucket>;
+    this.creates = perCollection(
+      () => new TokenBucket({ capacity: 40, refillPerMs: 40 / MINUTE_MS, now })
+    );
+    this.others = perCollection(
+      () => new TokenBucket({ capacity: 200, refillPerMs: 200 / MINUTE_MS, now })
+    );
   }
 
   /** Feeds `batch.ts`'s `planBatch`: how many more creates each collection can still take this cycle. */
-  createsRemaining(): Record<Collection, number> {
+  createsRemaining(): Partial<Record<Collection, number>> {
     return Object.fromEntries(
-      COLLECTIONS.map(c => [c, Math.floor(this.creates[c].available())])
-    ) as Record<Collection, number>;
+      SYNCED_COLLECTIONS.filter(c => COLLECTIONS[c].createRank !== null).map(c => [
+        c,
+        Math.floor(this.creates[c].available())
+      ])
+    );
   }
 
   /** §11's rate-limited retry: a nested 429 on a sub-request tells us exactly how many requests of its
@@ -113,8 +112,8 @@ export class RateBudget {
     creates: Record<Collection, number>;
     others: Record<Collection, number>;
   } {
-    const creates: Record<Collection, number> = { tasks: 0, projects: 0, tags: 0 };
-    const others: Record<Collection, number> = { tasks: 0, projects: 0, tags: 0 };
+    const creates = emptyCounts();
+    const others = emptyCounts();
     for (const req of plan.requests) {
       if (req.op === 'create') {
         creates[req.collection]++;
@@ -131,7 +130,7 @@ export class RateBudget {
     if (this.now() - this.lastBatchAt < 2000) return false;
     if (this.batches.available() < 1) return false;
     const { creates, others } = this.planCounts(plan);
-    return COLLECTIONS.every(
+    return SYNCED_COLLECTIONS.every(
       c => this.creates[c].available() >= creates[c] && this.others[c].available() >= others[c]
     );
   }
@@ -143,7 +142,7 @@ export class RateBudget {
     this.batches.tryTake(1);
     this.lastBatchAt = this.now();
     const { creates, others } = this.planCounts(plan);
-    for (const c of COLLECTIONS) {
+    for (const c of SYNCED_COLLECTIONS) {
       if (creates[c] > 0) this.creates[c].tryTake(creates[c]);
       if (others[c] > 0) this.others[c].tryTake(others[c]);
     }
@@ -155,7 +154,7 @@ export class RateBudget {
     const cadence = Math.max(0, 2000 - (this.now() - this.lastBatchAt));
     const { creates, others } = this.planCounts(plan);
     const waits = [cadence, this.batches.msUntil(1)];
-    for (const c of COLLECTIONS) {
+    for (const c of SYNCED_COLLECTIONS) {
       if (creates[c] > 0) waits.push(this.creates[c].msUntil(creates[c]));
       if (others[c] > 0) waits.push(this.others[c].msUntil(others[c]));
     }

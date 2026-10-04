@@ -41,7 +41,7 @@ function task(id: string, updated: string, overrides: Record<string, unknown> = 
 
 interface FakeCollectionData {
   probe?: { totalItems: number; maxUpdated: string };
-  full?: ServerRecord<'tasks' | 'projects' | 'tags'>[];
+  full?: ServerRecord<'tasks' | 'projects' | 'tags' | 'user_settings'>[];
 }
 
 function fakePb(
@@ -181,8 +181,8 @@ describe('resync: rollback detection', () => {
 
     expect(saveRecoverySlot).toHaveBeenCalledWith({
       reason: 'count-regressed',
-      serverCounts: { tasks: 1, projects: 0, tags: 0 },
-      knownCounts: { tasks: 2, projects: 0, tags: 0 }
+      serverCounts: { tasks: 1, projects: 0, tags: 0, user_settings: 0 },
+      knownCounts: { tasks: 2, projects: 0, tags: 0, user_settings: 0 }
     });
   });
 });
@@ -251,6 +251,97 @@ describe('resync: delta vs full', () => {
     scheduler.runNow('manual');
     await vi.waitFor(() => expect(onResult).toHaveBeenCalled());
     expect(onResult).toHaveBeenCalledWith({ outcome: 'ok', kind: 'full' }, 'manual');
+  });
+});
+
+describe('resync: user_settings (the registry carries the singleton, P3)', () => {
+  const settings = (updated: string, weekStartsOn: string) =>
+    ({
+      id: 'usr000000000001',
+      collectionName: 'user_settings',
+      created: updated,
+      updated,
+      user: 'usr000000000001',
+      weekStartsOn,
+      urgencyWindow: ''
+    }) as unknown as ServerRecord<'user_settings'>;
+
+  it('a full resync fetches user_settings and replaces data.settings with the server record', async () => {
+    const pb = fakePb({
+      user_settings: {
+        probe: { totalItems: 1, maxUpdated: '2026-01-01 00:00:00.000Z' },
+        full: [settings('2026-01-01 00:00:00.000Z', 'sunday')]
+      }
+    });
+    const replaceAll = vi.fn();
+    const onResult = vi.fn();
+    const deps = baseDeps({
+      pb,
+      onResult,
+      sync: { applyRemoteUpsert: vi.fn(), applyRemoteDelete: vi.fn(), replaceAll }
+    });
+    createResyncScheduler({ ...deps, debounceMs: 0 }).runNow('manual');
+    await vi.waitFor(() => expect(onResult).toHaveBeenCalled());
+
+    expect(replaceAll).toHaveBeenCalledWith(
+      expect.objectContaining({ settings: { weekStartsOn: 0, urgencyWindow: null } })
+    );
+  });
+
+  it('a delta resync applies a changed settings record as an upsert', async () => {
+    const cursor = '2026-02-01 12:00:30.000Z';
+    const meta: MetaState = {
+      records: {},
+      cursor: { tasks: cursor, projects: cursor, tags: cursor, user_settings: cursor },
+      lastFullSyncAt: '2026-02-01 11:00:00.000Z'
+    };
+    const pb = fakePb({
+      user_settings: {
+        probe: { totalItems: 1, maxUpdated: '2026-02-01 12:01:00.000Z' },
+        full: [settings('2026-02-01 12:01:00.000Z', 'saturday')]
+      }
+    });
+    const applyRemoteUpsert = vi.fn();
+    const onResult = vi.fn();
+    const deps = baseDeps({
+      pb,
+      getMeta: () => meta,
+      onResult,
+      clock: { now: () => new Date('2026-02-01 12:05:00.000Z').getTime() },
+      sync: { applyRemoteUpsert, applyRemoteDelete: vi.fn(), replaceAll: vi.fn() }
+    });
+    createResyncScheduler({ ...deps, debounceMs: 0 }).runNow('manual');
+    await vi.waitFor(() => expect(onResult).toHaveBeenCalled());
+
+    expect(onResult).toHaveBeenCalledWith({ outcome: 'ok', kind: 'delta' }, 'manual');
+    expect(applyRemoteUpsert).toHaveBeenCalledWith({
+      collection: 'user_settings',
+      record: { weekStartsOn: 6, urgencyWindow: null }
+    });
+  });
+
+  it('counts user_settings for rollback detection like any collection', async () => {
+    const meta: MetaState = {
+      records: {
+        'user_settings/usr000000000001': { updated: '2026-01-01 00:00:00.000Z', tombstone: false }
+      },
+      cursor: {},
+      lastFullSyncAt: null
+    };
+    const pb = fakePb({ user_settings: { probe: { totalItems: 0, maxUpdated: '' }, full: [] } });
+    const saveRecoverySlot = vi.fn(async () => {});
+    const onResult = vi.fn();
+    const deps = baseDeps({ pb, getMeta: () => meta, saveRecoverySlot, onResult });
+    createResyncScheduler({ ...deps, debounceMs: 0 }).runNow('manual');
+    await vi.waitFor(() => expect(onResult).toHaveBeenCalled());
+
+    expect(saveRecoverySlot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: 'count-regressed',
+        serverCounts: expect.objectContaining({ user_settings: 0 }),
+        knownCounts: expect.objectContaining({ user_settings: 1 })
+      })
+    );
   });
 });
 

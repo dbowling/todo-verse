@@ -69,6 +69,20 @@ It is the source of truth for this directory; where it disagrees with `DATA_MODE
   called from `engine.ts`'s `learnFromRateLimit`) before retrying, so the next batch is sized to what the
   server actually allowed instead of resending the identical oversized batch forever. See §8.4/§11.
 
+## The collection registry
+
+`collections.ts` is the one list of synced collections (PREFERENCES.md PE9). **Never** add a hard-coded
+`['tasks', 'projects', 'tags']` list or a per-collection `if` to resync, inbound, budget, batch, outbox, overlay
+or the mappers: iterate `SYNCED_COLLECTIONS` or ask the registry (`tombstoneFieldOf`, `isTombstone`,
+`toClientRecord`, `CREATE_ORDER`, `TOMBSTONE_ORDER`, `emptyCounts`). `user_settings` is the first singleton: the
+server creates its one record per user (id = the user's id), the client only updates it, through the
+`SETTINGS_ID` placeholder that `wire.ts` rewrites to the user id. `recentlyDeleted.ts` and `tagMerge.ts` are
+collection-specific by nature and stay outside it.
+
+**Adding a collection** follows [PREFERENCES.md §6](../../PREFERENCES.md#6-pattern-adding-a-synced-collection)
+(schema, client model, field keys and diff, reducer, mappers, a registry entry, a two-engine integration test,
+docs). Add the name to `Collection` in `src/state/diff.ts` first and let the typechecker list what else needs it.
+
 ## Commands
 
 | Command            | When                                                                                                                                                        |

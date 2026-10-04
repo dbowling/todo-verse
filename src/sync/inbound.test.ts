@@ -86,9 +86,16 @@ describe('createInbound', () => {
     const ok = await inbound.start();
 
     expect(ok).toBe(true);
-    expect(fake.subscribeCalls).toEqual(['PB_CONNECT', 'tasks', 'projects', 'tags']);
+    expect(fake.subscribeCalls).toEqual([
+      'PB_CONNECT',
+      'tasks',
+      'projects',
+      'tags',
+      'user_settings'
+    ]);
     expect(fake.isConnectSubscribed()).toBe(true);
     expect(fake.isSubscribed('tasks')).toBe(true);
+    expect(fake.isSubscribed('user_settings')).toBe(true);
 
     fake.fireConnect('c1');
     expect(onConnect).toHaveBeenCalledWith('c1');

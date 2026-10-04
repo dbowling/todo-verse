@@ -8,7 +8,7 @@
 
 import type { KeyValueStore } from './storage/types';
 import { syncKey } from './storage/types';
-import type { Collection, MetaState, RecoverySlot } from './types';
+import type { MetaState, RecoverySlot } from './types';
 import type { Snapshot } from '../persistence/types';
 import { EMPTY_USER_SETTINGS } from '../models/preferences';
 import type { ThingsData } from '../models/types';
@@ -103,8 +103,8 @@ export interface RecoverySlotInput {
   reason: RecoverySlot['reason'];
   data: ThingsData;
   outbox: RecoverySlot['outbox'];
-  serverCounts: Record<Collection, number>;
-  knownCounts: Record<Collection, number>;
+  serverCounts: RecoverySlot['serverCounts'];
+  knownCounts: RecoverySlot['knownCounts'];
 }
 
 /** Loads/appends/discards recovery slots (§7, §10.3): newest first, at most `RECOVERY_MAX_SLOTS`. */

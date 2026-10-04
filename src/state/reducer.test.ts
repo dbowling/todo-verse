@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { generateNKeysBetween } from 'fractional-indexing';
 import type { Project, Task, ThingsData } from '../models/types';
 import { createActions } from './actions';
-import { reducer, type Action } from './reducer';
+import { REMOTE_ACTION_TYPES, reducer, type Action } from './reducer';
 import { resolveDrop } from '../dnd/resolveDrop';
 import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
@@ -808,5 +808,70 @@ describe('SET_ITEMS_IMPORTANCE_AND_DEADLINE (E6)', () => {
     expect(dispatched).toEqual([
       { type: 'SET_ITEMS_IMPORTANCE_AND_DEADLINE', changes: [{ id: 'a', importance: null }] }
     ]);
+  });
+});
+
+describe('preferences (P3)', () => {
+  it('SET_PREFERENCES sets the given preferences and leaves the others alone', () => {
+    const data = dataOf({ settings: { weekStartsOn: null, urgencyWindow: 3 } });
+    const next = reducer(data, { type: 'SET_PREFERENCES', patch: { weekStartsOn: 0 } });
+    expect(next.settings).toEqual({ weekStartsOn: 0, urgencyWindow: 3 });
+  });
+
+  it('SET_PREFERENCES with null puts a preference back to the default', () => {
+    const data = dataOf({ settings: { weekStartsOn: 2, urgencyWindow: null } });
+    const next = reducer(data, { type: 'SET_PREFERENCES', patch: { weekStartsOn: null } });
+    expect(next.settings.weekStartsOn).toBeNull();
+  });
+
+  it('a patch that changes nothing returns the same data (no change, nothing to sync)', () => {
+    const data = dataOf({ settings: { weekStartsOn: 2, urgencyWindow: null } });
+    expect(reducer(data, { type: 'SET_PREFERENCES', patch: {} })).toBe(data);
+    expect(reducer(data, { type: 'SET_PREFERENCES', patch: { weekStartsOn: 2 } })).toBe(data);
+    expect(reducer(data, { type: 'SET_PREFERENCES', patch: { urgencyWindow: undefined } })).toBe(
+      data
+    );
+  });
+
+  it('APPLY_REMOTE_UPSERT for user_settings replaces data.settings', () => {
+    const data = dataOf({ settings: { weekStartsOn: 2, urgencyWindow: null } });
+    const record = { weekStartsOn: 5, urgencyWindow: 7 } as const;
+    const next = reducer(data, {
+      type: 'APPLY_REMOTE_UPSERT',
+      collection: 'user_settings',
+      record: { ...record }
+    });
+    expect(next.settings).toEqual(record);
+  });
+
+  it('an identical remote upsert is a no-op', () => {
+    const data = dataOf({ settings: { weekStartsOn: 2, urgencyWindow: null } });
+    expect(
+      reducer(data, {
+        type: 'APPLY_REMOTE_UPSERT',
+        collection: 'user_settings',
+        record: { weekStartsOn: 2, urgencyWindow: null }
+      })
+    ).toBe(data);
+  });
+
+  it('APPLY_REMOTE_DELETE ignores user_settings', () => {
+    const data = dataOf({ settings: { weekStartsOn: 2, urgencyWindow: null } });
+    expect(
+      reducer(data, { type: 'APPLY_REMOTE_DELETE', collection: 'user_settings', id: 'x' })
+    ).toBe(data);
+  });
+
+  it('REPLACE_ALL carries settings', () => {
+    const next = reducer(dataOf(), {
+      type: 'REPLACE_ALL',
+      data: dataOf({ settings: { weekStartsOn: 4, urgencyWindow: 2 } })
+    });
+    expect(next.settings).toEqual({ weekStartsOn: 4, urgencyWindow: 2 });
+  });
+
+  it('SET_PREFERENCES is a local action: it is not in REMOTE_ACTION_TYPES', () => {
+    expect(REMOTE_ACTION_TYPES.has('SET_PREFERENCES')).toBe(false);
+    expect(REMOTE_ACTION_TYPES.has('APPLY_REMOTE_UPSERT')).toBe(true);
   });
 });

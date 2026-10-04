@@ -1,10 +1,11 @@
 import { useId } from 'react';
+import type { Weekday } from '../../models/types';
 
 // The "General" Settings section (PREFERENCES.md §3.1, roadmap P1): holds "Week starts on". Pure and
-// props-driven like `WaysOfWorking`; P3 feeds it `usePreferences()`.
+// props-driven like `WaysOfWorking`; `SettingsContent` feeds it `usePreferences()` (P3).
 
 /** Monday first (PREFERENCES.md §3.1); values match JS `Date.getDay()` (0 = Sunday … 6 = Saturday). */
-const WEEKDAYS: { value: number; label: string }[] = [
+const WEEKDAYS: { value: Weekday; label: string }[] = [
   { value: 1, label: 'Monday' },
   { value: 2, label: 'Tuesday' },
   { value: 3, label: 'Wednesday' },
@@ -16,8 +17,8 @@ const WEEKDAYS: { value: number; label: string }[] = [
 
 export interface GeneralSettingsProps {
   /** 0 (Sunday) to 6 (Saturday). */
-  weekStartsOn: number;
-  onChangeWeekStartsOn(day: number): void;
+  weekStartsOn: Weekday;
+  onChangeWeekStartsOn(day: Weekday): void;
 }
 
 export function GeneralSettings({ weekStartsOn, onChangeWeekStartsOn }: GeneralSettingsProps) {
@@ -35,7 +36,7 @@ export function GeneralSettings({ weekStartsOn, onChangeWeekStartsOn }: GeneralS
           className="c-settings__select"
           value={weekStartsOn}
           aria-describedby={hintId}
-          onChange={event => onChangeWeekStartsOn(Number(event.target.value))}
+          onChange={event => onChangeWeekStartsOn(Number(event.target.value) as Weekday)}
         >
           {WEEKDAYS.map(day => (
             <option key={day.value} value={day.value}>

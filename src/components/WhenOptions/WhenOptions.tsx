@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { startOfDay } from 'date-fns';
 import type { When } from '../../models/types';
 import { Icon } from '../Icon';
+import { usePreferences } from '../../state';
 import { Calendar } from '../Calendar';
 
 // Ports `../app/components/when-options.js` + `../app/templates/components/when-options.hbs`.
@@ -25,6 +26,7 @@ export interface WhenOptionsProps {
 
 export function WhenOptions({ selectedDate = null, setWhen, now = new Date() }: WhenOptionsProps) {
   const [center, setCenter] = useState<Date | undefined>(undefined);
+  const { weekStartsOn } = usePreferences();
 
   return (
     <div className="c-options">
@@ -44,6 +46,7 @@ export function WhenOptions({ selectedDate = null, setWhen, now = new Date() }: 
       </div>
 
       <Calendar
+        weekStartsOn={weekStartsOn}
         selected={selectedDate}
         center={center ?? selectedDate ?? undefined}
         onCenterChange={setCenter}

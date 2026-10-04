@@ -6,13 +6,14 @@
 // `MetaState` storage or the outbox directly — everything goes through the injected `ResyncDeps`.
 
 import type PocketBase from 'pocketbase';
+import { emptyCounts, perCollection, SYNCED_COLLECTIONS } from './collections';
 import { applyServerRecord, buildReplaceAll, toSyncCalls } from './overlay';
 import type { RemoteSyncTarget } from './overlay';
 import type { PendingView } from './outbox';
 import type { ThingsData } from '../models/types';
 import type { Collection, MetaState, ServerRecord, SyncError } from './types';
+import type { ServerRecords } from './overlay';
 
-const COLLECTIONS: Collection[] = ['tasks', 'projects', 'tags'];
 const DEBOUNCE_MS = 1000;
 /** §10.1: "24 h since `lastFullSyncAt`". */
 const FULL_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -76,7 +77,7 @@ async function probeCollection(pb: PocketBase, collection: Collection): Promise<
 }
 
 function knownCountsOf(meta: MetaState): Record<Collection, number> {
-  const counts: Record<Collection, number> = { tasks: 0, projects: 0, tags: 0 };
+  const counts = emptyCounts();
   for (const key of Object.keys(meta.records)) {
     const collection = key.slice(0, key.indexOf('/')) as Collection;
     if (collection in counts) counts[collection]++;
@@ -111,27 +112,18 @@ async function fetchDelta(
 }
 
 async function runFull(deps: ResyncDeps): Promise<void> {
-  const [tasks, projects, tags] = await Promise.all([
-    fetchFull(deps.pb, 'tasks'),
-    fetchFull(deps.pb, 'projects'),
-    fetchFull(deps.pb, 'tags')
-  ]);
-  const { data, meta } = buildReplaceAll(
-    {
-      tasks: tasks as ServerRecord<'tasks'>[],
-      projects: projects as ServerRecord<'projects'>[],
-      tags: tags as ServerRecord<'tags'>[]
-    },
-    deps.outbox,
-    deps.getLocalData()
+  const fetched = await Promise.all(
+    SYNCED_COLLECTIONS.map(async collection => [collection, await fetchFull(deps.pb, collection)])
   );
+  const server = Object.fromEntries(fetched) as ServerRecords;
+  const { data, meta } = buildReplaceAll(server, deps.outbox, deps.getLocalData());
   deps.sync.replaceAll(data);
   await deps.setMeta(meta);
 }
 
 async function runDelta(deps: ResyncDeps, startMeta: MetaState): Promise<void> {
   let meta = startMeta;
-  for (const collection of COLLECTIONS) {
+  for (const collection of SYNCED_COLLECTIONS) {
     const cursor = meta.cursor[collection];
     const records = cursor
       ? await fetchDelta(deps.pb, collection, cursor)
@@ -166,13 +158,13 @@ async function performResync(deps: ResyncDeps): Promise<ResyncOutcome> {
   try {
     const meta = deps.getMeta();
     const knownCounts = knownCountsOf(meta);
-    const probes: Record<Collection, Probe> = {} as Record<Collection, Probe>;
-    for (const collection of COLLECTIONS) {
+    const probes = {} as Record<Collection, Probe>;
+    for (const collection of SYNCED_COLLECTIONS) {
       probes[collection] = await probeCollection(deps.pb, collection);
     }
 
     let rollback: RecoverySlotSaved['reason'] | null = null;
-    for (const collection of COLLECTIONS) {
+    for (const collection of SYNCED_COLLECTIONS) {
       const probe = probes[collection];
       if (probe.totalItems < knownCounts[collection]) {
         rollback = 'count-regressed';
@@ -186,11 +178,7 @@ async function performResync(deps: ResyncDeps): Promise<ResyncOutcome> {
     }
 
     if (rollback) {
-      const serverCounts: Record<Collection, number> = {
-        tasks: probes.tasks.totalItems,
-        projects: probes.projects.totalItems,
-        tags: probes.tags.totalItems
-      };
+      const serverCounts = perCollection(c => probes[c].totalItems);
       await deps.saveRecoverySlot({ reason: rollback, serverCounts, knownCounts });
       await runFull(deps);
       deps.flushOutbox();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Project, Tag, Task, ThingsData } from '../models/types';
-import { diffThingsData } from './diff';
+import { diffThingsData, SETTINGS_ID } from './diff';
 import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -180,5 +180,68 @@ describe('diffThingsData', () => {
 
     expect(changes.map(change => change.collection)).toEqual(['tasks', 'projects', 'tags']);
     expect(changes.every(change => change.op === 'delete')).toBe(true);
+  });
+});
+
+describe('diffThingsData: user_settings', () => {
+  const withSettings = (settings: ThingsData['settings']) => dataOf({ settings });
+
+  it('emits one update on SETTINGS_ID carrying only the changed preference', () => {
+    const changes = diffThingsData(
+      withSettings({ weekStartsOn: null, urgencyWindow: 3 }),
+      withSettings({ weekStartsOn: 0, urgencyWindow: 3 })
+    );
+    expect(changes).toEqual([
+      { collection: 'user_settings', op: 'update', id: SETTINGS_ID, fields: { weekStartsOn: 0 } }
+    ]);
+  });
+
+  it('a preference put back to the default is a change to null, not an omission', () => {
+    const changes = diffThingsData(
+      withSettings({ weekStartsOn: 2, urgencyWindow: null }),
+      withSettings({ weekStartsOn: null, urgencyWindow: null })
+    );
+    expect(changes[0].fields).toEqual({ weekStartsOn: null });
+  });
+
+  it('two preferences changed together are one update with both fields', () => {
+    const changes = diffThingsData(
+      withSettings({ weekStartsOn: null, urgencyWindow: null }),
+      withSettings({ weekStartsOn: 6, urgencyWindow: 7 })
+    );
+    expect(changes).toHaveLength(1);
+    expect(changes[0].fields).toEqual({ weekStartsOn: 6, urgencyWindow: 7 });
+  });
+
+  it('emits nothing when the settings are unchanged, and never a create or a delete', () => {
+    const same = { weekStartsOn: 1, urgencyWindow: 1 } as const;
+    expect(diffThingsData(withSettings({ ...same }), withSettings({ ...same }))).toEqual([]);
+
+    const all = [
+      ...diffThingsData(
+        withSettings({ weekStartsOn: null, urgencyWindow: null }),
+        withSettings({ weekStartsOn: 2, urgencyWindow: 2 })
+      ),
+      ...diffThingsData(
+        withSettings({ weekStartsOn: 2, urgencyWindow: 2 }),
+        withSettings({ weekStartsOn: null, urgencyWindow: null })
+      )
+    ];
+    expect(all.every(change => change.op === 'update')).toBe(true);
+  });
+
+  it('puts the settings update after record creates and before deletes', () => {
+    const changes = diffThingsData(
+      dataOf({ tasks: [makeTask()] }),
+      dataOf({
+        tags: [makeTag()],
+        settings: { weekStartsOn: 0, urgencyWindow: null }
+      })
+    );
+    expect(changes.map(change => `${change.collection}:${change.op}`)).toEqual([
+      'tags:create',
+      'user_settings:update',
+      'tasks:delete'
+    ]);
   });
 });

@@ -9,9 +9,9 @@ import {
   useRef,
   useState
 } from 'react';
-import type { Project, Tag, Task, ThingsData, View } from '../models/types';
+import type { Project, Tag, Task, ThingsData, UserSettings, View } from '../models/types';
 import { createActions, type ThingsActions } from './actions';
-import type { Change } from './diff';
+import type { Change, Collection } from './diff';
 import { diffThingsData } from './diff';
 import { diffChangedFields, TASK_PATCH_KEYS } from './fieldDiff';
 import { generateId } from './id';
@@ -46,14 +46,15 @@ export const ThingsContext = createContext<ThingsContextValue | null>(null);
 export type RemoteUpsert =
   | { collection: 'tasks'; record: Task }
   | { collection: 'projects'; record: Project }
-  | { collection: 'tags'; record: Tag };
+  | { collection: 'tags'; record: Tag }
+  | { collection: 'user_settings'; record: UserSettings };
 
 export interface ThingsSync {
   /** Insert-or-replace-by-id a record that arrived from another device/the backend. */
   applyRemoteUpsert(upsert: RemoteUpsert): void;
   /** A record was deleted on another device/the backend. Cascades like the local delete paths do
    * (removing a project removes its tasks; removing a tag strips it from every `tagIds`). */
-  applyRemoteDelete(collection: 'tasks' | 'projects' | 'tags', id: string): void;
+  applyRemoteDelete(collection: Collection, id: string): void;
   /** Full resync after a reconnect refetch. */
   replaceAll(data: ThingsData): void;
   /** Two devices created a same-named tag while offline: fold `fromId` into `toId`. */

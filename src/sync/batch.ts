@@ -4,6 +4,7 @@
 // retries or waits — that's the engine's job (B5b).
 
 import type PocketBase from 'pocketbase';
+import { CREATE_ORDER, isTombstoneFields, TOMBSTONE_ORDER } from './collections';
 import type { Collection, OutboxUnit, ServerRecord, SyncError } from './types';
 
 export interface SubRequest {
@@ -29,23 +30,13 @@ export interface BatchPlan {
 
 export interface BatchLimits {
   maxRequests: number;
-  createsRemaining: Record<Collection, number>;
+  /** How many more creates each client-creatable collection can take this cycle; a collection that is
+   * absent (one a client never creates, e.g. `user_settings`) has no create budget. */
+  createsRemaining: Partial<Record<Collection, number>>;
 }
-
-const CREATE_ORDER: Collection[] = ['tags', 'projects', 'tasks'];
-const TOMBSTONE_ORDER: Collection[] = ['tasks', 'projects', 'tags'];
 
 function recordKeyOf(collection: Collection, id: string): string {
   return `${collection}/${id}`;
-}
-
-function tombstoneField(collection: Collection): 'purgedAt' | 'deletedAt' {
-  return collection === 'tags' ? 'deletedAt' : 'purgedAt';
-}
-
-function isTombstoneUpdate(collection: Collection, fields: Record<string, unknown>): boolean {
-  const key = tombstoneField(collection);
-  return typeof fields[key] === 'string' && fields[key] !== '';
 }
 
 interface MergedRecord {
@@ -89,12 +80,12 @@ function orderMerged(merged: MergedRecord[]): MergedRecord[] {
     merged.filter(r => r.op === 'create' && r.collection === collection)
   );
   const nonTombstoneUpdates = merged.filter(
-    r => r.op === 'update' && !isTombstoneUpdate(r.collection, r.fields)
+    r => r.op === 'update' && !isTombstoneFields(r.collection, r.fields)
   );
   const tombstoneUpdates = TOMBSTONE_ORDER.flatMap(collection =>
     merged.filter(
       r =>
-        r.op === 'update' && r.collection === collection && isTombstoneUpdate(collection, r.fields)
+        r.op === 'update' && r.collection === collection && isTombstoneFields(collection, r.fields)
     )
   );
   return [...creates, ...nonTombstoneUpdates, ...tombstoneUpdates];
@@ -128,7 +119,7 @@ function coalesceWithSeqs(units: OutboxUnit[]): MergedRecord[] {
       if (
         existing.op === 'create' &&
         change.op === 'update' &&
-        isTombstoneUpdate(change.collection, change.fields)
+        isTombstoneFields(change.collection, change.fields)
       ) {
         // create + tombstone, same input: the server never saw it — drop entirely.
         existing.dropped = true;

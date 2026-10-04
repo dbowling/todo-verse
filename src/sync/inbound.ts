@@ -21,9 +21,8 @@
 // success/failure of one attempt.
 
 import type PocketBase from 'pocketbase';
+import { SYNCED_COLLECTIONS } from './collections';
 import type { Collection, ServerRecord } from './types';
-
-const COLLECTIONS: Collection[] = ['tasks', 'projects', 'tags'];
 
 interface RawEvent {
   collection: Collection;
@@ -96,7 +95,7 @@ export function createInbound(deps: InboundDeps): InboundController {
     );
     unsubs.push(connectUnsub);
 
-    for (const collection of COLLECTIONS) {
+    for (const collection of SYNCED_COLLECTIONS) {
       const unsub = await deps.pb
         .collection(collection)
         .subscribe('*', (e: { record: ServerRecord<Collection> }) => {

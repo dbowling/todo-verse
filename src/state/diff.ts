@@ -9,10 +9,17 @@ import {
   PROJECT_FIELD_KEYS,
   pickFields,
   TAG_FIELD_KEYS,
-  TASK_FIELD_KEYS
+  TASK_FIELD_KEYS,
+  USER_SETTINGS_FIELD_KEYS
 } from './fieldDiff';
 
-export type Collection = 'tasks' | 'projects' | 'tags';
+/** The synced collections. `src/sync/collections.ts` is the registry that carries what each one needs. */
+export type Collection = 'tasks' | 'projects' | 'tags' | 'user_settings';
+
+/** The client-side placeholder id of the `user_settings` singleton (PREFERENCES.md §5.1, PE4): settings
+ * have no id on the client, so a `Change` for them carries this one. The wire layer rewrites it to the
+ * signed-in user's id, which is the record's real id (PE1). */
+export const SETTINGS_ID = 'self';
 export type ChangeOp = 'create' | 'update' | 'delete';
 
 export interface Change {
@@ -30,7 +37,7 @@ function byId<T extends { id: string }>(items: T[]): Map<string, T> {
 /**
  * Output ordering is safe to apply in sequence against a relational backend: tag creates (tasks/projects
  * reference tags), then project creates (tasks reference projects), then task creates; then every
- * update; then task deletes, project deletes, tag deletes (the reverse dependency order, and cascade
+ * update (the settings singleton's last); then task deletes, project deletes, tag deletes (the reverse dependency order, and cascade
  * deletes on the backend — e.g. deleting a project's tasks — should already have happened, so these are
  * safe even if some rows are already gone).
  */
@@ -78,6 +85,18 @@ export function diffThingsData(prev: ThingsData, next: ThingsData): Change[] {
   pushUpdates(changes, prevTags, nextTags, 'tags', TAG_FIELD_KEYS);
   pushUpdates(changes, prevProjects, nextProjects, 'projects', PROJECT_FIELD_KEYS);
   pushUpdates(changes, prevTasks, nextTasks, 'tasks', TASK_FIELD_KEYS);
+
+  // The singleton: one update carrying only the changed preferences. Never a create or a delete — the
+  // server creates the record (PE1) and nothing deletes it (PE6).
+  const settingsFields = diffChangedFields(prev.settings, next.settings, USER_SETTINGS_FIELD_KEYS);
+  if (Object.keys(settingsFields).length > 0) {
+    changes.push({
+      collection: 'user_settings',
+      op: 'update',
+      id: SETTINGS_ID,
+      fields: settingsFields as Record<string, unknown>
+    });
+  }
 
   for (const id of prevTasks.keys()) {
     if (!nextTasks.has(id)) {

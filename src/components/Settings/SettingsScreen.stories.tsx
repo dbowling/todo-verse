@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import type { FlagKey } from '../../flags/registry';
+import type { Weekday } from '../../models/types';
 import { AccountSettings } from './AccountSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { SettingsScreen } from './SettingsScreen';
@@ -9,8 +10,8 @@ import { UrgencyWindowPicker, type UrgencyWindowValue } from './UrgencyWindowPic
 import { WaysOfWorking, type WaysOfWorkingFlag } from './WaysOfWorking';
 
 // The Settings screen (F7 shell; PREFERENCES.md §3.1/§3.2, roadmap P1): General, Ways of working
-// (with the Matrix card's "Urgent means" picker) and Account. Values are held in local state, as P1 is a
-// mockup; P3 replaces that with the store. `SettingsSample` assembles the sections the way the app's
+// (with the Matrix card's "Urgent means" picker) and Account. Values are held in local state here, where the
+// app's `SettingsContent` reads and writes the store (P3). `SettingsSample` assembles the sections the way
 // `SettingsContent` does, minus the live flag source. Areas (AF5) will be inserted second.
 // Rendered in the app's `ModalDialog` (centered on desktop, a full-height `Sheet` on compact); the
 // Mobile stories set the iPhone viewport.
@@ -37,7 +38,7 @@ interface SettingsSampleProps {
   /** Disables the flag switches, as offline does; preference controls stay enabled. */
   offline?: boolean;
   accountMode?: 'pocketbase' | 'local';
-  onChangeWeekStartsOn?(day: number): void;
+  onChangeWeekStartsOn?(day: Weekday): void;
   onChangeUrgencyWindow?(value: UrgencyWindowValue): void;
   onLogout?(): void;
   onLogoutAndErase?(): void;
@@ -55,7 +56,7 @@ function SettingsSample({
   onLogoutAndErase,
   onExport
 }: SettingsSampleProps) {
-  const [weekStartsOn, setWeekStartsOn] = useState(1);
+  const [weekStartsOn, setWeekStartsOn] = useState<Weekday>(1);
   const [urgencyWindow, setUrgencyWindow] = useState<UrgencyWindowValue>(1);
   const [matrix, setMatrix] = useState(matrixOn);
 

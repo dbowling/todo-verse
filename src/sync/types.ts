@@ -4,7 +4,12 @@
 // never generate/rewrite `order`, every delete is a tombstone).
 
 import type { Collection } from '../state/diff';
-import type { ProjectsResponse, TagsResponse, TasksResponse } from './pb-types';
+import type {
+  ProjectsResponse,
+  TagsResponse,
+  TasksResponse,
+  UserSettingsResponse
+} from './pb-types';
 
 export type { Collection };
 
@@ -13,7 +18,9 @@ export type ServerRecord<C extends Collection> = C extends 'tasks'
   ? TasksResponse
   : C extends 'projects'
     ? ProjectsResponse
-    : TagsResponse;
+    : C extends 'tags'
+      ? TagsResponse
+      : UserSettingsResponse;
 
 /**
  * A `Change` (src/state/diff.ts) translated to PocketBase record fields (DATA_MODEL §5.3–5.4) and with
@@ -50,8 +57,10 @@ export interface RecoverySlot {
   reason: 'count-regressed' | 'cursor-regressed' | 'manual';
   data: import('../models/types').ThingsData;
   outbox: OutboxUnit[];
-  serverCounts: Record<Collection, number>;
-  knownCounts: Record<Collection, number>;
+  /** Partial: a slot saved before `user_settings` joined the registry (P3) has no count for it. Readers
+   * treat a missing count as 0. */
+  serverCounts: Partial<Record<Collection, number>>;
+  knownCounts: Partial<Record<Collection, number>>;
   /** B7.2: whether the one-time "server went back in time" banner (SYNC_DESIGN §10.3 step 4) for this
    * slot has been dismissed. Undefined/absent means "not yet" — every slot saved before B7.2 reads as not
    * dismissed, which is the safe default (an old slot's banner just gets dismissed once on next load). */

@@ -157,4 +157,25 @@ describe('RecoveryStore', () => {
     // Persisted, not just returned:
     expect((await recovery.list()).find(s => s.id === 'slot2')?.bannerDismissed).toBe(true);
   });
+
+  it('loads a slot saved before user_settings joined the registry (counts without it)', async () => {
+    const store = new MemoryStore();
+    const recovery = new RecoveryStore(store, USER);
+    await recovery.add(
+      {
+        reason: 'count-regressed',
+        data: EMPTY_DATA,
+        outbox: [],
+        serverCounts: { tasks: 1, projects: 0, tags: 0 },
+        knownCounts: { tasks: 2, projects: 0, tags: 0 }
+      },
+      'old',
+      NOW
+    );
+    const [slot] = await recovery.list();
+    expect(slot.serverCounts.tasks).toBe(1);
+    // A reader treats the missing count as 0.
+    expect(slot.serverCounts.user_settings ?? 0).toBe(0);
+    expect(slot.knownCounts.user_settings ?? 0).toBe(0);
+  });
 });

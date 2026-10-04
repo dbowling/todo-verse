@@ -1,16 +1,19 @@
 import { useState } from 'react';
+import { usePreferences } from '../../state';
 import { AccountSettings } from './AccountSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { SettingsScreen } from './SettingsScreen';
 import { UrgencyWindowPicker, type UrgencyWindowValue } from './UrgencyWindowPicker';
 import { WaysOfWorkingLive } from './WaysOfWorkingLive';
 
-// P1 mockup of the app's Settings content (PREFERENCES.md §3.1, PR6): General's and the urgency picker's
-// values live in local React state here, so they reset when the dialog closes. P3 replaces that state
-// with `usePreferences()`; P5 wires Account's callbacks to the real sync actions.
+// The app's Settings content (PREFERENCES.md §3.1, PR6). General's Week starts on is live (P3): it reads and
+// writes `usePreferences()`, so it syncs, works offline and survives closing the dialog. The urgency picker
+// is still P1's mockup, held in local React state so it resets when the dialog closes: P4 owns making the
+// matrix read `urgencyWindow` and wires the picker to `usePreferences()` in the same change. P5 wires
+// Account's callbacks to the real sync actions.
 
 export function SettingsContent() {
-  const [weekStartsOn, setWeekStartsOn] = useState(1);
+  const { weekStartsOn, setPreferences } = usePreferences();
   const [urgencyWindow, setUrgencyWindow] = useState<UrgencyWindowValue>(1);
   const mode = import.meta.env.VITE_SYNC === 'local' ? 'local' : 'pocketbase';
 
@@ -23,7 +26,10 @@ export function SettingsContent() {
           id: 'general',
           label: 'General',
           content: (
-            <GeneralSettings weekStartsOn={weekStartsOn} onChangeWeekStartsOn={setWeekStartsOn} />
+            <GeneralSettings
+              weekStartsOn={weekStartsOn}
+              onChangeWeekStartsOn={day => setPreferences({ weekStartsOn: day })}
+            />
           )
         },
         {

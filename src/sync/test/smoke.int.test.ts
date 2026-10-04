@@ -53,7 +53,7 @@ describe('sync smoke test (real PocketBase)', () => {
 
       expect(records).toHaveLength(1);
       expect(records[0].id).toBe(taskId);
-      expect(records[0].name).toBe('Smoke test task');
+      expect((records[0] as { name?: string }).name).toBe('Smoke test task');
 
       const fetched = await pb.collection('tasks').getOne(taskId);
       expect(fetched.id).toBe(taskId);

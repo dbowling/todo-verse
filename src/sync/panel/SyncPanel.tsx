@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import clsx from 'clsx';
 import { useThings } from '../../state';
+import { SYNCED_COLLECTIONS } from '../collections';
 import { useSyncSnapshot, useSyncActions } from '../status';
 import { ConfirmDiscardButton } from './ConfirmDiscardButton';
 import { downloadJson } from './download';
@@ -242,10 +243,10 @@ export function SyncPanel({ highlightSeq }: SyncPanelProps) {
                     </span>
                   </div>
                   <div className="c-sync-panel__slot-counts">
-                    {(['tasks', 'projects', 'tags'] as const).map(collection => (
+                    {SYNCED_COLLECTIONS.map(collection => (
                       <span key={collection}>
-                        {collection}: server {slot.serverCounts[collection]}, known{' '}
-                        {slot.knownCounts[collection]}
+                        {collection}: server {slot.serverCounts[collection] ?? 0}, known{' '}
+                        {slot.knownCounts[collection] ?? 0}
                       </span>
                     ))}
                   </div>
