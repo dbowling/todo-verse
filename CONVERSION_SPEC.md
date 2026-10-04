@@ -166,6 +166,7 @@ Persistence is out of scope (in-memory only), but keep the reducer pure so a per
    Play functions must `await` every assertion that follows an interaction (`waitFor`/`findBy*`), and wait for
    a component's effects (e.g. a listener it attaches) before interacting. `npm test` runs development React,
    which happens to flush synchronously; `storybook build` (and Chromatic) run production React, which doesn't.
-   `mise run check` renders every story from the built Storybook to catch this (`npm run test:storybook-build`).
+   `npm run test:storybook-build` (in `mise run check:full`, the slow tier) renders every story from the built
+   Storybook to catch this: run it whenever you add or change a play function.
 7. No `any` unless unavoidable. Must pass `npm run typecheck` (`tsc --noEmit`).
 8. Do not modify anything outside this package (originally `things-react/`, now the repository root).

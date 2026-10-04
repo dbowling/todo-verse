@@ -35,3 +35,6 @@ src-tauri/gen/schemas/
 docs/public/
 docs/resources/_gen/
 docs/.hugo_build.lock
+
+# Vitest timing reports (VITEST_TIMINGS_DIR, scripts/test-timings.mjs)
+test-results/

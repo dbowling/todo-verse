@@ -1,0 +1,31 @@
+# `/full-ci` on a pull request runs the full Check suite (both tiers, see check.yml) on the PR's branch, by
+# starting a manual run of check.yml there. Its checks land on the PR's latest commit like any other run.
+# Only the repo owner, members and collaborators can trigger it. GitHub runs comment-triggered workflows from
+# the copy of this file on the default branch, so changes here only take effect once merged to main. Branches
+# from forks aren't supported: use **Run workflow** after pulling the branch into this repo.
+name: 'Full CI on request'
+
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  dispatch:
+    if: >-
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/full-ci') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          branch=$(gh api "repos/$GH_REPO/pulls/${{ github.event.issue.number }}" --jq .head.ref)
+          gh workflow run check.yml --ref "$branch"
+          gh api -X POST "repos/$GH_REPO/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=rocket > /dev/null
