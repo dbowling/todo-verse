@@ -1,0 +1,584 @@
+/* The Settings → "Apple Reminders" section and the per-task Reminders badge (roadmap R5, REMINDERS_SYNC.md §9).
+   Rendered inside the Settings content pane (`settings.css`), which is inside `.c-dialog` on desktop and
+   `.c-sheet` on compact, so this only styles the content. Colors and radii follow the "Ways of working" cards;
+   the switch is `settings.css`'s `.c-ways-of-working__switch`, reused rather than duplicated. */
+
+.c-reminders-section {
+  display: flex;
+  flex-direction: column;
+  gap: rem(16px);
+}
+
+.c-reminders-section__title {
+  margin: 0;
+  color: #333;
+  font-size: rem(18px);
+  font-weight: var(--semi-bold);
+}
+
+.c-reminders-section__subtitle {
+  margin: 0;
+  color: #333;
+  font-size: rem(14px);
+  font-weight: var(--semi-bold);
+}
+
+.c-reminders-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: rem(16px);
+}
+
+.c-reminders-section__card,
+.c-reminders-section__block,
+.c-reminders-section__status {
+  padding: rem(14px) rem(16px);
+  border: 1px solid #eee;
+  border-radius: rem(10px);
+  background: #fafafa;
+}
+
+.c-reminders-section__card--warn {
+  border-color: #f2dfae;
+  background: #fff6e5;
+}
+
+.c-reminders-section__lead {
+  margin: 0;
+  color: #333;
+  font-size: rem(15px);
+  font-weight: var(--semi-bold);
+  line-height: 1.4;
+}
+
+.c-reminders-section__hint {
+  margin: rem(4px) 0 0;
+  color: #777;
+  font-size: rem(13px);
+  line-height: 1.4;
+}
+
+.c-reminders-section__error {
+  margin: 0;
+  padding: rem(8px) rem(12px);
+  border-radius: rem(6px);
+  background: #fdecea;
+  color: #c0392b;
+  font-size: rem(13px);
+  line-height: 1.4;
+}
+
+/* Buttons */
+
+.c-reminders-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: rem(8px);
+  margin-top: rem(12px);
+}
+
+.c-reminders-section__actions--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.c-reminders-section__button {
+  padding: rem(7px) rem(14px);
+  border: 1px solid #ddd;
+  border-radius: rem(6px);
+  background: #fff;
+  color: #444;
+  font-size: rem(14px);
+  font-weight: var(--semi-bold);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: #f4f4f4;
+  }
+
+  &:focus-visible {
+    outline: 2px solid hsla(216, 83%, 60%, 1);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    color: #bbb;
+    cursor: default;
+  }
+}
+
+.c-reminders-section__button--primary {
+  border-color: hsla(216, 83%, 60%, 1);
+  background: hsla(216, 83%, 60%, 1);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: hsla(216, 83%, 54%, 1);
+  }
+
+  &:disabled {
+    border-color: #ddd;
+    background: #eee;
+    color: #aaa;
+  }
+}
+
+.c-reminders-section__button--danger {
+  color: hsl(0, 86%, 59%);
+}
+
+.c-reminders-section__button--link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: hsla(216, 83%, 60%, 1);
+  font-size: rem(13px);
+
+  &:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
+  }
+}
+
+/* Status line (§9.2) */
+
+.c-reminders-section__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: rem(12px);
+}
+
+.c-reminders-section__status-text {
+  min-width: 0;
+}
+
+.c-reminders-section__status-line {
+  margin: 0;
+  color: #333;
+  font-size: rem(14px);
+  font-weight: var(--semi-bold);
+}
+
+.c-reminders-section__status--paused {
+  border-color: #f2dfae;
+  background: #fff6e5;
+}
+
+.c-reminders-section__status--revoked {
+  border-color: #f4c7c1;
+  background: #fdecea;
+}
+
+/* List picker (§9.1 step 3) */
+
+.c-reminders-section__lists {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #eee;
+  border-radius: rem(10px);
+  list-style: none;
+  overflow: hidden;
+}
+
+.c-reminders-section__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: rem(8px) rem(12px);
+  padding: rem(10px) rem(14px);
+  background: #fff;
+
+  & + & {
+    border-top: 1px solid #f0f0f0;
+  }
+
+  &.is-selected {
+    background: hsla(216, 83%, 60%, 0.06);
+  }
+
+  &.is-read-only .c-reminders-section__list-label {
+    cursor: default;
+    opacity: 0.55;
+  }
+}
+
+.c-reminders-section__list-label {
+  flex: 1 1 rem(180px);
+  display: flex;
+  align-items: center;
+  gap: rem(10px);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.c-reminders-section__checkbox {
+  flex-shrink: 0;
+  width: rem(16px);
+  height: rem(16px);
+  margin: 0;
+  cursor: inherit;
+}
+
+.c-reminders-section__swatch {
+  flex-shrink: 0;
+  width: rem(12px);
+  height: rem(12px);
+  border-radius: 50%;
+  background: #bbb;
+}
+
+.c-reminders-section__list-text {
+  display: flex;
+  flex-direction: column;
+  gap: rem(1px);
+  min-width: 0;
+}
+
+.c-reminders-section__list-title {
+  color: #333;
+  font-size: rem(14px);
+}
+
+.c-reminders-section__list-source {
+  color: #999;
+  font-size: rem(12px);
+}
+
+.c-reminders-section__list-note {
+  color: #999;
+  font-size: rem(12px);
+}
+
+.c-reminders-section__pairing {
+  display: flex;
+  align-items: center;
+  gap: rem(8px);
+  flex: 0 1 auto;
+}
+
+.c-reminders-section__pairing-label {
+  color: #777;
+  font-size: rem(12px);
+}
+
+.c-reminders-section__select,
+.c-reminders-section__time {
+  padding: rem(5px) rem(8px);
+  border: 1px solid #ddd;
+  border-radius: rem(6px);
+  background: #fff;
+  color: #333;
+  font-size: rem(13px);
+  max-width: 100%;
+}
+
+/* Preview (§9.3) */
+
+.c-reminders-section__preview {
+  display: flex;
+  flex-direction: column;
+  gap: rem(10px);
+  margin: 0;
+  padding: rem(14px) rem(16px);
+  border: 1px solid #eee;
+  border-radius: rem(10px);
+  background: #fafafa;
+  color: #444;
+  font-size: rem(14px);
+  line-height: 1.45;
+  list-style: none;
+}
+
+/* Pairings (§9.2) */
+
+.c-reminders-section__block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: rem(12px);
+  margin-bottom: rem(8px);
+}
+
+.c-reminders-section__pairings {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: rem(13px);
+
+  th {
+    padding: rem(4px) rem(8px) rem(4px) 0;
+    color: #999;
+    font-size: rem(12px);
+    font-weight: var(--book);
+    text-align: left;
+  }
+
+  td {
+    padding: rem(6px) rem(8px) rem(6px) 0;
+    border-top: 1px solid #eee;
+    color: #333;
+  }
+}
+
+.c-reminders-section__pairings-arrow {
+  width: rem(24px);
+  color: #999;
+  text-align: center;
+}
+
+/* Settings (§4, §7.1, §9.2) */
+
+.c-reminders-section__settings {
+  display: flex;
+  flex-direction: column;
+  gap: rem(16px);
+}
+
+.c-reminders-section__setting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: rem(16px);
+}
+
+.c-reminders-section__setting-text {
+  min-width: 0;
+}
+
+.c-reminders-section__setting-label {
+  color: #333;
+  font-size: rem(14px);
+  font-weight: var(--semi-bold);
+}
+
+.c-reminders-section__fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: rem(6px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+
+  legend {
+    margin-bottom: rem(6px);
+    padding: 0;
+  }
+}
+
+.c-reminders-section__radio {
+  display: flex;
+  align-items: center;
+  gap: rem(8px);
+  color: #444;
+  font-size: rem(14px);
+  cursor: pointer;
+
+  input {
+    margin: 0;
+  }
+}
+
+/* Recent activity (§9.2) */
+
+.c-reminders-section__activity {
+  padding: rem(10px) rem(16px);
+  border: 1px solid #eee;
+  border-radius: rem(10px);
+  background: #fafafa;
+}
+
+.c-reminders-section__activity-summary {
+  color: #333;
+  font-size: rem(14px);
+  font-weight: var(--semi-bold);
+  cursor: pointer;
+}
+
+.c-reminders-section__log {
+  display: flex;
+  flex-direction: column;
+  max-height: rem(260px);
+  margin: rem(8px) 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.c-reminders-section__log-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: rem(2px) rem(10px);
+  padding: rem(6px) 0;
+  border-top: 1px solid #eee;
+  font-size: rem(13px);
+
+  &.is-error .c-reminders-section__log-message {
+    color: #c0392b;
+  }
+}
+
+.c-reminders-section__log-message {
+  flex: 1 1 rem(200px);
+  color: #444;
+  line-height: 1.4;
+}
+
+.c-reminders-section__log-time {
+  color: #999;
+  font-size: rem(12px);
+}
+
+/* Disconnect confirm (§9.2) */
+
+.c-reminders-section__confirm {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The fixed note (§9.5) */
+
+.c-reminders-section__note {
+  margin: 0;
+  color: #888;
+  font-size: rem(12px);
+  line-height: 1.5;
+
+  a {
+    color: hsla(216, 83%, 60%, 1);
+  }
+}
+
+/* Compact: the section lives in the Settings sheet (MOBILE_SPEC §4, §2 "Touch target"). Controls reach 44 pt,
+   rows and the pairing select stack under their label, and nothing scrolls sideways. */
+@media (max-width: 767px) {
+  .c-reminders-section__button {
+    min-height: var(--touch-target);
+  }
+
+  .c-reminders-section__button--link {
+    padding: 0 rem(4px);
+  }
+
+  .c-reminders-section__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .c-reminders-section__status {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .c-reminders-section__list {
+    padding: 0 rem(14px) rem(10px);
+  }
+
+  .c-reminders-section__list-label {
+    min-height: var(--touch-target);
+    flex-basis: 100%;
+  }
+
+  .c-reminders-section__checkbox {
+    width: rem(22px);
+    height: rem(22px);
+  }
+
+  .c-reminders-section__pairing {
+    flex: 1 1 100%;
+  }
+
+  .c-reminders-section__select {
+    flex: 1;
+    min-height: var(--touch-target);
+    font-size: rem(16px);
+  }
+
+  .c-reminders-section__time {
+    min-height: var(--touch-target);
+    font-size: rem(16px);
+  }
+
+  .c-reminders-section__radio {
+    min-height: var(--touch-target);
+  }
+
+  .c-reminders-section__radio input {
+    width: rem(20px);
+    height: rem(20px);
+  }
+
+  .c-reminders-section__activity-summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--touch-target);
+  }
+
+  .c-reminders-section__setting {
+    gap: rem(12px);
+  }
+}
+
+/* Per-task badge (§9.2): the only trace of the bridge in the everyday UI. */
+
+.c-reminders-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: rem(5px);
+  padding: rem(2px);
+  border: 0;
+  border-radius: rem(4px);
+  background: none;
+  color: hsla(216, 83%, 60%, 1);
+  font-size: rem(12px);
+  font-weight: var(--semi-bold);
+  line-height: 1;
+  vertical-align: middle;
+
+  &.is-muted {
+    color: #aaa;
+  }
+}
+
+button.c-reminders-badge {
+  cursor: pointer;
+
+  &:hover {
+    background: hsla(216, 83%, 60%, 0.12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid hsla(216, 83%, 60%, 1);
+    outline-offset: 1px;
+  }
+}
+
+.c-reminders-badge--labeled {
+  padding: rem(3px) rem(8px) rem(3px) rem(6px);
+}
+
+.c-reminders-badge__glyph {
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Touch: grow the hit area to `--touch-target` without growing the row, as the checkbox does. */
+@media (hover: none) {
+  button.c-reminders-badge {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--touch-target));
+      height: var(--touch-target);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
