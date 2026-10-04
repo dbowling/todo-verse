@@ -3,9 +3,10 @@
 // can't hard-delete since W2 — it becomes an `update` that sets `purgedAt` (tasks/projects) or
 // `deletedAt` (tags).
 
+import { tombstoneFieldOf } from './collections';
 import { toInstantField, toRecordFields } from './mappers';
 import type { WireChange } from './types';
-import type { Change } from '../state/diff';
+import { SETTINGS_ID, type Change } from '../state/diff';
 
 export interface WireContext {
   userId: string;
@@ -18,7 +19,19 @@ function tombstoneFields(
   collection: Change['collection'],
   nowIso: string
 ): Record<string, unknown> {
-  return collection === 'tags' ? { deletedAt: nowIso } : { purgedAt: nowIso };
+  const field = tombstoneFieldOf(collection);
+  if (field === null) {
+    throw new Error(`toWireChanges: '${collection}' is never deleted (it has no tombstone field)`);
+  }
+  return { [field]: nowIso };
+}
+
+/** The settings singleton has no id on the client (PE4): its changes carry `SETTINGS_ID`, and the record's
+ * real id is the signed-in user's (PE1). Every other id passes through. */
+function wireId(change: Change, ctx: WireContext): string {
+  return change.collection === 'user_settings' && change.id === SETTINGS_ID
+    ? ctx.userId
+    : change.id;
 }
 
 export function toWireChanges(changes: Change[], ctx: WireContext): WireChange[] {
@@ -27,6 +40,9 @@ export function toWireChanges(changes: Change[], ctx: WireContext): WireChange[]
 
   for (const change of changes) {
     if (change.op === 'create') {
+      if (change.collection === 'user_settings') {
+        throw new Error('toWireChanges: user_settings is created by the server, never the client');
+      }
       wire.push({
         collection: change.collection,
         op: 'create',
@@ -44,7 +60,7 @@ export function toWireChanges(changes: Change[], ctx: WireContext): WireChange[]
         // bumps on a no-op save").
         continue;
       }
-      wire.push({ collection: change.collection, op: 'update', id: change.id, fields });
+      wire.push({ collection: change.collection, op: 'update', id: wireId(change, ctx), fields });
       continue;
     }
 

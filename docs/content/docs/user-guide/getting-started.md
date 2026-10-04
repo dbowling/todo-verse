@@ -29,6 +29,4 @@ project, add tags, or set a deadline. See [To-dos and projects](/docs/user-guide
 
 ## Signing out
 
-{{< badge content="Coming soon" color="blue" >}} **Log out** and **Log out and erase** are moving to a new
-**Settings → Account** section. Log out will keep your data on the device, ready for when you sign back in;
-Log out and erase will also remove the copy stored on the device, for shared or borrowed computers.
+Open **Settings → Account** to log out. See [Account](/docs/user-guide/settings/#account).

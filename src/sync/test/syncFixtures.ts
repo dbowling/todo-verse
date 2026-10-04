@@ -12,8 +12,9 @@ import type {
 } from '../types';
 import type { SyncLogEntry } from '../engine';
 import type { ThingsData } from '../../models/types';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
-const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
 let seq = 1;
 

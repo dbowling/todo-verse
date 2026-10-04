@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import type { FlagKey } from '../../flags/registry';
 import { useWaysOfWorking } from '../../flags/useWaysOfWorking';
 import { WaysOfWorking } from './WaysOfWorking';
 
@@ -6,7 +8,12 @@ import { WaysOfWorking } from './WaysOfWorking';
 // (`VITE_SYNC=local`) there's no account to hold an override, so the section explains that instead of
 // showing any cards (FEATURE_FLAGS.md §6).
 
-export function WaysOfWorkingLive() {
+export function WaysOfWorkingLive({
+  settings
+}: {
+  /** Feature settings slots, forwarded to `WaysOfWorking` (P1). */
+  settings?: Partial<Record<FlagKey, ReactNode>>;
+}) {
   const { flags, unavailable, offline, errors, setOverride, useDefault } = useWaysOfWorking();
 
   return (
@@ -16,6 +23,7 @@ export function WaysOfWorkingLive() {
       onUseDefault={useDefault}
       disabled={offline}
       errors={errors}
+      settings={settings}
       unavailableReason={
         unavailable
           ? 'Ways of working needs an account. Sign in to customize how Toverse works.'

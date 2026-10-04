@@ -3,6 +3,7 @@ import { fn } from 'storybook/test';
 import { projects, tags, tasks } from '../../fixtures/sampleData';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { MoveOptions } from './MoveOptions';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
 const meta: Meta<typeof MoveOptions> = {
   title: 'Components/MoveOptions',
@@ -13,7 +14,9 @@ const meta: Meta<typeof MoveOptions> = {
     moveToProject: fn()
   },
   parameters: {
-    things: { initialData: { tasks, projects, tags } } satisfies ThingsStoryParameters
+    things: {
+      initialData: { tasks, projects, tags, settings: EMPTY_USER_SETTINGS }
+    } satisfies ThingsStoryParameters
   }
 };
 
@@ -25,7 +28,9 @@ export const Default: Story = {};
 
 export const NoActiveProjects: Story = {
   parameters: {
-    things: { initialData: { tasks: [], projects: [], tags: [] } } satisfies ThingsStoryParameters
+    things: {
+      initialData: { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS }
+    } satisfies ThingsStoryParameters
   }
 };
 

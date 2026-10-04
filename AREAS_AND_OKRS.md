@@ -55,7 +55,7 @@ Settled with the owner on 2026-10-04.
 | AO16 | Status vocabulary                                       | Traffic-light semantics with words: **On track, At risk, Off track**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | AO17 | Status display                                          | **Words, colour only on exceptions.** On track is muted grey text with no symbol. At risk is amber text with a small triangle. Off track is red text with a small octagon. Readable without colour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | AO18 | Check-ins                                               | A **weekly check-in prompt in Today** walks through each key result. A check-in records the **new value and a status word, pre-filled with a suggestion** the user confirms or changes. No note and no confidence score                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| AO19 | Check-in day                                            | **A day the user chooses, Monday by default** (a per-user preference, Epic P). The row stays in Today until finished or dismissed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| AO19 | Check-in day                                            | **The first day of the user's week** (Settings → General → Week starts on, Monday by default; amended 2026-10-04 by [PREFERENCES PR7](PREFERENCES.md#11-owner-decisions), which replaced a separate check-in day). The row stays in Today until finished or dismissed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | AO20 | Cycle end                                               | A **review with a reflection**, and per objective a choice: **close**, **carry over** (copy into another cycle with key results reset to start from their current values), or **keep open**, optionally **flagged as overdue**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | AO21 | Untagged items while focused                            | A **hint at the bottom of a focused Inbox.** When untagged Inbox items exist, a quiet line below the list reads like "3 to-dos without an area". Choosing it shows them, with an **Assign area** action. Nothing appears when there are none. Focus stays strict otherwise (AO6 unchanged)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | AO22 | Outcome words                                           | **Achieved, Partly achieved, Missed**, styled as [§4.4](#44-status-display) says                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -172,12 +172,12 @@ Switching is instant because every list derives from the loaded store ([DATA_MOD
 
 ### 3.5 Creating and managing areas
 
-| Where                                  | What                                                                                                                    |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Sidebar new-list button                | Becomes a small menu: **New Project** and **New Area**. New Area creates a tag with `isArea = true` and asks for a name |
-| A tag's context menu (chip, tag field) | **Make Area** and **Stop Using as Area**                                                                                |
-| Settings → Areas                       | List, rename, reorder, demote, and promote an existing tag. Added after Epic P's P1 shell                               |
-| Deleting an area tag                   | The existing `deleteTag`: strips it from items and writes a tombstone                                                   |
+| Where                                  | What                                                                                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidebar new-list button                | Becomes a small menu: **New Project** and **New Area**. New Area creates a tag with `isArea = true` and asks for a name                                       |
+| A tag's context menu (chip, tag field) | **Make Area** and **Stop Using as Area**                                                                                                                      |
+| Settings → Areas                       | List, rename, reorder, demote, and promote an existing tag. The second Settings section, after General ([PREFERENCES PR6](PREFERENCES.md#11-owner-decisions)) |
+| Deleting an area tag                   | The existing `deleteTag`: strips it from items and writes a tombstone                                                                                         |
 
 ### 3.6 Data model
 
@@ -311,15 +311,15 @@ carry no marker for supporting a key result (AE10).
 
 ### 4.5 Weekly check-in
 
-**Preferences** (Epic P, `user_settings`, task O10):
+**Preferences** (Epic P, `user_settings`; see [PREFERENCES.md §2](PREFERENCES.md#2-preferences)):
 
-| Preference             | Meaning                                                                  |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `checkInWeekday`       | 0 to 6, default 1 (Monday) (AO19)                                        |
-| `checkInDismissedWeek` | ISO week string, so dismissing on one device hides the row on the others |
+| Preference             | Meaning                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `weekStartsOn`         | The first day of the user's week, Monday by default (P3). The check-in day (AO19, PREFERENCES PR7)      |
+| `checkInDismissedWeek` | The first day of the dismissed week (task O10), so dismissing on one device hides the row on the others |
 
 **The row.** A quiet row at the top of Today reading "Check in on your objectives". It is not a task: not
-selectable, orderable or draggable. It appears from the check-in weekday of the current week while all of these hold:
+selectable, orderable or draggable. It appears from the first day of the user's current week while all of these hold:
 
 - A key result of an open objective in an active cycle (or an open objective kept past its cycle) has no check-in
   since that day.
@@ -573,8 +573,9 @@ can break one; compare committed items without a deadline in [VIEWS_SPEC §2.2](
 | A cycle can be deleted only when it has no objectives                                                        |
 | One check-in per period for Keep a rhythm                                                                    |
 
-**Sync.** Sync follows whatever pattern Epic P (tasks P0 and P3) establishes for the first non-item collection,
-`user_settings`. If Epic P has not landed when O7 starts, O7 establishes the pattern. Existing browser snapshots migrate with empty collections and
+**Sync.** Sync follows the pattern Epic P established: [PREFERENCES.md §6](PREFERENCES.md#6-pattern-adding-a-synced-collection)
+and the collection registry in `src/sync/collections.ts`. Because tasks and projects gain `keyResultId`, the
+registry's `createRank` must order `cycles`, `objectives` and `key_results` before `projects` and `tasks`. Existing browser snapshots migrate with empty collections and
 `keyResultId: null` ([§6](#6-data-model-rule)).
 
 ## 5. Flags and rollout
@@ -626,4 +627,4 @@ The full task tables, models and dependencies live in the roadmap; this is a poi
   preferences, area integration, rollout.
 
 Dependencies on other epics: AF5 needs Epic P's P1 (Settings shell). O10 needs P3 (`user_settings` live). O7
-follows P3's pattern for a new collection, or establishes it if P has not landed.
+follows Epic P's pattern for a new collection ([PREFERENCES.md §6](PREFERENCES.md#6-pattern-adding-a-synced-collection)).

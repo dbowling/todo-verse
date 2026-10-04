@@ -1,5 +1,6 @@
 import { addDays, subDays } from 'date-fns';
 import type { Importance, Project, Subtask, Tag, Task, ThingsData } from '../models/types';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 // Realistic-ish sample data covering every view described in `CONVERSION_SPEC.md`: inbox, today,
 // upcoming (future `upcomingAt`), anytime (incl. project groups), someday (incl. project groups),
@@ -445,7 +446,7 @@ export const tasks: Task[] = [
   }
 ];
 
-export const sampleData: ThingsData = { tasks, projects, tags };
+export const sampleData: ThingsData = { tasks, projects, tags, settings: EMPTY_USER_SETTINGS };
 
 // Handy named refs for stories/tests.
 export const sampleTag = tags[0];

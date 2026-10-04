@@ -3,6 +3,7 @@
 // duplicate-tag-name resolution (§12). Nothing here does network I/O — `batch.ts` builds requests from
 // what `units()`/`pending()` expose, and the engine (B5b) drives `enqueue`/`confirm`/`recordFailure`.
 
+import { isTombstoneFields } from './collections';
 import type { KeyValueStore } from './storage/types';
 import { syncKey } from './storage/types';
 import type { Collection, OutboxUnit, QuarantineEntry, SyncError, WireChange } from './types';
@@ -51,15 +52,6 @@ export interface PendingRecord {
 export interface PendingView {
   pending(collection: Collection, id: string): PendingRecord | undefined;
   pendingKeys(): string[];
-}
-
-function tombstoneKeyFor(collection: Collection): 'purgedAt' | 'deletedAt' {
-  return collection === 'tags' ? 'deletedAt' : 'purgedAt';
-}
-
-function isTombstoneFields(collection: Collection, fields: Record<string, unknown>): boolean {
-  const key = tombstoneKeyFor(collection);
-  return typeof fields[key] === 'string' && fields[key] !== '';
 }
 
 function keyOf(collection: Collection, id: string): string {

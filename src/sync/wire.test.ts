@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffThingsData } from '../state/diff';
+import { diffThingsData, SETTINGS_ID } from '../state/diff';
 import { reducer } from '../state/reducer';
 import { sampleData, sampleTag } from '../fixtures/sampleData';
 import type { ThingsData } from '../models/types';
@@ -161,5 +161,56 @@ describe('toWireChanges: a drag', () => {
     expect(wire).toHaveLength(1);
     expect(wire[0].op).toBe('update');
     expect(Object.keys(wire[0].fields)).toEqual(['order']);
+  });
+});
+
+describe('toWireChanges: user_settings', () => {
+  it('rewrites SETTINGS_ID to the signed-in user id and adds no `user` field', () => {
+    const wire = toWireChanges(
+      [{ collection: 'user_settings', op: 'update', id: SETTINGS_ID, fields: { weekStartsOn: 0 } }],
+      { userId: USER_ID, now: NOW }
+    );
+    expect(wire).toEqual([
+      { collection: 'user_settings', op: 'update', id: USER_ID, fields: { weekStartsOn: 'sunday' } }
+    ]);
+    expect(wire[0].fields).not.toHaveProperty('user');
+  });
+
+  it('maps null back to the empty string so the default clears the stored value', () => {
+    const wire = toWireChanges(
+      [
+        {
+          collection: 'user_settings',
+          op: 'update',
+          id: SETTINGS_ID,
+          fields: { weekStartsOn: null, urgencyWindow: 7 }
+        }
+      ],
+      { userId: USER_ID, now: NOW }
+    );
+    expect(wire[0].fields).toEqual({ weekStartsOn: '', urgencyWindow: '7days' });
+  });
+
+  it('goes end to end from a reducer action through the diff', () => {
+    const next = reducer(sampleData, { type: 'SET_PREFERENCES', patch: { urgencyWindow: 3 } });
+    const wire = toWireChanges(diffThingsData(sampleData, next), { userId: USER_ID, now: NOW });
+    expect(wire).toEqual([
+      { collection: 'user_settings', op: 'update', id: USER_ID, fields: { urgencyWindow: '3days' } }
+    ]);
+  });
+
+  it('refuses a create or a delete for user_settings', () => {
+    expect(() =>
+      toWireChanges([{ collection: 'user_settings', op: 'create', id: SETTINGS_ID, fields: {} }], {
+        userId: USER_ID,
+        now: NOW
+      })
+    ).toThrow(/server/);
+    expect(() =>
+      toWireChanges([{ collection: 'user_settings', op: 'delete', id: SETTINGS_ID }], {
+        userId: USER_ID,
+        now: NOW
+      })
+    ).toThrow(/never deleted/);
   });
 });

@@ -1,13 +1,27 @@
 // Record ⇄ client conversions (DATA_MODEL.md §5.3–5.4). This is the one place that knows about
 // PocketBase's on-the-wire shape: everywhere else in `src/sync` (and all of `src/state`) works with
 // `Task`/`Project`/`Tag` or `Change`/`WireChange`. Tombstone fields (`purgedAt`, tag `deletedAt`) are
-// server-only — `toTask`/`toProject`/`toTag` never put them on the client object; `isTombstone` reads them
-// straight off the record instead.
+// server-only — `toTask`/`toProject`/`toTag` never put them on the client object; `isTombstone`
+// (`collections.ts`, the registry that knows each collection's tombstone field) reads them straight off the
+// record instead.
 
-import type { Importance, Project, Subtask, Tag, Task } from '../models/types';
+import type {
+  Importance,
+  Project,
+  Subtask,
+  Tag,
+  Task,
+  UrgencyWindow,
+  UserSettings,
+  Weekday
+} from '../models/types';
 import type { Collection } from '../state/diff';
-import type { ProjectsResponse, TagsResponse, TasksResponse } from './pb-types';
-import type { ServerRecord } from './types';
+import type {
+  ProjectsResponse,
+  TagsResponse,
+  TasksResponse,
+  UserSettingsResponse
+} from './pb-types';
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -58,15 +72,6 @@ export function recordKey(collection: Collection, id: string): string {
   return `${collection}/${id}`;
 }
 
-/** A record with its tombstone field set (tasks/projects: `purgedAt`; tags: `deletedAt`) is server-only
- * state, never a client record — SYNC_DESIGN.md §6. */
-export function isTombstone(collection: Collection, record: ServerRecord<Collection>): boolean {
-  if (collection === 'tags') {
-    return (record as TagsResponse).deletedAt !== '';
-  }
-  return (record as TasksResponse | ProjectsResponse).purgedAt !== '';
-}
-
 export function toTag(record: TagsResponse): Tag {
   return { id: record.id, name: record.name };
 }
@@ -104,6 +109,46 @@ export function toTask(record: TasksResponse): Task {
   };
 }
 
+/** `weekStartsOn` (PREFERENCES.md §5.2, PE3): `0..6` ⇄ `sunday..saturday`, index = value. */
+const WEEKDAY_NAMES = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday'
+] as const;
+
+/** `urgencyWindow`: days (today counting as day 1) ⇄ the select's named values. */
+const URGENCY_WINDOW_NAMES = { 1: 'today', 2: '2days', 3: '3days', 7: '7days' } as const;
+
+export function toWeekStartsOnField(day: Weekday | null): string {
+  return day === null ? '' : WEEKDAY_NAMES[day];
+}
+
+/** A value this build does not know (a newer server) reads as unset, i.e. the default (PE3). */
+export function fromWeekStartsOnField(value: string | undefined | null): Weekday | null {
+  const index = WEEKDAY_NAMES.indexOf(value as (typeof WEEKDAY_NAMES)[number]);
+  return index === -1 ? null : (index as Weekday);
+}
+
+export function toUrgencyWindowField(days: UrgencyWindow | null): string {
+  return days === null ? '' : URGENCY_WINDOW_NAMES[days];
+}
+
+export function fromUrgencyWindowField(value: string | undefined | null): UrgencyWindow | null {
+  const entry = Object.entries(URGENCY_WINDOW_NAMES).find(([, name]) => name === value);
+  return entry ? (Number(entry[0]) as UrgencyWindow) : null;
+}
+
+export function toUserSettings(record: UserSettingsResponse): UserSettings {
+  return {
+    weekStartsOn: fromWeekStartsOnField(record.weekStartsOn),
+    urgencyWindow: fromUrgencyWindowField(record.urgencyWindow)
+  };
+}
+
 /** Fields every client field bag (`Change.fields`, `TASK_FIELD_KEYS`/`PROJECT_FIELD_KEYS`/
  * `TAG_FIELD_KEYS` — `src/state/fieldDiff.ts`) may carry that never reach a PocketBase record body: a
  * `create`'s `kind` (implicit in the collection) and `createdAt` (PocketBase manages `created` itself). */
@@ -120,6 +165,21 @@ export function toRecordFields(
   clientFields: Record<string, unknown>
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+
+  if (collection === 'user_settings') {
+    for (const [key, value] of Object.entries(clientFields)) {
+      if (key === 'weekStartsOn') {
+        out.weekStartsOn = toWeekStartsOnField(value as Weekday | null);
+      } else if (key === 'urgencyWindow') {
+        out.urgencyWindow = toUrgencyWindowField(value as UrgencyWindow | null);
+      } else {
+        throw new Error(
+          `toRecordFields: unmapped client field '${key}' for collection '${collection}'`
+        );
+      }
+    }
+    return out;
+  }
 
   for (const [key, value] of Object.entries(clientFields)) {
     if (DROPPED_CLIENT_KEYS.has(key)) {

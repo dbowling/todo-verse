@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePreferences } from '../../state';
 import { Calendar } from '../Calendar';
 
 // Ports `../app/components/deadline-options.js` + `../app/templates/components/deadline-options.hbs`.
@@ -19,10 +20,12 @@ export function DeadlineOptions({
   canRemove = true
 }: DeadlineOptionsProps) {
   const [center, setCenter] = useState<Date | undefined>(undefined);
+  const { weekStartsOn } = usePreferences();
 
   return (
     <div className="c-options">
       <Calendar
+        weekStartsOn={weekStartsOn}
         selected={value}
         center={center ?? value ?? undefined}
         onCenterChange={setCenter}

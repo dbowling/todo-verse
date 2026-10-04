@@ -104,6 +104,9 @@ export const PROJECT_FIELD_KEYS = [
 
 export const TAG_FIELD_KEYS = ['name'] as const;
 
+/** The synced preferences (`UserSettings`, PREFERENCES.md §2). A new preference is added here too. */
+export const USER_SETTINGS_FIELD_KEYS = ['weekStartsOn', 'urgencyWindow'] as const;
+
 /** Same as `TASK_FIELD_KEYS`/`PROJECT_FIELD_KEYS` minus `createdAt` — matches `TaskPatch`/`ProjectPatch`
  * (`src/state/reducer.ts`) and `TaskDraft` (`src/state/ThingsProvider.tsx`), neither of which allow
  * rewriting `createdAt`. Used by `useTaskEditor().changes()`. */

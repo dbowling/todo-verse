@@ -162,6 +162,22 @@ describe('RateBudget', () => {
     expect(budget.createsRemaining().tasks).toBe(3);
   });
 
+  it('user_settings has no create budget (a client never creates it) but draws on its other-requests bucket', () => {
+    const c = clock();
+    const budget = new RateBudget(c.now);
+    expect(budget.createsRemaining()).not.toHaveProperty('user_settings');
+
+    const plan = {
+      requests: [
+        { collection: 'user_settings' as const, op: 'update' as const, id: 'u1', fields: {} }
+      ],
+      covers: [{ seq: 1 }]
+    };
+    expect(budget.canSend(plan)).toBe(true);
+    budget.consume(plan);
+    expect(budget.msUntilSendable(plan)).toBeGreaterThan(0); // the 2 s batch cadence
+  });
+
   it('after recordRateLimited clamps a bucket to 0, planBatch eventually fits again once it refills', () => {
     const c = clock();
     const budget = new RateBudget(c.now);

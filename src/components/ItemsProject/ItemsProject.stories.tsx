@@ -8,6 +8,7 @@ import { useItemSelector, useThings } from '../../state';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { tap } from '../../test/touch';
 import { ItemsProject } from './ItemsProject';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
 const activeProject = projects.find(project => project.id === 'prjwebsite00000') as Project;
 const somedayProject = projects.find(project => project.id === 'prjjapantrip000') as Project;
@@ -105,7 +106,8 @@ const meta: Meta<typeof ItemsProject> = {
           canceledProject,
           noProgressProject
         ],
-        tags: sampleData.tags
+        tags: sampleData.tags,
+        settings: EMPTY_USER_SETTINGS
       }
     } satisfies ThingsStoryParameters
   }

@@ -4,48 +4,36 @@
 // returns a new `MetaState` and the `RemoteAction` (if any) the caller should apply — never mutates its
 // inputs, never touches storage or a real `ThingsSync`.
 
-import {
-  fromDayField,
-  fromImportanceField,
-  isTombstone,
-  recordKey,
-  toProject,
-  toTag,
-  toTask
-} from './mappers';
+import { type ClientRecord, COLLECTIONS, isTombstone, toClientRecord } from './collections';
+import { fromDayField, fromImportanceField, recordKey } from './mappers';
 import type { PendingRecord, PendingView } from './outbox';
-import type { Project, Tag, Task, ThingsData } from '../models/types';
+import type { Project, Tag, Task, ThingsData, UserSettings } from '../models/types';
 import type { Collection, MetaState, ServerRecord } from './types';
 
 export type RemoteUpsert =
   | { collection: 'tasks'; record: Task }
   | { collection: 'projects'; record: Project }
-  | { collection: 'tags'; record: Tag };
+  | { collection: 'tags'; record: Tag }
+  | { collection: 'user_settings'; record: UserSettings };
 
 export type RemoteAction =
   { type: 'upsert'; upsert: RemoteUpsert } | { type: 'delete'; collection: Collection; id: string };
-
-function toClient(collection: Collection, record: ServerRecord<Collection>): Task | Project | Tag {
-  if (collection === 'tasks') return toTask(record as ServerRecord<'tasks'>);
-  if (collection === 'projects') return toProject(record as ServerRecord<'projects'>);
-  return toTag(record as ServerRecord<'tags'>);
-}
 
 function mergePendingFields(
   collection: Collection,
   record: ServerRecord<Collection>,
   pending: PendingRecord | undefined
-): Task | Project | Tag {
+): ClientRecord<Collection> {
   if (!pending) {
-    return toClient(collection, record);
+    return toClientRecord(collection, record);
   }
   // Pending fields are record-shaped (post `toRecordFields`), so merge at the record level and convert
   // once — the spec's one refinement on top of the §9 pseudocode.
   const merged = { ...record, ...pending.fields } as ServerRecord<Collection>;
-  return toClient(collection, merged);
+  return toClientRecord(collection, merged);
 }
 
-function upsertAction(collection: Collection, client: Task | Project | Tag): RemoteAction {
+function upsertAction(collection: Collection, client: ClientRecord<Collection>): RemoteAction {
   return { type: 'upsert', upsert: { collection, record: client } as RemoteUpsert };
 }
 
@@ -95,11 +83,8 @@ export function applyServerRecord(
   return { meta: nextMeta, action: upsertAction(collection, client) };
 }
 
-export interface ServerRecords {
-  tasks: ServerRecord<'tasks'>[];
-  projects: ServerRecord<'projects'>[];
-  tags: ServerRecord<'tags'>[];
-}
+/** What a full fetch returned, per collection. A collection that is absent returned nothing. */
+export type ServerRecords = { [C in Collection]?: ServerRecord<C>[] };
 
 /**
  * §10.2's Full resync: live server records overlaid with pending fields; tombstones excluded from the
@@ -107,6 +92,11 @@ export interface ServerRecords {
  * still has it live; a pending create the server doesn't have yet is taken from `local` (which has
  * `createdAt`, the one field a from-scratch client record can't have) with pending fields applied on top.
  * Meta and cursors are rebuilt entirely from the response.
+ *
+ * The `user_settings` singleton (PREFERENCES.md §5.3): the server's record with pending fields layered on
+ * top, so a queued preference change survives a resync; if the server returned none, `local.settings` stays
+ * as it is (it already holds any local change). Reconstruction of pending creates below is records-only: a
+ * client never creates a singleton.
  */
 export function buildReplaceAll(
   server: ServerRecords,
@@ -125,14 +115,15 @@ export function buildReplaceAll(
   const tasks: Task[] = [];
   const projects: Project[] = [];
   const tags: Tag[] = [];
+  const settings: UserSettings[] = [];
   const seenKeys = new Set<string>();
 
   function processCollection<C extends Collection>(
     collection: C,
-    serverRecords: ServerRecord<C>[],
-    out: Array<Task | Project | Tag>
+    serverRecords: ServerRecord<C>[] | undefined,
+    out: Array<ClientRecord<Collection>>
   ) {
-    for (const record of serverRecords) {
+    for (const record of serverRecords ?? []) {
       const key = recordKey(collection, record.id);
       seenKeys.add(key);
       const tombstone = isTombstone(collection, record as ServerRecord<Collection>);
@@ -153,12 +144,14 @@ export function buildReplaceAll(
   processCollection('tasks', server.tasks, tasks);
   processCollection('projects', server.projects, projects);
   processCollection('tags', server.tags, tags);
+  processCollection('user_settings', server.user_settings, settings);
 
   // Pending creates the server doesn't have yet: reconstruct from the local copy (has createdAt), with
   // pending fields layered on top so the reconstruction reflects the latest queued edit.
   for (const key of outbox.pendingKeys()) {
     if (seenKeys.has(key)) continue;
     const [collection, id] = key.split('/') as [Collection, string];
+    if (COLLECTIONS[collection].shape !== 'records') continue;
     const pending = outbox.pending(collection, id);
     if (!pending?.create || pending.tombstone) continue;
 
@@ -175,7 +168,7 @@ export function buildReplaceAll(
   }
 
   return {
-    data: { tasks, projects, tags },
+    data: { tasks, projects, tags, settings: settings[0] ?? local.settings },
     meta: { records, cursor, lastFullSyncAt: new Date().toISOString() }
   };
 }

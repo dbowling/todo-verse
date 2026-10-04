@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { diffRecoverySlot } from './recoveryDiff';
 import type { Task, ThingsData } from '../../models/types';
 import type { RecoverySlot } from '../types';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
 function task(overrides: Partial<Task> = {}): Task {
   return {
@@ -27,7 +28,7 @@ function task(overrides: Partial<Task> = {}): Task {
   };
 }
 
-const EMPTY: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
 function slotWith(data: ThingsData): RecoverySlot {
   return {

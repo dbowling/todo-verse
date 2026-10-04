@@ -14,6 +14,7 @@ import {
   makeWireChange
 } from '../test/syncFixtures';
 import { SyncPanel } from './SyncPanel';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
 // The minimal sync panel (SYNC_DESIGN.md §14/§15, B5b step 7) — Status, Waiting to upload, Quarantined.
 // B7 adds Recovery/Recently deleted/Log. No Ember original; new for Toverse.
@@ -168,7 +169,8 @@ const recoverySlot = makeRecoverySlot({
   data: {
     tasks: [{ ...sampleTask, name: 'Something only the recovery slot remembers' }],
     projects: [],
-    tags: []
+    tags: [],
+    settings: EMPTY_USER_SETTINGS
   }
 });
 

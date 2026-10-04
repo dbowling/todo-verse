@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { applyServerRecord, buildReplaceAll } from './overlay';
 import type { PendingRecord, PendingView } from './outbox';
 import type { MetaState } from './types';
-import type { TasksResponse } from './pb-types';
+import type { TasksResponse, UserSettingsResponse } from './pb-types';
 import type { ThingsData } from '../models/types';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 function emptyMeta(): MetaState {
   return { records: {}, cursor: {}, lastFullSyncAt: null };
@@ -140,7 +141,7 @@ describe('applyServerRecord: tombstones', () => {
 });
 
 describe('buildReplaceAll', () => {
-  const local: ThingsData = { tasks: [], projects: [], tags: [] };
+  const local: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
   it('excludes tombstones from data but records them in meta', () => {
     const server = {
@@ -191,7 +192,8 @@ describe('buildReplaceAll', () => {
         }
       ],
       projects: [],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     };
     const pending = fakePending({
       'tasks/tsknewdraft000': { create: true, tombstone: false, fields: { name: 'draft renamed' } }
@@ -231,7 +233,8 @@ describe('buildReplaceAll', () => {
         }
       ],
       projects: [],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     };
     for (const [wire, expected] of [
       ['', null],
@@ -278,7 +281,8 @@ describe('buildReplaceAll', () => {
           }
         ],
         projects: [],
-        tags: []
+        tags: [],
+        settings: EMPTY_USER_SETTINGS
       };
       const pending = fakePending({
         'tasks/tskdeadline000': {
@@ -320,5 +324,137 @@ describe('overlay: ordering — keeps a pending order over the server', () => {
     const record = taskRecord({ order: 'a0' });
     const { action } = applyServerRecord(emptyMeta(), pending, 'tasks', record);
     expect(action).toMatchObject({ upsert: { record: { order: 'zzz' } } });
+  });
+});
+
+describe('user_settings through the overlay (PREFERENCES.md §5.3)', () => {
+  const USER_ID = 'usr000000000001';
+
+  function settingsRecord(overrides: Record<string, unknown> = {}): UserSettingsResponse {
+    return {
+      id: USER_ID,
+      collectionId: 'c2',
+      collectionName: 'user_settings',
+      created: '2026-01-01 00:00:00.000Z',
+      updated: '2026-01-02 00:00:00.000Z',
+      user: USER_ID,
+      weekStartsOn: '',
+      urgencyWindow: '',
+      ...overrides
+    } as unknown as UserSettingsResponse;
+  }
+
+  const pendingFields = (fields: Record<string, unknown>) =>
+    fakePending({
+      [`user_settings/${USER_ID}`]: { create: false, tombstone: false, fields }
+    });
+
+  it('upserts the server settings when nothing is pending', () => {
+    const { meta, action } = applyServerRecord(
+      emptyMeta(),
+      fakePending({}),
+      'user_settings',
+      settingsRecord({ weekStartsOn: 'friday', urgencyWindow: '3days' })
+    );
+    expect(action).toEqual({
+      type: 'upsert',
+      upsert: { collection: 'user_settings', record: { weekStartsOn: 5, urgencyWindow: 3 } }
+    });
+    expect(meta.records[`user_settings/${USER_ID}`]).toEqual({
+      updated: '2026-01-02 00:00:00.000Z',
+      tombstone: false
+    });
+  });
+
+  it('keeps a pending preference over a stale server copy, and takes the rest from the server', () => {
+    const { action } = applyServerRecord(
+      emptyMeta(),
+      pendingFields({ weekStartsOn: 'sunday' }),
+      'user_settings',
+      settingsRecord({ weekStartsOn: 'tuesday', urgencyWindow: '7days' })
+    );
+    expect(action).toEqual({
+      type: 'upsert',
+      upsert: { collection: 'user_settings', record: { weekStartsOn: 0, urgencyWindow: 7 } }
+    });
+  });
+
+  it('a pending reset to the default ("") wins over a server value too', () => {
+    const { action } = applyServerRecord(
+      emptyMeta(),
+      pendingFields({ weekStartsOn: '' }),
+      'user_settings',
+      settingsRecord({ weekStartsOn: 'tuesday' })
+    );
+    expect(action).toMatchObject({ upsert: { record: { weekStartsOn: null } } });
+  });
+
+  it('ignores a stale settings event like any other record', () => {
+    const meta: MetaState = {
+      records: {
+        [`user_settings/${USER_ID}`]: { updated: '2026-01-05 00:00:00.000Z', tombstone: false }
+      },
+      cursor: {},
+      lastFullSyncAt: null
+    };
+    const { action } = applyServerRecord(meta, fakePending({}), 'user_settings', settingsRecord());
+    expect(action).toBeNull();
+  });
+
+  describe('buildReplaceAll', () => {
+    const local: ThingsData = {
+      tasks: [],
+      projects: [],
+      tags: [],
+      settings: { weekStartsOn: 4, urgencyWindow: null }
+    };
+    const server = (records: UserSettingsResponse[]) => ({
+      tasks: [],
+      projects: [],
+      tags: [],
+      user_settings: records
+    });
+
+    it('takes settings from the server record', () => {
+      const { data, meta } = buildReplaceAll(
+        server([settingsRecord({ weekStartsOn: 'monday' })]),
+        fakePending({}),
+        local
+      );
+      expect(data.settings).toEqual({ weekStartsOn: 1, urgencyWindow: null });
+      expect(meta.records[`user_settings/${USER_ID}`].tombstone).toBe(false);
+      expect(meta.cursor.user_settings).toBe('2026-01-02 00:00:00.000Z');
+    });
+
+    it('layers pending fields over the server record', () => {
+      const { data } = buildReplaceAll(
+        server([settingsRecord({ weekStartsOn: 'monday', urgencyWindow: '2days' })]),
+        pendingFields({ weekStartsOn: 'saturday' }),
+        local
+      );
+      expect(data.settings).toEqual({ weekStartsOn: 6, urgencyWindow: 2 });
+    });
+
+    it('keeps local.settings unchanged when the server returned no record', () => {
+      const { data } = buildReplaceAll(server([]), fakePending({}), local);
+      expect(data.settings).toBe(local.settings);
+      // Also when the collection is absent from the response entirely.
+      const { data: data2 } = buildReplaceAll(
+        { tasks: [], projects: [], tags: [] },
+        fakePending({}),
+        local
+      );
+      expect(data2.settings).toBe(local.settings);
+    });
+
+    it('never reconstructs a pending settings update as a created record', () => {
+      const { data } = buildReplaceAll(
+        server([]),
+        pendingFields({ weekStartsOn: 'sunday' }),
+        local
+      );
+      expect(data.tags).toEqual([]);
+      expect(data.settings).toBe(local.settings);
+    });
   });
 });

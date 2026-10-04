@@ -14,6 +14,7 @@ export const Collections = {
   Tags: 'tags',
   Tasks: 'tasks',
   UserFeatureFlags: 'user_feature_flags',
+  UserSettings: 'user_settings',
   Users: 'users'
 } as const;
 export type Collections = (typeof Collections)[keyof typeof Collections];
@@ -214,6 +215,35 @@ export type UserFeatureFlagsRecord = {
   user: RecordIdString;
 };
 
+export const UserSettingsWeekStartsOnOptions = {
+  sunday: 'sunday',
+  monday: 'monday',
+  tuesday: 'tuesday',
+  wednesday: 'wednesday',
+  thursday: 'thursday',
+  friday: 'friday',
+  saturday: 'saturday'
+} as const;
+export type UserSettingsWeekStartsOnOptions =
+  (typeof UserSettingsWeekStartsOnOptions)[keyof typeof UserSettingsWeekStartsOnOptions];
+
+export const UserSettingsUrgencyWindowOptions = {
+  today: 'today',
+  '2days': '2days',
+  '3days': '3days',
+  '7days': '7days'
+} as const;
+export type UserSettingsUrgencyWindowOptions =
+  (typeof UserSettingsUrgencyWindowOptions)[keyof typeof UserSettingsUrgencyWindowOptions];
+export type UserSettingsRecord = {
+  created: IsoAutoDateString;
+  id: string;
+  updated: IsoAutoDateString;
+  urgencyWindow?: UserSettingsUrgencyWindowOptions;
+  user: RecordIdString;
+  weekStartsOn?: UserSettingsWeekStartsOnOptions;
+};
+
 export type UsersRecord = {
   avatar?: FileNameString;
   created: IsoAutoDateString;
@@ -247,6 +277,8 @@ export type TasksResponse<Tsubtasks = unknown, Texpand = unknown> = Required<
   BaseSystemFields<Texpand>;
 export type UserFeatureFlagsResponse<Texpand = unknown> = Required<UserFeatureFlagsRecord> &
   BaseSystemFields<Texpand>;
+export type UserSettingsResponse<Texpand = unknown> = Required<UserSettingsRecord> &
+  BaseSystemFields<Texpand>;
 export type UsersResponse<Texpand = unknown> = Required<UsersRecord> & AuthSystemFields<Texpand>;
 
 // Types containing all Records and Responses, useful for creating typing helper functions
@@ -262,6 +294,7 @@ export type CollectionRecords = {
   tags: TagsRecord;
   tasks: TasksRecord;
   user_feature_flags: UserFeatureFlagsRecord;
+  user_settings: UserSettingsRecord;
   users: UsersRecord;
 };
 
@@ -276,6 +309,7 @@ export type CollectionResponses = {
   tags: TagsResponse;
   tasks: TasksResponse;
   user_feature_flags: UserFeatureFlagsResponse;
+  user_settings: UserSettingsResponse;
   users: UsersResponse;
 };
 

@@ -33,7 +33,7 @@ The store is built for a multi-device backend:
 - **Importance** (`importance` on tasks and projects) is `null | 'notImportant' | 'important' | 'committed'`.
   `null` means "undecided" on purpose (the matrix's Unsorted tray): it is stored as an empty select on the
   server and must never be read as `notImportant`. Urgency is not stored; `isUrgent` derives it from
-  `deadline`. The matrix's quadrants and tray are selectors over `item.importance` (`matrixCells` in
+  `deadline` and the `urgencyWindow` preference. The matrix's quadrants and tray are selectors over `item.importance` (`matrixCells` in
   `src/models/selectors.ts`), and every commit, uncommit or matrix drop is one store action, so each record
   syncs as one update with importance and deadline together.
 

@@ -1,4 +1,6 @@
 import { useContext } from 'react';
+import { resolvePreferences, type Preferences } from '../models/preferences';
+import type { UserSettings } from '../models/types';
 import {
   ItemSelectorContext,
   ModalContext,
@@ -57,4 +59,16 @@ export function useToast(): ToastContextValue {
  * every consumer (including the selectors that derive the today/upcoming bucket) shares one clock. */
 export function useClock(): Date {
   return useThings().now;
+}
+
+export interface PreferencesValue extends Preferences {
+  /** One local action; `null` puts a preference back to its default (PREFERENCES.md PE2). */
+  setPreferences(patch: Partial<UserSettings>): void;
+}
+
+/** PREFERENCES.md §5.1: the user's resolved preferences (defaults applied) plus the setter. Components that
+ * need a preference read it here, never `data.settings` directly. */
+export function usePreferences(): PreferencesValue {
+  const { data, actions } = useThings();
+  return { ...resolvePreferences(data.settings), setPreferences: actions.setPreferences };
 }

@@ -23,6 +23,51 @@ function wc(
   return { fields: {}, ...overrides } as WireChange;
 }
 
+describe('user_settings in a batch', () => {
+  it('coalesces preference updates per record, and sends them with the other updates, before tombstones', () => {
+    const units = [
+      unit(1, [
+        wc({
+          collection: 'user_settings',
+          op: 'update',
+          id: 'u1',
+          fields: { weekStartsOn: 'sunday' }
+        })
+      ]),
+      unit(2, [
+        wc({ collection: 'tasks', op: 'update', id: 't1', fields: { purgedAt: NOW } }),
+        wc({
+          collection: 'user_settings',
+          op: 'update',
+          id: 'u1',
+          fields: { urgencyWindow: '3days' }
+        })
+      ])
+    ];
+    expect(coalesce(units)).toEqual([
+      {
+        collection: 'user_settings',
+        op: 'update',
+        id: 'u1',
+        fields: { weekStartsOn: 'sunday', urgencyWindow: '3days' }
+      },
+      { collection: 'tasks', op: 'update', id: 't1', fields: { purgedAt: NOW } }
+    ]);
+  });
+
+  it('an update never needs a create budget', () => {
+    const plan = planBatch(
+      [
+        unit(1, [
+          wc({ collection: 'user_settings', op: 'update', id: 'u1', fields: { weekStartsOn: '' } })
+        ])
+      ],
+      { maxRequests: 200, createsRemaining: { tasks: 0, projects: 0, tags: 0 } }
+    );
+    expect(plan?.requests).toHaveLength(1);
+  });
+});
+
 describe('coalesce', () => {
   it('create then updates merge into one create, later field wins', () => {
     const units = [

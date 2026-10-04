@@ -34,8 +34,7 @@ import { DeadlineOptions } from '../DeadlineOptions';
 import { AppHeader } from '../AppHeader';
 import { Drawer } from '../Drawer';
 import { ViewSwitcherSlot } from '../Views/ViewSwitcherSlot';
-import { SettingsScreen } from '../Settings';
-import { WaysOfWorkingLive } from '../Settings/WaysOfWorkingLive';
+import { SettingsContent } from '../Settings';
 import { Toast } from '../Toast';
 import { ConfirmPrompt } from '../ConfirmPrompt';
 import {
@@ -432,18 +431,11 @@ export function AppContainer({
   // F7: the Settings screen, reached from the gear at the bottom of the sidebar. Rendered through the
   // same `openModal`/`ModalDialog` every other dialog uses — a centered modal on desktop, a full-height
   // `Sheet` on compact (`ModalDialog.tsx`'s existing responsive split) — rather than a new presentation
-  // built just for Settings. "Ways of working" is its first section (FEATURE_FLAGS.md §6); Epic P's P1
-  // adds General/Matrix/Account alongside it.
+  // built just for Settings. Sections: see `SettingsContent` (PREFERENCES.md §3.1).
   function openSettings() {
     openModal({
       title: 'Settings',
-      body: (
-        <SettingsScreen
-          sections={[
-            { id: 'ways-of-working', label: 'Ways of working', content: <WaysOfWorkingLive /> }
-          ]}
-        />
-      )
+      body: <SettingsContent />
     });
   }
 

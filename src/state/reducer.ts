@@ -13,8 +13,11 @@ import type {
   Tag,
   Task,
   ThingsData,
+  UserSettings,
   When
 } from '../models/types';
+import type { Collection } from './diff';
+import { USER_SETTINGS_FIELD_KEYS } from './fieldDiff';
 import { getProject, isProcessed, projectActiveTasks } from '../models/selectors';
 import { keyAfterLast, keysBetween, reorderKeys } from '../models/order';
 
@@ -135,15 +138,21 @@ export type Action =
   | { type: 'DELETE_TAG'; id: string }
   | { type: 'UPDATE_TASK'; id: string; patch: TaskPatch }
   | { type: 'UPDATE_PROJECT'; id: string; patch: ProjectPatch }
+  /** PREFERENCES.md §5.1: sets some preferences; a field set to `null` goes back to the default (PE2). A
+   * patch that changes nothing is a no-op, so it syncs nothing. */
+  | { type: 'SET_PREFERENCES'; patch: Partial<UserSettings> }
   // --- Sync (see `src/state/diff.ts` / `ThingsProvider`'s `onLocalChange` + `sync`) ---------------
   /** Insert-or-replace-by-id a record that arrived from another device/the backend. */
   | { type: 'APPLY_REMOTE_UPSERT'; collection: 'tasks'; record: Task }
   | { type: 'APPLY_REMOTE_UPSERT'; collection: 'projects'; record: Project }
   | { type: 'APPLY_REMOTE_UPSERT'; collection: 'tags'; record: Tag }
+  /** The singleton replaces `data.settings` (PREFERENCES.md §5.1). */
+  | { type: 'APPLY_REMOTE_UPSERT'; collection: 'user_settings'; record: UserSettings }
   /** A record was deleted on another device/the backend. Mirrors cascade-delete for a project (its
    * tasks go too) and tag cleanup (stripped from every `tagIds`) so it matches `DESTROY_DELETED_ITEMS`
-   * / `DELETE_TAG`'s local behavior. */
-  | { type: 'APPLY_REMOTE_DELETE'; collection: 'tasks' | 'projects' | 'tags'; id: string }
+   * / `DELETE_TAG`'s local behavior. `user_settings` is never deleted (PE6), so a delete for it is
+   * ignored. */
+  | { type: 'APPLY_REMOTE_DELETE'; collection: Collection; id: string }
   /** Full resync after a reconnect refetch. */
   | { type: 'REPLACE_ALL'; data: ThingsData }
   /** Two devices created a tag with the same name while offline: fold `fromId` into `toId` everywhere
@@ -602,6 +611,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
 
     case 'DELETE_TAG':
       return {
+        ...data,
         tags: data.tags.filter(tag => tag.id !== action.id),
         tasks: data.tasks.map(task => ({ ...task, tagIds: removeTagId(task.tagIds, action.id) })),
         projects: data.projects.map(project => ({
@@ -616,7 +626,26 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
     case 'UPDATE_PROJECT':
       return updateProjectById(data, action.id, project => ({ ...project, ...action.patch }));
 
+    case 'SET_PREFERENCES': {
+      const settings = { ...data.settings };
+      let changed = false;
+      for (const key of USER_SETTINGS_FIELD_KEYS) {
+        const value = action.patch[key];
+        if (value !== undefined && value !== settings[key]) {
+          (settings as Record<string, unknown>)[key] = value;
+          changed = true;
+        }
+      }
+      return changed ? { ...data, settings } : data;
+    }
+
     case 'APPLY_REMOTE_UPSERT': {
+      if (action.collection === 'user_settings') {
+        const record = action.record;
+        const same = USER_SETTINGS_FIELD_KEYS.every(key => record[key] === data.settings[key]);
+        return same ? data : { ...data, settings: record };
+      }
+
       if (action.collection === 'tasks') {
         const record = action.record;
         const exists = data.tasks.some(task => task.id === record.id);
@@ -650,6 +679,10 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
     }
 
     case 'APPLY_REMOTE_DELETE': {
+      if (action.collection === 'user_settings') {
+        return data;
+      }
+
       if (action.collection === 'tasks') {
         return { ...data, tasks: data.tasks.filter(task => task.id !== action.id) };
       }
@@ -665,6 +698,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       }
 
       return {
+        ...data,
         tags: data.tags.filter(tag => tag.id !== action.id),
         tasks: data.tasks.map(task => ({ ...task, tagIds: removeTagId(task.tagIds, action.id) })),
         projects: data.projects.map(project => ({
@@ -687,6 +721,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       };
 
       return {
+        ...data,
         tags: data.tags.filter(tag => tag.id !== action.fromId),
         tasks: data.tasks.map(task => ({ ...task, tagIds: replace(task.tagIds) })),
         projects: data.projects.map(project => ({ ...project, tagIds: replace(project.tagIds) }))

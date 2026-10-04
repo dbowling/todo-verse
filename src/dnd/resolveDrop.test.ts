@@ -11,6 +11,7 @@ import {
   type DropHandlers,
   type DropUi
 } from './resolveDrop';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 const NOW = new Date('2026-06-15T12:00:00Z');
 
@@ -64,7 +65,7 @@ function makeTag(overrides: Partial<Tag> = {}): Tag {
 }
 
 function dataOf(overrides: Partial<ThingsData> = {}): ThingsData {
-  return { tasks: [], projects: [], tags: [], ...overrides };
+  return { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS, ...overrides };
 }
 
 function makeHandlers(): DropHandlers {

@@ -16,12 +16,16 @@ import {
 } from 'date-fns';
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
+import { DEFAULT_PREFERENCES } from '../../models/preferences';
+import type { Weekday } from '../../models/types';
 
 // Replacement for `ember-power-calendar` (v0.9), built with `date-fns`. It emits the same
 // `ember-power-calendar-*` class names the real addon produces so `src/styles/components/calendar.css`
 // (copied verbatim from `../app/styles`) applies unchanged. See `../app/templates/components/when-options.hbs`
 // and `deadline-options.hbs` for the two call sites (`{{calendar.nav}}` + `{{calendar.days}}`).
 
+/** Indexed by `Weekday` (0 = Sunday), like `Date.getDay()`. The header row rotates these to start on the
+ * week's first day. */
 const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 export interface CalendarProps {
@@ -37,6 +41,9 @@ export interface CalendarProps {
   center?: Date;
   /** Called when the displayed month changes (nav arrows). Required to control `center`. */
   onCenterChange?(date: Date): void;
+  /** The first column of the grid and the header (PREFERENCES.md PR7). Defaults to the app's default
+   * (Monday); callers inside the app pass `usePreferences().weekStartsOn`. */
+  weekStartsOn?: Weekday;
 }
 
 export function Calendar({
@@ -45,7 +52,8 @@ export function Calendar({
   minDate = null,
   maxDate = null,
   center,
-  onCenterChange
+  onCenterChange,
+  weekStartsOn = DEFAULT_PREFERENCES.weekStartsOn
 }: CalendarProps) {
   const [internalCenter, setInternalCenter] = useState<Date>(() => selected ?? new Date());
   const effectiveCenter = center ?? internalCenter;
@@ -61,8 +69,8 @@ export function Calendar({
   const weeks = useMemo(() => {
     const monthStart = startOfMonth(effectiveCenter);
     const monthEnd = endOfMonth(effectiveCenter);
-    const gridStart = startOfWeek(monthStart);
-    const gridEnd = endOfWeek(monthEnd);
+    const gridStart = startOfWeek(monthStart, { weekStartsOn });
+    const gridEnd = endOfWeek(monthEnd, { weekStartsOn });
     const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
 
     const result: Date[][] = [];
@@ -70,7 +78,9 @@ export function Calendar({
       result.push(days.slice(i, i + 7));
     }
     return result;
-  }, [effectiveCenter]);
+  }, [effectiveCenter, weekStartsOn]);
+
+  const weekdayLabels = Array.from({ length: 7 }, (_, i) => WEEKDAY_LABELS[(weekStartsOn + i) % 7]);
 
   const minDay = minDate ? startOfDay(minDate) : null;
   const maxDay = maxDate ? startOfDay(maxDate) : null;
@@ -99,7 +109,7 @@ export function Calendar({
 
       <div className="ember-power-calendar-days">
         <div className="ember-power-calendar-row ember-power-calendar-weekdays">
-          {WEEKDAY_LABELS.map(label => (
+          {weekdayLabels.map(label => (
             <div key={label} className="ember-power-calendar-weekday">
               {label}
             </div>

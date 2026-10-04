@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Project, Task, ThingsData } from '../../models/types';
 import { sampleData } from '../../fixtures/sampleData';
 import { BOARD_COLUMN_IDS, groupIntoColumns } from './boardColumns';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
 const now = new Date();
 
@@ -78,7 +79,8 @@ describe('groupIntoColumns', () => {
     const data: ThingsData = {
       tasks: [task({ id: 'tsktoday000000a', when: 'today' })],
       projects: [],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     };
 
     const columns = groupIntoColumns(data, now);
@@ -96,7 +98,8 @@ describe('groupIntoColumns', () => {
         project({ id: 'prjanytime00000', when: 'anytime' }),
         project({ id: 'prjsomeday00000', when: 'someday' })
       ],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     };
 
     const columns = groupIntoColumns(data, now);
@@ -131,7 +134,8 @@ describe('groupIntoColumns', () => {
         })
       ],
       projects: [],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     };
 
     const columns = groupIntoColumns(data, now);
@@ -150,7 +154,8 @@ describe('groupIntoColumns', () => {
           task({ id: 'tskoutside00000', status: 'completed', processedAt: subDays(now, 8) })
         ],
         projects: [],
-        tags: []
+        tags: [],
+        settings: EMPTY_USER_SETTINGS
       };
 
       const columns = groupIntoColumns(data, now);
@@ -164,7 +169,8 @@ describe('groupIntoColumns', () => {
           task({ id: 'tsknewer0000000', status: 'completed', processedAt: subDays(now, 1) })
         ],
         projects: [],
-        tags: []
+        tags: [],
+        settings: EMPTY_USER_SETTINGS
       };
 
       const columns = groupIntoColumns(data, now);
@@ -180,7 +186,8 @@ describe('groupIntoColumns', () => {
         projects: [
           project({ id: 'prjdone00000000', status: 'completed', processedAt: subDays(now, 1) })
         ],
-        tags: []
+        tags: [],
+        settings: EMPTY_USER_SETTINGS
       };
 
       const columns = groupIntoColumns(data, now);

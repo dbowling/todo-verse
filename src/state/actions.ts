@@ -3,7 +3,7 @@
 // returns. Items are addressed by id everywhere (never by object reference).
 
 import type { Dispatch } from 'react';
-import type { Importance, Status, ThingsData, View, When } from '../models/types';
+import type { Importance, Status, ThingsData, UserSettings, View, When } from '../models/types';
 import { keyAfterLast } from '../models/order';
 import { generateId } from './id';
 import type {
@@ -58,6 +58,9 @@ export interface ThingsActions {
   deleteTag(id: string): void;
   updateTask(id: string, patch: TaskPatch): void;
   updateProject(id: string, patch: ProjectPatch): void;
+  /** PREFERENCES.md §5.1: one local action, one outbox unit, one `user_settings` update carrying only the
+   * changed fields. Readers use `usePreferences()`, not this directly. */
+  setPreferences(patch: Partial<UserSettings>): void;
 }
 
 function castArray(ids: string | string[]): string[] {
@@ -210,6 +213,10 @@ export function createActions(
 
     updateProject(id, patch) {
       dispatch({ type: 'UPDATE_PROJECT', id, patch });
+    },
+
+    setPreferences(patch) {
+      dispatch({ type: 'SET_PREFERENCES', patch });
     }
   };
 }

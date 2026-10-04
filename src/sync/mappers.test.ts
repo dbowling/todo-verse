@@ -1,18 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import type { Importance, Task } from '../models/types';
-import { PROJECT_FIELD_KEYS, TAG_FIELD_KEYS, TASK_FIELD_KEYS } from '../state/fieldDiff';
-import type { ProjectsResponse, TagsResponse, TasksResponse } from './pb-types';
+import type { Importance, Task, UrgencyWindow, Weekday } from '../models/types';
+import {
+  PROJECT_FIELD_KEYS,
+  TAG_FIELD_KEYS,
+  TASK_FIELD_KEYS,
+  USER_SETTINGS_FIELD_KEYS
+} from '../state/fieldDiff';
+import type {
+  ProjectsResponse,
+  TagsResponse,
+  TasksResponse,
+  UserSettingsResponse
+} from './pb-types';
 import {
   fromDayField,
   fromImportanceField,
-  isTombstone,
   recordKey,
+  fromUrgencyWindowField,
+  fromWeekStartsOnField,
   toDayField,
   toImportanceField,
   toProject,
   toRecordFields,
   toTag,
-  toTask
+  toTask,
+  toUrgencyWindowField,
+  toUserSettings,
+  toWeekStartsOnField
 } from './mappers';
 
 const BASE_SYSTEM = {
@@ -282,25 +296,6 @@ describe('toRecordFields', () => {
   });
 });
 
-describe('isTombstone', () => {
-  it('tasks/projects: purgedAt set means tombstone', () => {
-    expect(isTombstone('tasks', fullTaskRecord({ purgedAt: '' }))).toBe(false);
-    expect(isTombstone('tasks', fullTaskRecord({ purgedAt: '2026-01-01 00:00:00.000Z' }))).toBe(
-      true
-    );
-    expect(
-      isTombstone('projects', fullProjectRecord({ purgedAt: '2026-01-01 00:00:00.000Z' }))
-    ).toBe(true);
-  });
-
-  it('tags: deletedAt set means tombstone', () => {
-    expect(isTombstone('tags', fullTagRecord({ deletedAt: '' }))).toBe(false);
-    expect(isTombstone('tags', fullTagRecord({ deletedAt: '2026-01-01 00:00:00.000Z' }))).toBe(
-      true
-    );
-  });
-});
-
 describe('day fields across time zones', () => {
   const cases: Array<[string, Date]> = [
     ['a January morning', new Date(2026, 0, 15, 6, 0, 0)],
@@ -385,5 +380,93 @@ describe('importance (E4)', () => {
   it('is one of the synced fields', () => {
     expect(TASK_FIELD_KEYS).toContain('importance');
     expect(PROJECT_FIELD_KEYS).toContain('importance');
+  });
+});
+
+describe('user_settings mapping (PREFERENCES.md §5.2)', () => {
+  const WEEKDAYS: Array<[Weekday, string]> = [
+    [0, 'sunday'],
+    [1, 'monday'],
+    [2, 'tuesday'],
+    [3, 'wednesday'],
+    [4, 'thursday'],
+    [5, 'friday'],
+    [6, 'saturday']
+  ];
+  const WINDOWS: Array<[UrgencyWindow, string]> = [
+    [1, 'today'],
+    [2, '2days'],
+    [3, '3days'],
+    [7, '7days']
+  ];
+
+  function settingsRecord(overrides: Partial<UserSettingsResponse> = {}): UserSettingsResponse {
+    return {
+      ...BASE_SYSTEM,
+      collectionName: 'user_settings',
+      id: 'usr000000000001',
+      user: 'usr000000000001',
+      weekStartsOn: '',
+      urgencyWindow: '',
+      ...overrides
+    } as unknown as UserSettingsResponse;
+  }
+
+  it.each(WEEKDAYS)('weekStartsOn %i <-> %s round-trips', (day, name) => {
+    expect(toWeekStartsOnField(day)).toBe(name);
+    expect(fromWeekStartsOnField(name)).toBe(day);
+    expect(toRecordFields('user_settings', { weekStartsOn: day })).toEqual({ weekStartsOn: name });
+    expect(toUserSettings(settingsRecord({ weekStartsOn: name as never })).weekStartsOn).toBe(day);
+  });
+
+  it.each(WINDOWS)('urgencyWindow %i <-> %s round-trips', (days, name) => {
+    expect(toUrgencyWindowField(days)).toBe(name);
+    expect(fromUrgencyWindowField(name)).toBe(days);
+    expect(toRecordFields('user_settings', { urgencyWindow: days })).toEqual({
+      urgencyWindow: name
+    });
+    expect(toUserSettings(settingsRecord({ urgencyWindow: name as never })).urgencyWindow).toBe(
+      days
+    );
+  });
+
+  it('null <-> "" for both preferences (the default is stored as empty, PE2)', () => {
+    expect(toRecordFields('user_settings', { weekStartsOn: null, urgencyWindow: null })).toEqual({
+      weekStartsOn: '',
+      urgencyWindow: ''
+    });
+    expect(toUserSettings(settingsRecord())).toEqual({ weekStartsOn: null, urgencyWindow: null });
+  });
+
+  it('an unknown server value reads as null (PE3)', () => {
+    const record = settingsRecord({
+      weekStartsOn: 'someday' as never,
+      urgencyWindow: '30days' as never
+    });
+    expect(toUserSettings(record)).toEqual({ weekStartsOn: null, urgencyWindow: null });
+    // An absent field (an older server without it) reads the same way.
+    expect(
+      toUserSettings({
+        ...settingsRecord(),
+        weekStartsOn: undefined
+      } as unknown as UserSettingsResponse).weekStartsOn
+    ).toBeNull();
+  });
+
+  it('maps only the fields it is given, so a one-preference update sends one field', () => {
+    expect(toRecordFields('user_settings', { urgencyWindow: 2 })).toEqual({
+      urgencyWindow: '2days'
+    });
+  });
+
+  it('throws on an unmapped key, and on a preference key for another collection', () => {
+    expect(() => toRecordFields('user_settings', { theme: 'dark' })).toThrow(/unmapped/);
+    expect(() => toRecordFields('tasks', { weekStartsOn: 1 })).toThrow(/unmapped/);
+  });
+
+  it('USER_SETTINGS_FIELD_KEYS all map without throwing', () => {
+    for (const key of USER_SETTINGS_FIELD_KEYS) {
+      expect(() => toRecordFields('user_settings', { [key]: null })).not.toThrow();
+    }
   });
 });

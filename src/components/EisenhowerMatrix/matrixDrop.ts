@@ -5,7 +5,7 @@
 // the prompts are answered, and cancelling anywhere leaves everything untouched ("cancelling puts the card
 // back").
 
-import type { Item } from '../../models/types';
+import type { Item, UrgencyWindow } from '../../models/types';
 import { effectiveImportance, isUrgent } from '../../models/selectors';
 import type { ItemImportanceChange } from '../../state/reducer';
 import { CELL_META, isImportant, type Importance, type MatrixCellId } from './matrixModel';
@@ -34,7 +34,8 @@ export function planMatrixDrop(
   items: Item[],
   to: MatrixCellId,
   now: Date,
-  commitmentsOn: boolean
+  commitmentsOn: boolean,
+  urgencyWindow: UrgencyWindow
 ): MatrixDropPlan {
   const meta = CELL_META[to];
   const plan: MatrixDropPlan = { importance: {}, uncommitIds: [], deadline: null };
@@ -63,7 +64,7 @@ export function planMatrixDrop(
       plan.uncommitIds.push(item.id);
     }
 
-    const urgent = isUrgent(item, now);
+    const urgent = isUrgent(item, now, urgencyWindow);
     if (meta.urgent === true && !urgent) {
       needUrgentDeadline.push(item.id);
     } else if (meta.urgent === false && urgent) {
