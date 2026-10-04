@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import clsx from 'clsx';
 import { useDndMonitor, useDroppable, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import type { Item, ThingsData } from '../../models/types';
-import { useItemSelector, useModal, useThings } from '../../state';
+import type { Item, ThingsData, UrgencyWindow } from '../../models/types';
+import { useItemSelector, useModal, usePreferences, useThings } from '../../state';
 import { createMatrixCellsSelector, effectiveImportance, isUrgent } from '../../models/selectors';
 import { useFlag } from '../../flags/useFlag';
 import type { ItemImportanceChange } from '../../state/reducer';
@@ -85,10 +85,11 @@ interface CellProps {
   items: Item[];
   data: ThingsData;
   now: Date;
+  urgencyWindow: UrgencyWindow;
   onOpenTask(item: Item): void;
 }
 
-function MatrixCell({ id, items, data, now, onOpenTask }: CellProps) {
+function MatrixCell({ id, items, data, now, urgencyWindow, onOpenTask }: CellProps) {
   const meta = CELL_META[id];
   const { setNodeRef, isOver } = useDroppable({
     id: `matrix-drop:${id}`,
@@ -125,7 +126,7 @@ function MatrixCell({ id, items, data, now, onOpenTask }: CellProps) {
                 item={item}
                 data={data}
                 now={now}
-                markUrgent={id === 'unsorted' && isUrgent(item, now)}
+                markUrgent={id === 'unsorted' && isUrgent(item, now, urgencyWindow)}
                 onOpenTask={onOpenTask}
               />
             ))
@@ -158,10 +159,11 @@ function MatrixDndMonitor({
   const commitmentsOn = useFlag('item.commitments');
   const { openModal, closeModal } = useModal();
   const askUncommit = useAskUncommit();
+  const { urgencyWindow } = usePreferences();
 
   function moveToCell(ids: string[], to: MatrixCellId) {
     const moving = items.filter(item => ids.includes(item.id));
-    const plan = planMatrixDrop(moving, to, now, commitmentsOn);
+    const plan = planMatrixDrop(moving, to, now, commitmentsOn, urgencyWindow);
     if (isEmptyPlan(plan)) {
       return;
     }
@@ -190,6 +192,7 @@ function MatrixDndMonitor({
           <MatrixDeadlinePrompt
             kind={deadline.kind}
             now={now}
+            urgencyWindow={urgencyWindow}
             canClear={deadline.kind === 'later' ? deadline.canClear : undefined}
             setDeadline={date => {
               apply(date, removedIds);
@@ -288,12 +291,13 @@ export function EisenhowerMatrix({
 }: EisenhowerMatrixProps) {
   const { actions } = useThings();
   const commitmentsOn = useFlag('item.commitments');
+  const { urgencyWindow } = usePreferences();
   const itemSelector = useItemSelector();
 
   // E6: quadrants and the tray are a selector over the items' own `importance`, memoized so a re-render
   // or an edit elsewhere (which keeps every shown item's identity) doesn't regroup.
   const selectCells = useMemo(createMatrixCellsSelector, []);
-  const cells = selectCells(items, now, commitmentsOn);
+  const cells = selectCells(items, now, commitmentsOn, urgencyWindow);
   const openTask = useTaskEditorModal(taskId => items.some(item => item.id === taskId));
 
   // Like the board's KB18: ↑/↓ move the selection within the selected card's own cell.
@@ -330,7 +334,14 @@ export function EisenhowerMatrix({
   }
 
   const quadrant = (id: QuadrantId) => (
-    <MatrixCell id={id} items={cells[id]} data={data} now={now} onOpenTask={openTask} />
+    <MatrixCell
+      id={id}
+      items={cells[id]}
+      data={data}
+      now={now}
+      urgencyWindow={urgencyWindow}
+      onOpenTask={openTask}
+    />
   );
 
   return (
@@ -350,6 +361,7 @@ export function EisenhowerMatrix({
             items={cells.unsorted}
             data={data}
             now={now}
+            urgencyWindow={urgencyWindow}
             onOpenTask={openTask}
           />
         </div>

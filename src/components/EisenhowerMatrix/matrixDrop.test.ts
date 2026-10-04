@@ -1,6 +1,6 @@
 import { addDays, startOfDay } from 'date-fns';
 import { describe, expect, it } from 'vitest';
-import type { Task } from '../../models/types';
+import type { Task, UrgencyWindow } from '../../models/types';
 import { dropChanges, isEmptyPlan, planMatrixDrop } from './matrixDrop';
 import type { Importance } from './matrixModel';
 
@@ -37,13 +37,15 @@ function planFor(
   to: Parameters<typeof planMatrixDrop>[1],
   importance: Record<string, Importance>,
   at: Date,
-  commitmentsOn = true
+  commitmentsOn = true,
+  urgencyWindow: UrgencyWindow = 1
 ) {
   return planMatrixDrop(
     items.map(item => ({ ...item, importance: importance[item.id] ?? null })),
     to,
     at,
-    commitmentsOn
+    commitmentsOn,
+    urgencyWindow
   );
 }
 
@@ -85,6 +87,20 @@ describe('planMatrixDrop (VIEWS_SPEC.md §2.4)', () => {
     const plan = planFor([task('a', today)], 'delegate', { a: 'important' }, now);
     expect(plan.deadline).toBeNull();
     expect(plan.importance).toEqual({ a: 'notImportant' });
+  });
+
+  it('reads the urgency window: due in 2 days is urgent with window 3, so no deadline prompt into Do', () => {
+    const inTwo = task('a', addDays(today, 2));
+    expect(planFor([inTwo], 'do', { a: 'important' }, now, true, 1).deadline).toEqual({
+      kind: 'urgent',
+      ids: ['a']
+    });
+    expect(planFor([inTwo], 'do', { a: 'important' }, now, true, 3).deadline).toBeNull();
+    expect(planFor([inTwo], 'schedule', { a: 'important' }, now, true, 3).deadline).toEqual({
+      kind: 'later',
+      ids: ['a'],
+      canClear: true
+    });
   });
 
   it('out of Urgent into Not urgent: asks for a later date or to clear it', () => {

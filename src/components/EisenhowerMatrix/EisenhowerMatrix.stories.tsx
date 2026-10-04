@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { addDays, startOfDay } from 'date-fns';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import { sampleData } from '../../fixtures/sampleData';
-import type { Task } from '../../models/types';
+import type { Task, UrgencyWindow } from '../../models/types';
+import { usePreferences } from '../../state';
+import { UrgencyWindowPicker } from '../Settings/UrgencyWindowPicker';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { EisenhowerMatrix } from './EisenhowerMatrix';
 import { matrixScheduleItems } from './matrixItems';
@@ -178,6 +180,100 @@ export const UrgentUnsorted: Story = {
     expect(tray.getAllByText('Urgent')).toHaveLength(3);
     expect(count(canvasElement, 'unsorted')).toBe(4);
     expect(count(canvasElement, 'do')).toBe(0);
+  }
+};
+
+// P4 (PREFERENCES.md PR3): the urgency window is a preference. An important item due in two days is in
+// Schedule with the default window (1) and in Do with a window of 3; an overdue one is in Do either way.
+const dueInTwoDays: Task[] = [
+  {
+    ...(sampleData.tasks[0] as Task),
+    id: 'tskduetwodays00',
+    name: 'Due in two days',
+    importance: 'important',
+    order: 'a0',
+    deadline: addDays(startOfDay(now), 2),
+    isInbox: false,
+    when: 'anytime',
+    tagIds: []
+  },
+  {
+    ...(sampleData.tasks[0] as Task),
+    id: 'tskoverdue00000',
+    name: 'Overdue',
+    importance: 'important',
+    order: 'a1',
+    deadline: addDays(startOfDay(now), -3),
+    isInbox: false,
+    when: 'anytime',
+    tagIds: []
+  }
+];
+
+function inCell(canvasElement: HTMLElement, cell: string, id: string) {
+  return within(
+    canvasElement.querySelector(`[data-testid="matrix-cell-${cell}"]`) as HTMLElement
+  ).queryByTestId(`kanban-card-${id}`);
+}
+
+const windowArgs = { items: dueInTwoDays, data: { ...sampleData, tasks: dueInTwoDays } };
+
+function withSettings(urgencyWindow: UrgencyWindow) {
+  return {
+    things: {
+      initialData: {
+        ...sampleData,
+        tasks: dueInTwoDays,
+        settings: { weekStartsOn: null, urgencyWindow }
+      },
+      initialView: 'today'
+    } satisfies ThingsStoryParameters
+  };
+}
+
+export const DefaultWindowTwoDaysIsSchedule: Story = {
+  args: windowArgs,
+  parameters: withSettings(1),
+  play: async ({ canvasElement }) => {
+    expect(inCell(canvasElement, 'schedule', 'tskduetwodays00')).not.toBeNull();
+    expect(inCell(canvasElement, 'do', 'tskoverdue00000')).not.toBeNull();
+  }
+};
+
+export const WithinThreeDays: Story = {
+  args: windowArgs,
+  parameters: withSettings(3),
+  play: async ({ canvasElement }) => {
+    expect(inCell(canvasElement, 'do', 'tskduetwodays00')).not.toBeNull();
+    expect(inCell(canvasElement, 'schedule', 'tskduetwodays00')).toBeNull();
+    expect(inCell(canvasElement, 'do', 'tskoverdue00000')).not.toBeNull();
+  }
+};
+
+function MatrixWithPicker(props: Parameters<typeof EisenhowerMatrix>[0]) {
+  const { urgencyWindow, setPreferences } = usePreferences();
+  return (
+    <>
+      <UrgencyWindowPicker
+        value={urgencyWindow}
+        onChange={window => setPreferences({ urgencyWindow: window })}
+      />
+      <EisenhowerMatrix {...props} />
+    </>
+  );
+}
+
+// Changing the preference moves the item live.
+export const ChangingTheWindowMovesItems: Story = {
+  args: windowArgs,
+  parameters: withSettings(1),
+  render: args => <MatrixWithPicker {...args} />,
+  play: async ({ canvasElement }) => {
+    expect(inCell(canvasElement, 'schedule', 'tskduetwodays00')).not.toBeNull();
+    await userEvent.selectOptions(within(canvasElement).getByLabelText('Urgent means'), '3');
+    expect(inCell(canvasElement, 'do', 'tskduetwodays00')).not.toBeNull();
+    await userEvent.selectOptions(within(canvasElement).getByLabelText('Urgent means'), '1');
+    expect(inCell(canvasElement, 'schedule', 'tskduetwodays00')).not.toBeNull();
   }
 };
 

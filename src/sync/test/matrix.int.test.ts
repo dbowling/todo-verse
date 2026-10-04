@@ -137,7 +137,8 @@ describe('commitments and the matrix on two engines (E5/E6, real PocketBase)', (
         a.data.tasks.filter(t => t.id === dropped || t.id === scheduled),
         'do',
         new Date(),
-        true
+        true,
+        1
       );
       a.actions.setImportanceAndDeadline(dropChanges(intoDo, { deadline: today }));
 
@@ -159,7 +160,8 @@ describe('commitments and the matrix on two engines (E5/E6, real PocketBase)', (
         a.data.tasks.filter(t => t.id === promise),
         'eliminate',
         new Date(),
-        true
+        true,
+        1
       );
       expect(intoEliminate.uncommitIds).toEqual([promise]);
       a.actions.setImportanceAndDeadline(
@@ -202,7 +204,8 @@ describe('commitments and the matrix on two engines (E5/E6, real PocketBase)', (
         a.data.tasks.filter(t => t.id === id),
         'unsorted',
         new Date(),
-        true
+        true,
+        1
       );
       a.actions.setImportanceAndDeadline(dropChanges(plan));
 

@@ -6,7 +6,8 @@ import type { Weekday } from '../../models/types';
 import { AccountSettings } from './AccountSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { SettingsScreen } from './SettingsScreen';
-import { UrgencyWindowPicker, type UrgencyWindowValue } from './UrgencyWindowPicker';
+import type { UrgencyWindow } from '../../models/types';
+import { UrgencyWindowPicker } from './UrgencyWindowPicker';
 import { WaysOfWorking, type WaysOfWorkingFlag } from './WaysOfWorking';
 
 // The Settings screen (F7 shell; PREFERENCES.md §3.1/§3.2, roadmap P1): General, Ways of working
@@ -39,7 +40,7 @@ interface SettingsSampleProps {
   offline?: boolean;
   accountMode?: 'pocketbase' | 'local';
   onChangeWeekStartsOn?(day: Weekday): void;
-  onChangeUrgencyWindow?(value: UrgencyWindowValue): void;
+  onChangeUrgencyWindow?(value: UrgencyWindow): void;
   onLogout?(): void;
   onLogoutAndErase?(): void;
   onExport?(): void;
@@ -57,7 +58,7 @@ function SettingsSample({
   onExport
 }: SettingsSampleProps) {
   const [weekStartsOn, setWeekStartsOn] = useState<Weekday>(1);
-  const [urgencyWindow, setUrgencyWindow] = useState<UrgencyWindowValue>(1);
+  const [urgencyWindow, setUrgencyWindow] = useState<UrgencyWindow>(1);
   const [matrix, setMatrix] = useState(matrixOn);
 
   return (

@@ -245,7 +245,7 @@ describe('a matrix drop on the wire (E6)', () => {
       task({ id: 'tsk0000000000a1' }),
       task({ id: 'tsk0000000000a2', importance: 'important' })
     ];
-    const plan = planMatrixDrop(items, 'do', now, true);
+    const plan = planMatrixDrop(items, 'do', now, true, 1);
     const { changes, data } = wire(
       { tasks: items, projects: [], tags: [], settings: EMPTY_USER_SETTINGS },
       a => a.setImportanceAndDeadline(dropChanges(plan, { deadline: today }))
@@ -262,7 +262,7 @@ describe('a matrix drop on the wire (E6)', () => {
 
   it('uncommitting into Not important and removing the deadline is one update', () => {
     const item = task({ importance: 'committed', deadline: today });
-    const plan = planMatrixDrop([item], 'eliminate', now, true);
+    const plan = planMatrixDrop([item], 'eliminate', now, true, 1);
     const { changes } = wire(
       { tasks: [item], projects: [], tags: [], settings: EMPTY_USER_SETTINGS },
       a => a.setImportanceAndDeadline(dropChanges(plan, { deadline: null, removedIds: [item.id] }))
@@ -273,7 +273,7 @@ describe('a matrix drop on the wire (E6)', () => {
 
   it('into Unsorted writes importance: null and keeps the deadline', () => {
     const item = task({ importance: 'important', deadline: today });
-    const plan = planMatrixDrop([item], 'unsorted', now, true);
+    const plan = planMatrixDrop([item], 'unsorted', now, true, 1);
     const { changes } = wire(
       { tasks: [item], projects: [], tags: [], settings: EMPTY_USER_SETTINGS },
       a => a.setImportanceAndDeadline(dropChanges(plan))

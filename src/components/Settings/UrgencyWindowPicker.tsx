@@ -1,12 +1,11 @@
 import { useId } from 'react';
+import type { UrgencyWindow } from '../../models/types';
 
 // The Matrix card's "Urgent means" picker (PREFERENCES.md PR3, PR8). Passed to `WaysOfWorking`'s
 // `settings` slot for `view.eisenhower`. Deliberately has no `disabled` prop: preferences work offline
 // (PR2), so it stays enabled when the flag switches are disabled.
 
-export type UrgencyWindowValue = 1 | 2 | 3 | 7;
-
-const OPTIONS: { value: UrgencyWindowValue; label: string }[] = [
+const OPTIONS: { value: UrgencyWindow; label: string }[] = [
   { value: 1, label: 'Due today' },
   { value: 2, label: 'Within 2 days' },
   { value: 3, label: 'Within 3 days' },
@@ -14,8 +13,8 @@ const OPTIONS: { value: UrgencyWindowValue; label: string }[] = [
 ];
 
 export interface UrgencyWindowPickerProps {
-  value: UrgencyWindowValue;
-  onChange(value: UrgencyWindowValue): void;
+  value: UrgencyWindow;
+  onChange(value: UrgencyWindow): void;
 }
 
 export function UrgencyWindowPicker({ value, onChange }: UrgencyWindowPickerProps) {
@@ -30,7 +29,7 @@ export function UrgencyWindowPicker({ value, onChange }: UrgencyWindowPickerProp
         id={id}
         className="c-settings__select"
         value={value}
-        onChange={event => onChange(Number(event.target.value) as UrgencyWindowValue)}
+        onChange={event => onChange(Number(event.target.value) as UrgencyWindow)}
       >
         {OPTIONS.map(option => (
           <option key={option.value} value={option.value}>

@@ -7,6 +7,7 @@
 // needed) instead of an Ember computed property, so it can be called from anywhere without a store.
 
 import {
+  addDays,
   differenceInCalendarDays,
   endOfDay,
   isSameYear,
@@ -15,17 +16,32 @@ import {
   format
 } from 'date-fns';
 import { compareOrder } from './order';
-import type { Importance, Item, Project, Tag, Task, ThingsData, When } from './types';
+import type {
+  Importance,
+  Item,
+  Project,
+  Tag,
+  Task,
+  ThingsData,
+  UrgencyWindow,
+  When
+} from './types';
 
 // ---------------------------------------------------------------------------
 // Urgency (E4, VIEWS_SPEC.md §2.1)
 // ---------------------------------------------------------------------------
 
-/** EM1/EM2: urgent when the deadline is on or before the end of the urgency window — always "the end of
- * today" until Epic P's P4 makes the window a preference. Overdue items are urgent; no deadline is not.
- * Derived, never stored (DATA_MODEL §2). */
-export function isUrgent(item: Pick<Item, 'deadline'>, now: Date): boolean {
-  return item.deadline !== null && item.deadline.getTime() <= endOfDay(now).getTime();
+/** The last moment that still counts as urgent: the end of day `window`, counting today as day 1 (PREFERENCES
+ * PR3). Also what the matrix's deadline prompts use as the edge of the Urgent column. */
+export function urgencyCutoff(now: Date, window: UrgencyWindow): Date {
+  return endOfDay(addDays(now, window - 1));
+}
+
+/** EM1/EM2, PREFERENCES PR3: urgent when the deadline is on or before the end of the urgency window
+ * (`window` days, today is day 1; `1` is "due today"). Overdue items are urgent; no deadline is not.
+ * `window` is required so no caller silently keeps the old rule. Derived, never stored (DATA_MODEL §2). */
+export function isUrgent(item: Pick<Item, 'deadline'>, now: Date, window: UrgencyWindow): boolean {
+  return item.deadline !== null && item.deadline.getTime() <= urgencyCutoff(now, window).getTime();
 }
 
 /** EM14: what the app treats an item's importance as. With `item.commitments` off there are no
@@ -68,12 +84,17 @@ export type MatrixCells = Record<MatrixCellId, Item[]>;
 /** Sorts `items` into the four quadrants and the Unsorted tray, from each item's own `importance` (EM14:
  * through `effectiveImportance`, so with commitments off committed reads as important) and `isUrgent`.
  * Inside a cell: committed items first, then the existing `order` key (§2.3). */
-export function matrixCells(items: Item[], now: Date, commitmentsOn: boolean): MatrixCells {
+export function matrixCells(
+  items: Item[],
+  now: Date,
+  commitmentsOn: boolean,
+  urgencyWindow: UrgencyWindow
+): MatrixCells {
   const cells: MatrixCells = { do: [], schedule: [], delegate: [], eliminate: [], unsorted: [] };
   const importanceOf = (item: Item) => effectiveImportance(item.importance, commitmentsOn);
 
   for (const item of items) {
-    cells[cellFor(importanceOf(item), isUrgent(item, now))].push(item);
+    cells[cellFor(importanceOf(item), isUrgent(item, now, urgencyWindow))].push(item);
   }
 
   for (const id of MATRIX_CELL_IDS) {
@@ -93,24 +114,27 @@ export function matrixCells(items: Item[], now: Date, commitmentsOn: boolean): M
 /** A memoized `matrixCells` for one view to hold on to (`useMemo(createMatrixCellsSelector, [])`). Views
  * rebuild their `items` array on every render, so it compares the items themselves (the reducer keeps an
  * unchanged record's identity, so a re-render or an edit elsewhere is a hit) and the day rather than
- * `now`: urgency only changes when the end of the day passes. */
+ * `now`: urgency only changes when the end of the day passes; a changed urgency window recomputes. */
 export function createMatrixCellsSelector(): (
   items: Item[],
   now: Date,
-  commitmentsOn: boolean
+  commitmentsOn: boolean,
+  urgencyWindow: UrgencyWindow
 ) => MatrixCells {
+  let lastWindow: UrgencyWindow = 1;
   let lastItems: Item[] | null = null;
   let lastDay = 0;
   let lastFlag = false;
   let lastCells: MatrixCells | null = null;
 
-  return (items, now, commitmentsOn) => {
+  return (items, now, commitmentsOn, urgencyWindow) => {
     const day = endOfDay(now).getTime();
     if (
       lastCells &&
       lastItems &&
       day === lastDay &&
       commitmentsOn === lastFlag &&
+      urgencyWindow === lastWindow &&
       items.length === lastItems.length &&
       items.every((item, index) => item === lastItems![index])
     ) {
@@ -119,7 +143,8 @@ export function createMatrixCellsSelector(): (
     lastItems = items;
     lastDay = day;
     lastFlag = commitmentsOn;
-    lastCells = matrixCells(items, now, commitmentsOn);
+    lastWindow = urgencyWindow;
+    lastCells = matrixCells(items, now, commitmentsOn, urgencyWindow);
     return lastCells;
   };
 }

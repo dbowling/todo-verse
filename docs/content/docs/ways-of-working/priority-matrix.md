@@ -7,8 +7,7 @@ weight: 2
 
 > [!NOTE]
 > The Priority matrix is a **preview**. It appears once you turn on **Priority matrix** in Settings → Ways of
-> working. What you sort is saved and syncs between your devices, like the rest of your data. Widening the
-> urgent window is still to come. With [Commitments](/docs/ways-of-working/commitments/) turned on you can
+> working. What you sort is saved and syncs between your devices, like the rest of your data. With [Commitments](/docs/ways-of-working/commitments/) turned on you can
 > also commit to a to-do from its editor.
 
 The Priority matrix (often called the **Eisenhower matrix**) sorts your to-dos and projects by two questions: _is
@@ -22,10 +21,31 @@ it a good gut-check on where to spend today.
 | **Important**     | **Do**       | **Schedule**   |
 | **Not important** | **Delegate** | **Eliminate**  |
 
-- **Urgent** comes from the deadline: anything due by the end of today (including overdue) is urgent. You'll be
-  able to widen this window to 2, 3 or 7 days in Settings.
+- **Urgent** comes from the deadline: anything due inside the urgent window (including overdue) is urgent. By
+  default the window is today; see [Urgent means](#urgent-means) to widen it.
 - **Important** is something you decide. New to-dos start **undecided** and wait in an **Unsorted** tray beside
   the grid (urgent ones are marked, so they're easy to spot) until you drag them into a quadrant.
+
+## Urgent means
+
+With the Priority matrix on, its card in **Settings → Ways of working** has an **Urgent means** choice. It sets
+how far ahead a deadline counts as urgent:
+
+| Option            | A to-do is urgent when it is due… |
+| ----------------- | --------------------------------- |
+| **Due today**     | by the end of today (the default) |
+| **Within 2 days** | by the end of tomorrow            |
+| **Within 3 days** | by the end of the third day       |
+| **Within 7 days** | by the end of the seventh day     |
+
+- **Today counts as day 1.** "Within 3 days" means today, tomorrow and the day after.
+- **Overdue is always urgent**, whichever option you pick.
+- Changing it moves cards between quadrants straight away. Nothing about the to-dos themselves changes, and the
+  window moves with you each day.
+- Dragging a card into Urgent or out of it asks for a deadline inside or after the window.
+- The choice is saved to your account and follows you to every device. You can change it while offline; it
+  applies at once and syncs when you're back online. If you turn the Priority matrix off, the choice is kept and
+  applies again when you turn it back on.
 
 ## Where to find it
 

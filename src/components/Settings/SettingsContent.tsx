@@ -1,20 +1,16 @@
-import { useState } from 'react';
 import { usePreferences } from '../../state';
 import { AccountSettings } from './AccountSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { SettingsScreen } from './SettingsScreen';
-import { UrgencyWindowPicker, type UrgencyWindowValue } from './UrgencyWindowPicker';
+import { UrgencyWindowPicker } from './UrgencyWindowPicker';
 import { WaysOfWorkingLive } from './WaysOfWorkingLive';
 
 // The app's Settings content (PREFERENCES.md §3.1, PR6). General's Week starts on is live (P3): it reads and
-// writes `usePreferences()`, so it syncs, works offline and survives closing the dialog. The urgency picker
-// is still P1's mockup, held in local React state so it resets when the dialog closes: P4 owns making the
-// matrix read `urgencyWindow` and wires the picker to `usePreferences()` in the same change. P5 wires
-// Account's callbacks to the real sync actions.
+// writes `usePreferences()`, so it syncs, works offline and survives closing the dialog. So does the Matrix
+// card's Urgent means picker (P4): the matrix reads the same `urgencyWindow`. P5 wires Account's callbacks to the real sync actions.
 
 export function SettingsContent() {
-  const { weekStartsOn, setPreferences } = usePreferences();
-  const [urgencyWindow, setUrgencyWindow] = useState<UrgencyWindowValue>(1);
+  const { weekStartsOn, urgencyWindow, setPreferences } = usePreferences();
   const mode = import.meta.env.VITE_SYNC === 'local' ? 'local' : 'pocketbase';
 
   return (
@@ -39,7 +35,10 @@ export function SettingsContent() {
             <WaysOfWorkingLive
               settings={{
                 'view.eisenhower': (
-                  <UrgencyWindowPicker value={urgencyWindow} onChange={setUrgencyWindow} />
+                  <UrgencyWindowPicker
+                    value={urgencyWindow}
+                    onChange={window => setPreferences({ urgencyWindow: window })}
+                  />
                 )
               }}
             />
