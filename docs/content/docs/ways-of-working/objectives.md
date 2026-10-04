@@ -50,7 +50,7 @@ progress shows as the same small pie used for projects.
 
 ## The weekly check-in
 
-On a day you choose, Monday by default, a quiet row appears at the top of Today: **Check in on your objectives**.
+On the first day of your week (**Settings → General → Week starts on**, Monday by default), a quiet row appears at the top of Today: **Check in on your objectives**.
 
 1. Open it and Toverse steps through your key results one at a time.
 2. For each one, enter the new value, such as a number, a tally, a rating or a done toggle.

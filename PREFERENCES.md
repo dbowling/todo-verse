@@ -1,6 +1,6 @@
 # User Preferences and Settings (P0)
 
-> **Status: specified** (2026-10-04). The design for roadmap Epic P. Tasks P1–P5 build it; see
+> **Status: built** (2026-10-04). The design for roadmap Epic P, built by tasks P1–P5; see
 > [ROADMAP.md → Epic P](ROADMAP.md#epic-p-user-preferences-and-settings-screen). It also sets the pattern
 > later work reuses: Settings → Areas (AF5), the check-in preferences (O10), and every new synced collection
 > that isn't a to-do, project or tag (Objectives, O7).
@@ -218,19 +218,27 @@ registry; O7 follows this list.
    client-generated ids (`src/state/id.ts`); a singleton is server-created (PE1). Rule tests; `mise run typegen`.
 2. **Client model.** The type in `src/models/types.ts`, a key on `ThingsData` (an array by id, or a singleton),
    fixtures, and a snapshot migration step in `src/persistence/` that adds the key empty, with a test.
-3. **Field keys and diff.** The client field list in `src/state/fieldDiff.ts`; `diffThingsData` covers the new
-   key through the registry, emitting creates in `createRank` order, then updates, then tombstones in the
-   reverse order.
+3. **Field keys and diff.** The client field list in `src/state/fieldDiff.ts`, and a branch for the new key in
+   `diffThingsData` (`src/state/diff.ts`): creates go out before the creates of anything that references the
+   new collection, then updates, then deletes in the reverse order. The data side is written per key, not driven
+   by the registry: `diffThingsData`, `buildReplaceAll` in `src/sync/overlay.ts` (including its rebuild of
+   pending creates and `applyPendingToLocal`) and the reducer's remote actions each need a branch.
 4. **Reducer.** Local actions; `APPLY_REMOTE_UPSERT`, `APPLY_REMOTE_DELETE` (with any cascade, as a deleted
    project cascades to its tasks) and `REPLACE_ALL` for the new key. Never let a remote action emit
    `onLocalChange`.
 5. **Mappers.** `toClient` and the `toRecordFields` branch in `src/sync/mappers.ts`; `toRecordFields` throws on
    an unmapped key, so a new field can't silently fail to sync. Round-trip tests. Tombstone fields stay
    server-only.
-6. **Registry entry** in `src/sync/collections.ts`: `name`, `shape`, `dataKey`, `toClient`, `tombstoneField`
-   (or `null`), `createRank` (after the collections it references), and, if it can be undone, the label the
-   sync panel's Recently deleted list shows (D14). Realtime, probe, full and delta resync, the rate budget,
-   batch ordering and the overlay all pick it up from the registry, with no per-module list to update.
+6. **Registry entry** in `src/sync/collections.ts`: `name`, `shape`, `toClient`, `tombstoneField` (or `null`)
+   and `createRank`, plus the name in `SYNCED_COLLECTIONS` and in `Collection` (`src/state/diff.ts`). Realtime,
+   probe, full and delta resync, the rate budget, batch create and tombstone ordering, the outbox's tombstone
+   detection and the overlay's record conversion pick it up from the registry. **`createRank` must put a
+   collection after every collection it references**, and existing ranks move when a new collection is
+   referenced by an old one: Objectives' `keyResultId` on tasks and projects means `cycles`, `objectives` and
+   `key_results` rank before `projects` and `tasks` (for example tags 0, cycles 1, objectives 2, key_results 3,
+   projects 4, tasks 5, check_ins 6). The sync panel's Recently deleted list and its Undo (D14) live outside the
+   registry, in `src/sync/recentlyDeleted.ts`, and need their own branch for an undoable collection, as do its
+   labels in `src/sync/panel/labels.ts`.
 7. **Integration test** with two engines: create, edit and (if deletable) delete on one, see it on the other;
    offline edits queue and flush; Undo within 24 h for tombstoned collections.
 8. **Docs.** DATA_MODEL §1 and §5, the Developer Guide's sync page, and the User Guide for anything visible.

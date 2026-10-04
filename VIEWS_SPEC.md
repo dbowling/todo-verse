@@ -201,14 +201,14 @@ One new field on **tasks and projects** (added in task E4, per the root `CLAUDE.
 Each drop is one store action and syncs as one record update (a drop that also needs a date updates one record
 with both fields).
 
-| Drop                                    | Effect                                                                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| into an Important quadrant              | `importance: important`, or unchanged if already `important` or `committed`                                             |
-| into a Not-important quadrant           | `importance: notImportant` (a committed item asks first, since this uncommits it)                                       |
-| into an Urgent quadrant, not urgent now | asks for a deadline inside the window (defaulting to today); cancelling puts the card back                              |
-| out of Urgent into Not urgent           | asks for a later deadline or to clear it (clearing is refused for a committed item); cancelling puts the card back      |
-| into Unsorted                           | `importance: null`; the deadline is untouched (a committed item asks first, since this uncommits it; owner, 2026-09-28) |
-| within a quadrant                       | reorders with one `order` update                                                                                        |
+| Drop                                    | Effect                                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| into an Important quadrant              | `importance: important`, or unchanged if already `important` or `committed`                                                                           |
+| into a Not-important quadrant           | `importance: notImportant` (a committed item asks first, since this uncommits it)                                                                     |
+| into an Urgent quadrant, not urgent now | asks for a deadline inside the urgency window (defaulting to today); cancelling puts the card back                                                    |
+| out of Urgent into Not urgent           | asks for a deadline after the urgency window's last day (P4) or to clear it (clearing is refused for a committed item); cancelling puts the card back |
+| into Unsorted                           | `importance: null`; the deadline is untouched (a committed item asks first, since this uncommits it; owner, 2026-09-28)                               |
+| within a quadrant                       | reorders with one `order` update                                                                                                                      |
 
 ### 2.5 Commitments outside the matrix
 

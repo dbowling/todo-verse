@@ -172,12 +172,12 @@ Switching is instant because every list derives from the loaded store ([DATA_MOD
 
 ### 3.5 Creating and managing areas
 
-| Where                                  | What                                                                                                                    |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Sidebar new-list button                | Becomes a small menu: **New Project** and **New Area**. New Area creates a tag with `isArea = true` and asks for a name |
-| A tag's context menu (chip, tag field) | **Make Area** and **Stop Using as Area**                                                                                |
-| Settings → Areas                       | List, rename, reorder, demote, and promote an existing tag. Added after Epic P's P1 shell                               |
-| Deleting an area tag                   | The existing `deleteTag`: strips it from items and writes a tombstone                                                   |
+| Where                                  | What                                                                                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidebar new-list button                | Becomes a small menu: **New Project** and **New Area**. New Area creates a tag with `isArea = true` and asks for a name                                       |
+| A tag's context menu (chip, tag field) | **Make Area** and **Stop Using as Area**                                                                                                                      |
+| Settings → Areas                       | List, rename, reorder, demote, and promote an existing tag. The second Settings section, after General ([PREFERENCES PR6](PREFERENCES.md#11-owner-decisions)) |
+| Deleting an area tag                   | The existing `deleteTag`: strips it from items and writes a tombstone                                                                                         |
 
 ### 3.6 Data model
 
@@ -573,8 +573,9 @@ can break one; compare committed items without a deadline in [VIEWS_SPEC §2.2](
 | A cycle can be deleted only when it has no objectives                                                        |
 | One check-in per period for Keep a rhythm                                                                    |
 
-**Sync.** Sync follows whatever pattern Epic P (tasks P0 and P3) establishes for the first non-item collection,
-`user_settings`. If Epic P has not landed when O7 starts, O7 establishes the pattern. Existing browser snapshots migrate with empty collections and
+**Sync.** Sync follows the pattern Epic P established: [PREFERENCES.md §6](PREFERENCES.md#6-pattern-adding-a-synced-collection)
+and the collection registry in `src/sync/collections.ts`. Because tasks and projects gain `keyResultId`, the
+registry's `createRank` must order `cycles`, `objectives` and `key_results` before `projects` and `tasks`. Existing browser snapshots migrate with empty collections and
 `keyResultId: null` ([§6](#6-data-model-rule)).
 
 ## 5. Flags and rollout
@@ -626,4 +627,4 @@ The full task tables, models and dependencies live in the roadmap; this is a poi
   preferences, area integration, rollout.
 
 Dependencies on other epics: AF5 needs Epic P's P1 (Settings shell). O10 needs P3 (`user_settings` live). O7
-follows P3's pattern for a new collection, or establishes it if P has not landed.
+follows Epic P's pattern for a new collection ([PREFERENCES.md §6](PREFERENCES.md#6-pattern-adding-a-synced-collection)).
