@@ -15,43 +15,46 @@ PB_PORT = "{{env.PB_PORT | default(value='8090')}}"
 PB_DATA_DIR = "{{env.PB_DATA_DIR | default(value=config_root ~ '/backend/pb_data')}}"
 
 [tasks.check]
-description = "Everything that must pass before a task is done: typecheck, unit and story tests, the built-Storybook story check, format, go test, and the pb-types.ts drift check. Skips the slow real-PocketBase integration tests (see check:full)."
+description = "The fast tier, and what gates a task as done: typecheck, unit and story tests, format, go test, and the pb-types.ts drift check. The slow tier (built-Storybook story check, real-PocketBase integration tests) is in check:full."
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
+source scripts/stage.sh
 
-echo "==> typecheck"
-npm run typecheck
+stage typecheck npm run typecheck
+stage "unit + story tests" npm test
+stage format:check npm run format:check
+stage "go test (backend)" bash -c 'cd backend && go test ./...'
+stage "typegen drift" bash -c '
+  mise run typegen
+  git ls-files --error-unmatch src/sync/pb-types.ts >/dev/null
+  git diff --exit-code -- src/sync/pb-types.ts'
 
-echo "==> test (unit + storybook, non-watch; integration tests run in check:full and CI)"
-npm test
-
-echo "==> storybook build + render every story from it (what Chromatic sees; ROADMAP Q1)"
-npm run test:storybook-build
-
-echo "==> format:check"
-npm run format:check
-
-echo "==> go test ./... (backend)"
-(cd backend && go test ./...)
-
-echo "==> typegen drift check"
-mise run typegen
-git ls-files --error-unmatch src/sync/pb-types.ts >/dev/null
-git diff --exit-code -- src/sync/pb-types.ts
-
-echo "==> check passed"
+echo "==> check passed (fast tier; mise run check:full adds the slow tier)"
 """
 
 [tasks."check:full"]
-description = "check plus the real-PocketBase integration tests (src/**/*.int.test.ts). CI runs the same pair on pull requests and main."
+description = "check plus the slow tier: render every story from the built Storybook (production React, as Chromatic; ROADMAP Q1) and the real-PocketBase integration tests. CI runs it on main, manual runs, [full ci] commits and /full-ci comments."
 depends = ["check"]
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-echo "==> integration tests (real PocketBase)"
-npm run test:int
+source scripts/stage.sh
+
+stage "built-Storybook story check" npm run test:storybook-build
+stage "integration tests (real PocketBase)" npm run test:int
+
 echo "==> check:full passed"
+"""
+
+[tasks."test:timings"]
+description = "Run every Vitest project and list the slowest test files and tests (scripts/test-timings.mjs)."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+rm -rf test-results
+VITEST_TIMINGS_DIR=test-results npm run test:all || true
+node scripts/test-timings.mjs test-results
 """
 
 [tasks.backend]

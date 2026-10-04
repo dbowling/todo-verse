@@ -1,19 +1,95 @@
-# Runs `mise run check` (CLAUDE.md's definition of done) on every push and pull request: typecheck, unit and
-# story tests, the built-Storybook story check (ROADMAP Q1), format, go test and the pb-types.ts drift check.
-# The slow real-PocketBase integration tests run in their own job, only for pull requests, pushes to main and
-# manual runs, so work-in-progress branch pushes stay fast.
+# CI for pull requests, pushes to main and manual runs. The suite is split into two tiers (see "Test tiers" in
+# the Developer Guide's Commands page):
+#   - Fast tier, every pull request: `mise run check` (CLAUDE.md's definition of done): typecheck, unit and
+#     story tests, format, go test and the pb-types.ts drift check.
+#   - Slow tier: the built-Storybook story check (ROADMAP Q1) and the real-PocketBase integration tests. Each
+#     runs on a pull request only when it touches what that check covers (the `changes` job), or for the full
+#     suite: pushes to main, manual runs (**Run workflow**), a PR whose latest commit message contains
+#     `[full ci]`, or a `/full-ci` comment on a PR (full-ci.yml starts a manual run on the PR's branch).
+#   - Commit-message markers (the latest commit of a push or PR; a merge commit carries the PR title):
+#     `[quick ci]` runs the fast tier only, `[full ci]` the full suite, and `[skip ci]` (GitHub built-in)
+#     skips every workflow. CLAUDE.md says when to use which.
+#
+# Keeping Actions minutes down:
+#   - Branch pushes don't trigger a run of their own, only through their pull request, so a commit on a PR
+#     branch runs once rather than twice (push + pull_request). A branch without a PR: **Run workflow**.
+#   - A newer push to a pull request cancels the run still going for the older one (never on main).
+#   - On pull requests, jobs run only for what changed: a docs- or Markdown-only change runs the format check
+#     instead of `check`; a change outside the docs site skips `docs`. Skipped jobs count as passing, so
+#     they're safe as required checks.
+# Tracking slow tests: every run adds stage timings and the slowest Vitest tests to the job summary.
 name: 'Check'
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      docs: ${{ steps.diff.outputs.docs }}
+      storybook-build: ${{ steps.diff.outputs.storybook-build }}
+      integration: ${{ steps.diff.outputs.integration }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # A pull request checks out GitHub's merge commit: its first parent is the base, so HEAD^1..HEAD is
+          # exactly the PR's change, and its second parent is the PR's latest commit.
+          fetch-depth: 2
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          # Push events carry the latest commit's message; a pull request's is read from HEAD^2 below.
+          PUSH_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if [ "$EVENT" = 'pull_request' ]; then
+            message=$(git log -1 --format=%B HEAD^2)
+          else
+            message=$PUSH_MESSAGE
+          fi
+          marker() { grep -qiF "$1" <<< "$message"; }
+          if marker '[quick ci]'; then
+            # Fast tier only: the author judged the change small and low-risk.
+            echo 'Latest commit asks for [quick ci]: fast tier only.'
+            printf '%s\n' code=true docs=true storybook-build=false integration=false | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT" != 'pull_request' ] || marker '[full ci]'; then
+            echo 'Main, a manual run or [full ci]: running the full suite.'
+            printf '%s=true\n' code docs storybook-build integration >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "$files"
+          has() { grep -qE "$1" <<< "$files" && echo true || echo false; }
+          # What every slow-tier check depends on: the toolchain, dependencies and CI config.
+          tooling='^(package-lock\.json|vite\.config\.ts|mise\.toml|\.github/workflows/check\.yml)$'
+          {
+            # Code: anything outside docs/ that isn't Markdown.
+            echo "code=$(grep -qvE '^docs/|\.md$' <<< "$files" && echo true || echo false)"
+            # Docs site: its content and config, plus what builds it.
+            echo "docs=$(has '^docs/|^mise\.toml$|^\.github/workflows/check\.yml$')"
+            # Storybook config, preview and the build checker; story changes are covered by the fast tier's
+            # story tests (development React) until main or a full run builds them.
+            echo "storybook-build=$(has "$tooling"'|^\.storybook/|^scripts/check-storybook-build\.mjs$')"
+            # Sync engine, the state and persistence it feeds, the data model and the backend.
+            echo "integration=$(has "$tooling"'|^src/(sync|state|persistence|models)/|^backend/')"
+          } | tee -a "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
     runs-on: ubuntu-latest
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      VITEST_TIMINGS_DIR: test-results
     steps:
       - uses: actions/checkout@v6
       # Only Node and Go: Rust is for the Tauri shell, which `check` doesn't build.
@@ -25,17 +101,29 @@ jobs:
           path: ~/.npm
           key: npm-${{ hashFiles('package-lock.json') }}
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: mise run check
+      - if: needs.changes.outputs.code == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: needs.changes.outputs.code == 'true'
+        run: mise run check
+      # Docs or Markdown only: Prettier is the only part of `check` that looks at those files.
+      - if: needs.changes.outputs.code != 'true'
+        run: npm run format:check
+      # Slow tier: render every story from the production Storybook build (what Chromatic sees).
+      - if: needs.changes.outputs.storybook-build == 'true'
+        run: bash -c 'source scripts/stage.sh && stage "built-Storybook story check" npm run test:storybook-build'
+      - if: always() && needs.changes.outputs.code == 'true'
+        run: node scripts/test-timings.mjs test-results >> "$GITHUB_STEP_SUMMARY"
 
-  # `npm run test:int`: src/**/*.int.test.ts against a real PocketBase that each file builds and starts
-  # (src/sync/test/pbServer.ts). Mark this job as a required check on main in branch protection so a PR can't
-  # merge with it red.
+  # Slow tier: `npm run test:int`, src/**/*.int.test.ts against a real PocketBase that each file builds and
+  # starts (src/sync/test/pbServer.ts). Mark this job as a required check on main in branch protection so a PR
+  # can't merge with it red; when skipped it counts as passing.
   integration:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-latest
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      VITEST_TIMINGS_DIR: test-results
     steps:
       - uses: actions/checkout@v6
       # Node runs Vitest; Go builds the PocketBase backend binary the tests start.
@@ -48,10 +136,14 @@ jobs:
           key: npm-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npm run test:int
+      - if: always()
+        run: node scripts/test-timings.mjs test-results >> "$GITHUB_STEP_SUMMARY"
 
   # Builds the Hugo docs site (docs/) with warnings as errors, so a broken internal link or a theme
   # deprecation fails CI. The site isn't deployed yet.
   docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}

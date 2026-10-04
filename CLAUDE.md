@@ -43,31 +43,65 @@ which stay at the root as the source of truth.
 
 ## Commands
 
-| Command                        | When                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `npm run storybook`            | Building/previewing a component in isolation, in-memory data, no backend                        |
-| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                          |
-| `npm run tauri dev`            | Mac app against the same local PocketBase (see `src-tauri/CLAUDE.md`)                           |
-| `npm run tauri build`          | Release `.app`/`.dmg` (see `src-tauri/CLAUDE.md`)                                               |
-| `mise run backend`             | PocketBase only (`go run . serve`)                                                              |
-| `mise run seed`                | Load dev superuser/user + fixtures into the local PocketBase                                    |
-| `mise run reset`               | Wipe local PocketBase data, then reseed                                                         |
-| `mise run typegen`             | Regenerate `src/sync/pb-types.ts` from the schema                                               |
-| `npm run typecheck`            | `tsc --noEmit` on the app, plus `tsconfig.node.json`                                            |
-| `npm test`                     | Vitest `unit` + `storybook` projects: unit tests and every story, headless, once                |
-| `npm run test:int`             | Vitest `integration` project: `src/**/*.int.test.ts` against a real PocketBase                  |
-| `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic)                 |
-| `npm run format`               | Prettier write (rarely needed manually — see the PostToolUse hook below)                        |
-| `mise run check`               | **Everything above that gates a task as done**, except `test:int`. Run it before reporting done |
-| `mise run check:full`          | `check` plus `test:int`: what CI runs on a pull request                                         |
-| `mise run docs:serve`          | Docs site with live reload on http://localhost:1313                                             |
-| `mise run docs:build`          | Build the docs site into `docs/public`; fails on warnings and broken links (CI)                 |
+| Command                        | When                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `npm run storybook`            | Building/previewing a component in isolation, in-memory data, no backend                    |
+| `mise run dev`                 | Full stack in a browser: Vite (5173) + local PocketBase (8090), seeded                      |
+| `npm run tauri dev`            | Mac app against the same local PocketBase (see `src-tauri/CLAUDE.md`)                       |
+| `npm run tauri build`          | Release `.app`/`.dmg` (see `src-tauri/CLAUDE.md`)                                           |
+| `mise run backend`             | PocketBase only (`go run . serve`)                                                          |
+| `mise run seed`                | Load dev superuser/user + fixtures into the local PocketBase                                |
+| `mise run reset`               | Wipe local PocketBase data, then reseed                                                     |
+| `mise run typegen`             | Regenerate `src/sync/pb-types.ts` from the schema                                           |
+| `npm run typecheck`            | `tsc --noEmit` on the app, plus `tsconfig.node.json`                                        |
+| `npm test`                     | Vitest `unit` + `storybook` projects: unit tests and every story, headless, once            |
+| `npm run test:int`             | Vitest `integration` project: `src/**/*.int.test.ts` against a real PocketBase              |
+| `npm run test:storybook-build` | Build Storybook and render every story from it (production React, as Chromatic)             |
+| `npm run format`               | Prettier write (rarely needed manually — see the PostToolUse hook below)                    |
+| `mise run check`               | **Fast tier, gates a task as done**: typecheck, `npm test`, format, Go tests, typegen drift |
+| `mise run check:full`          | Slow tier: `check` plus `test:storybook-build` and `test:int` (~10 min in CI)               |
+| `mise run test:timings`        | Run every Vitest project and list the slowest test files and tests                          |
+| `mise run docs:serve`          | Docs site with live reload on http://localhost:1313                                         |
+| `mise run docs:build`          | Build the docs site into `docs/public`; fails on warnings and broken links (CI)             |
 
-**Definition of done: `mise run check` passes.** It skips the slow real-PocketBase integration tests so the
-working loop stays fast; CI's `integration` job runs them on every pull request and on `main`. Before reporting
-a PR ready or merging it, that job must be green: in the desktop app, wait for its CI event after opening the PR
-(don't poll); in a terminal session, use `gh pr checks <pr> --watch`. Run `npm run test:int` locally when you
-change `src/sync/` or `backend/` and want the answer sooner.
+**Definition of done: `mise run check` passes**, plus `mise run check:full` when the change calls for it (below).
+`check` is the fast tier. The slow tier (`check:full`) adds the built-Storybook story check and the
+real-PocketBase integration tests; CI runs each of those on a pull request only when the PR touches its area,
+and the whole suite on `main`.
+
+**Run the full suite yourself when the change warrants it**, judged from what the commit contains, not only
+from what CI will pick up:
+
+- Sync engine, state, persistence, data model or backend (`src/sync/`, `src/state/`, `src/persistence/`,
+  `src/models/`, `backend/`): run `npm run test:int` locally before committing.
+- A story's play function added or changed, or `.storybook/`, `src/test/` touched: run
+  `npm run test:storybook-build` (production React behaves differently; see CONVERSION_SPEC.md rule 6).
+- Dependency upgrades, build or test config (`package-lock.json`, `vite.config.ts`, `mise.toml`, workflows):
+  run `mise run check:full`.
+- Debugging an issue that has taken many turns, or a failure you can't reproduce with `check`: run
+  `mise run check:full` locally rather than guessing; the slow tier may be what reproduces it.
+- When you can't run the slow tier locally (no browser, no Go), ask CI for it instead: put `[full ci]` in the
+  commit message or comment `/full-ci` on the pull request.
+
+**Pick a CI marker for every commit you push to `main` and every PR title** (a merge commit includes the PR
+title, so the title decides what `main` runs after the merge). Judge from the diff:
+
+- `[skip ci]`: only on direct commits to `main` that can't break anything: Markdown outside `docs/`, comments,
+  typos. Never on a PR branch (required checks would never report).
+- `[quick ci]`: small, low-risk changes: a copy or style tweak, a test-only change, a one-line fix outside
+  `src/sync/`, `src/state/`, `src/persistence/`, `src/models/` and `backend/`. Skips the slow tier and Chromatic.
+- No marker: the default for anything else. PRs run the slow checks for what they touch; `main` runs the full
+  suite and builds Chromatic when rendering code changed.
+- `[full ci]`: dependency upgrades, build or CI config, data-model or sync changes, or anything you aren't sure
+  about.
+- `[chromatic]`: when a PR changes how components look and the visual diff should be reviewed before merge.
+- When in doubt between two, pick the heavier one. Don't write a marker in a message unless you mean it: a
+  commit message that merely mentions `[chromatic]` triggers a build.
+
+Before reporting a PR ready or merging it, its CI must be green: in the desktop app, wait for its CI event after
+opening the PR (don't poll); in a terminal session, use `gh pr checks <pr> --watch`. When a test or stage is slow
+for what it catches, say so (job summaries and `mise run test:timings` show the slowest); see "Test tiers" in
+`docs/content/docs/developer-guide/commands.md`.
 
 ## Conventions
 

@@ -85,12 +85,12 @@ docs). Add the name to `Collection` in `src/state/diff.ts` first and let the typ
 
 ## Commands
 
-| Command            | When                                                                                                                                                        |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mise run check`   | Before reporting any task in this directory done — typecheck, unit/story tests, format, backend tests, typegen drift                                        |
-| `npm test`         | Unit tests (Vitest) for the pure modules (and every story)                                                                                                  |
-| `npm run test:int` | `test/*.int.test.ts` against a real PocketBase (~30–40 s); not in `check`, CI runs it on every PR — run it locally when you change the engine's server path |
-| `mise run typegen` | After any backend schema change (new migration) — regenerates `pb-types.ts`                                                                                 |
+| Command            | When                                                                                                                                                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run check`   | Before reporting any task in this directory done — typecheck, unit/story tests, format, backend tests, typegen drift                                                                                       |
+| `npm test`         | Unit tests (Vitest) for the pure modules (and every story)                                                                                                                                                 |
+| `npm run test:int` | `test/*.int.test.ts` against a real PocketBase (~30–40 s); slow tier (`check:full`), not in `check`; CI runs it on PRs touching `src/sync/` and friends — run it locally before committing any change here |
+| `mise run typegen` | After any backend schema change (new migration) — regenerates `pb-types.ts`                                                                                                                                |
 
 Integration tests (`test/pbServer.ts`) use the backend binary that the `integration` project's `globalSetup`
 (`test/globalSetup.ts` → `test/backendBinary.ts`) builds once per run, before any test file starts, so a cold

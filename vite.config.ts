@@ -54,6 +54,12 @@ export default defineConfig({
   },
 
   test: {
+    // With VITEST_TIMINGS_DIR set (CI, `mise run test:timings`), also write a JSON report per run for
+    // scripts/test-timings.mjs, which lists the slowest tests.
+    ...(process.env.VITEST_TIMINGS_DIR && {
+      reporters: ['default', 'json'],
+      outputFile: { json: path.join(process.env.VITEST_TIMINGS_DIR, `vitest-${process.pid}.json`) }
+    }),
     projects: [
       {
         extends: true,
