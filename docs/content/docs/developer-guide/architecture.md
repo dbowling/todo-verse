@@ -44,7 +44,7 @@ The store is built for a multi-device backend:
   the outbox, never synced. Each app shell injects a per-device store (`DeviceState`, a get/set of a JSON
   value): the sync `KeyValueStore` in PocketBase mode, localStorage in local mode, memory in Storybook. Focus
   is kept under `toverse.focus.v1.<userId>`, and falls back to All (written back) when its area is deleted or
-  demoted.
+  demoted. Which sidebar area groups are collapsed is kept the same way, under `toverse.areaGroups.v1.<userId>`.
 
 The full rules are in
 [DATA_MODEL.md](https://github.com/dbowling/todo-verse/blob/main/DATA_MODEL.md).

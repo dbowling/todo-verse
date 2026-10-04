@@ -23,6 +23,11 @@ export function focusKey(userId: string): string {
   return `toverse.focus.v1.${userId}`;
 }
 
+/** `toverse.areaGroups.v1.<userId>`: the ids of the sidebar area groups collapsed on this device (AF4). */
+export function areaGroupsKey(userId: string): string {
+  return `toverse.areaGroups.v1.${userId}`;
+}
+
 /** An in-memory `DeviceState`, for Storybook and unit tests. Clones on the way in and out like the real
  * stores do. */
 export function createMemoryDeviceState(initial: Record<string, unknown> = {}): DeviceState {
@@ -84,6 +89,31 @@ export async function saveStoredFocus(
     await state.set(focusKey(userId), focus);
   } catch (err) {
     console.warn('[focus] failed to save', err);
+  }
+}
+
+/** The collapsed area group ids stored for `userId` on this device (none when nothing valid was stored). */
+export async function loadCollapsedAreaGroups({
+  state,
+  userId
+}: DeviceStateValue): Promise<string[]> {
+  try {
+    const stored = await state.get<unknown>(areaGroupsKey(userId));
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Writes the collapsed area group ids under `userId`'s key. Best effort, like `saveStoredFocus`. */
+export async function saveCollapsedAreaGroups(
+  { state, userId }: DeviceStateValue,
+  collapsed: string[]
+): Promise<void> {
+  try {
+    await state.set(areaGroupsKey(userId), collapsed);
+  } catch (err) {
+    console.warn('[area-groups] failed to save', err);
   }
 }
 

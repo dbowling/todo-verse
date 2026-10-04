@@ -104,3 +104,65 @@
   font-size: rem(12px);
   color: rgba(0, 0, 0, 0.35);
 }
+
+/* AF4: an area group in the sidebar -- a heading (disclosure + name that opens the area view) with its
+   projects nested underneath. The nested rows are the same project rows as the plain list, indented. */
+.c-sidebar-nav__group-heading {
+  display: flex;
+  align-items: center;
+
+  &.is-active .c-sidebar-nav__group-link {
+    background: #e4e6e8;
+  }
+}
+
+.c-sidebar-nav__group-link {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.c-sidebar-nav__disclosure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: rem(20px);
+  height: rem(24px);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: rem(11px);
+  color: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+
+  &:hover {
+    color: rgba(0, 0, 0, 0.6);
+  }
+
+  & > span {
+    display: block;
+    transition: transform 0.12s ease-out;
+  }
+
+  &.is-collapsed > span {
+    transform: rotate(-90deg);
+  }
+}
+
+.c-sidebar-nav__area-group .c-sidebar-nav__item-wrap {
+  margin-left: rem(20px);
+}
+
+/* MOBILE_SPEC.md §5: touch targets. */
+@media (max-width: 767px) {
+  .c-sidebar-nav__disclosure {
+    width: rem(44px);
+    height: rem(44px);
+    margin-left: rem(-12px);
+  }
+
+  .c-sidebar-nav__area-group .c-sidebar-nav__item-wrap {
+    margin-left: rem(32px);
+  }
+}

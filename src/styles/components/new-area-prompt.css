@@ -1,0 +1,17 @@
+/* AF4: the "New Area" dialog body (`NewAreaPrompt`); its buttons reuse `.c-confirm__actions`/`__button`. */
+.c-new-area__input {
+  display: block;
+  width: 100%;
+  margin-bottom: rem(12px);
+  padding: rem(8px) rem(10px);
+  border: 1px solid #ddd;
+  border-radius: rem(4px);
+  font: inherit;
+  font-size: rem(16px);
+  color: var(--base-text-color);
+
+  &:focus {
+    outline: none;
+    border-color: hsla(216, 83%, 60%, 1);
+  }
+}

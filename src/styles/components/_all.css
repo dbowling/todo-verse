@@ -35,6 +35,7 @@
 @import 'settings';
 @import 'toast';
 @import 'confirm-prompt';
+@import 'new-area-prompt';
 @import 'view-switcher';
 @import 'kanban';
 @import 'matrix';

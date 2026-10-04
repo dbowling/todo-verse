@@ -4,9 +4,12 @@ import { resolveFocus } from '../models/focus';
 import { MemoryStore } from '../sync/storage/memory';
 import {
   createLocalStorageDeviceState,
+  areaGroupsKey,
   createMemoryDeviceState,
   focusKey,
+  loadCollapsedAreaGroups,
   loadStoredFocus,
+  saveCollapsedAreaGroups,
   saveStoredFocus,
   type DeviceState
 } from './deviceState';
@@ -75,6 +78,34 @@ describe('Focus persistence', () => {
     };
     expect(await loadStoredFocus({ state: broken, userId: 'u1' })).toBeUndefined();
     await expect(saveStoredFocus({ state: broken, userId: 'u1' }, 'all')).resolves.toBeUndefined();
+  });
+});
+
+describe('collapsed area groups (AF4)', () => {
+  it('lives under its own per-user key and round-trips', async () => {
+    expect(areaGroupsKey('u1')).toBe('toverse.areaGroups.v1.u1');
+    const state = createMemoryDeviceState();
+    const device = { state, userId: 'u1' };
+    expect(await loadCollapsedAreaGroups(device)).toEqual([]);
+    await saveCollapsedAreaGroups(device, [AREA_WORK_ID]);
+    expect(await loadCollapsedAreaGroups(device)).toEqual([AREA_WORK_ID]);
+    expect(await loadCollapsedAreaGroups({ state, userId: 'u2' })).toEqual([]);
+    expect(await state.get(focusKey('u1'))).toBeUndefined();
+  });
+
+  it('ignores a stored value that is not a list of ids, and a store that throws', async () => {
+    const odd = createMemoryDeviceState({ [areaGroupsKey('u1')]: { nope: true } });
+    expect(await loadCollapsedAreaGroups({ state: odd, userId: 'u1' })).toEqual([]);
+    const mixed = createMemoryDeviceState({ [areaGroupsKey('u1')]: ['a', 3, 'b'] });
+    expect(await loadCollapsedAreaGroups({ state: mixed, userId: 'u1' })).toEqual(['a', 'b']);
+    const broken: DeviceState = {
+      get: () => Promise.reject(new Error('boom')),
+      set: () => Promise.reject(new Error('boom'))
+    };
+    expect(await loadCollapsedAreaGroups({ state: broken, userId: 'u1' })).toEqual([]);
+    await expect(
+      saveCollapsedAreaGroups({ state: broken, userId: 'u1' }, [])
+    ).resolves.toBeUndefined();
   });
 });
 

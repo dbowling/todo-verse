@@ -9,3 +9,4 @@ export * from './LogbookView';
 export * from './TrashView';
 export * from './ProjectView';
 export * from './ViewOutlet';
+export * from './AreaView';

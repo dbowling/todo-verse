@@ -228,6 +228,67 @@ describe('reorderAreaProjects / REORDER_AREA_PROJECTS', () => {
       .map(p => p.id);
     expect(reducer(data, { type: 'REORDER_AREA_PROJECTS', areaId: 'g1', ids })).toBe(data);
   });
+
+  describe('keyless members (a tag merge, or a tag added on another device)', () => {
+    const keyless = () =>
+      dataOf({
+        tags: [tag('g1', 'Work', { isArea: true, areaOrder: 'a0' })],
+        projects: [
+          project('p1', 'a0', { tagIds: ['g1'], areaOrder: { g1: 'a0' } }),
+          project('p2', 'a1', { tagIds: ['g1'], areaOrder: { g1: 'a1' } }),
+          project('p3', 'a2', { tagIds: ['g1'] }),
+          project('p4', 'a3', { tagIds: ['g1'] })
+        ]
+      });
+
+    it('dragging a keyless project gives it a key and moves it in the same update', () => {
+      const before = keyless();
+      const after = reducer(before, {
+        type: 'REORDER_AREA_PROJECTS',
+        areaId: 'g1',
+        ids: ['p3', 'p1', 'p2', 'p4']
+      });
+      const order = after.projects
+        .filter(p => p.areaOrder.g1 !== undefined)
+        .map(p => ({ id: p.id, order: p.areaOrder.g1 }))
+        .sort(compareOrder)
+        .map(p => p.id);
+      expect(order).toEqual(['p3', 'p1', 'p2', 'p4']);
+      // p3 moved (one key) and p4 healed after the last key: two records, never p1 or p2.
+      expect(
+        diffThingsData(before, after)
+          .map(change => change.id)
+          .sort()
+      ).toEqual(['p3', 'p4']);
+    });
+
+    it('dragging a keyed project among keyless ones heals the keyless ones after the last key', () => {
+      const before = keyless();
+      const after = reducer(before, {
+        type: 'REORDER_AREA_PROJECTS',
+        areaId: 'g1',
+        ids: ['p2', 'p1', 'p3', 'p4']
+      });
+      expect(keyOf(after, 'p3', 'g1')! > keyOf(after, 'p2', 'g1')!).toBe(true);
+      expect(keyOf(after, 'p4', 'g1')! > keyOf(after, 'p3', 'g1')!).toBe(true);
+      expect(keyOf(after, 'p1', 'g1')! > keyOf(after, 'p2', 'g1')!).toBe(true);
+      expect(keyOf(after, 'p1', 'g1')! < keyOf(after, 'p3', 'g1')!).toBe(true);
+    });
+
+    it('a drop that changes no order still heals missing keys, and only those', () => {
+      const before = keyless();
+      const after = reducer(before, {
+        type: 'REORDER_AREA_PROJECTS',
+        areaId: 'g1',
+        ids: ['p1', 'p2', 'p3', 'p4']
+      });
+      expect(
+        diffThingsData(before, after)
+          .map(change => change.id)
+          .sort()
+      ).toEqual(['p3', 'p4']);
+    });
+  });
 });
 
 describe('a project gaining an area tag gets a key in the same update', () => {

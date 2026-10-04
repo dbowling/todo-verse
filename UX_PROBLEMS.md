@@ -12,6 +12,7 @@ with the commit or task that fixed them rather than deleting them.
 | UX-4 | Phone: sidebar unreachable while dragging           | Open                         | 2026-09-28, sidebar-dnd      |
 | UX-5 | A task made urgent in the matrix doesn't join Today | Open                         | 2026-09-28, matrix drops     |
 | UX-6 | Untagged items are invisible while focused          | Decided (AO21), built in AF6 | 2026-10-04, planning Epic AF |
+| UX-7 | The area view shows only a project's current to-dos | Open                         | 2026-10-04, building AF4     |
 
 ## UX-1: Today's tasks are listed again under Anytime
 
@@ -112,3 +113,23 @@ area. Auto-tag on capture (AO7) only covers items created while focused.
 **Decided.** The owner chose the hint on 2026-10-04 ([AREAS_AND_OKRS.md](AREAS_AND_OKRS.md), AO21). A focused Inbox
 shows a quiet line below the list, such as "3 to-dos without an area". Choosing it shows them, with an **Assign
 area** action. Nothing appears when there are none. Focus stays strict otherwise (AO6). Roadmap task AF6 builds it.
+
+## UX-7: The area view shows only a project's current to-dos
+
+**What happens.** In an area view each project lists the to-dos its own view calls current (the "anytime" list:
+not scheduled for later, not someday, not logged). A project whose to-dos are all scheduled for later or logged
+shows only its heading. The area view also has no tag chips in its header, and projects are not draggable in it
+(reorder them in the sidebar group).
+
+**Why.** [AREAS_AND_OKRS.md](AREAS_AND_OKRS.md) §3.2 says "each project with its to-dos, using the existing
+folders and headings" without saying which to-dos. The conservative reading is what Anytime shows for a project.
+Tag chips were left out because a filter chosen in another list would silently hide area items that always carry
+the area tag.
+
+**Ideas for refinement.**
+
+- Show "Show later items" and "Show logged items" disclosures under each project, as the project view has.
+- Add the tags filter to the area view, scoped to the area's own items.
+- Make the project headings sortable (one `areaOrder` key per drag) next to the sidebar.
+
+**Needs:** an owner decision on which of these the area view wants.

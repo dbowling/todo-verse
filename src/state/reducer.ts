@@ -733,12 +733,42 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
     }
 
     case 'REORDER_AREA_PROJECTS': {
-      const members = action.ids.flatMap(id => {
+      // AF4: `ids` is the group as the sidebar shows it. A project carrying the area tag with no
+      // `areaOrder[areaId]` entry (after a tag merge, or a tag another device added before it was promoted)
+      // is first given a key after the group's last one, in displayed order, so it can be dragged; that
+      // healing writes extra records only while keys are missing. A normal drag stays one record.
+      const keyed = new Map<string, string>();
+      const keyless: string[] = [];
+      for (const id of action.ids) {
         const project = data.projects.find(p => p.id === id);
-        const order = project?.areaOrder[action.areaId];
-        return order !== undefined ? [{ id, order }] : [];
-      });
-      const changes = new Map(reorderKeys(members).map(change => [change.id, change.order]));
+        if (!project) {
+          continue;
+        }
+        const order = project.areaOrder[action.areaId];
+        if (order !== undefined) {
+          keyed.set(id, order);
+        } else if (project.tagIds.includes(action.areaId)) {
+          keyless.push(id);
+        }
+      }
+      const healed = new Map<string, string>();
+      if (keyless.length > 0) {
+        const lastKey = areaGroup(data.projects, action.areaId).reduce<string | null>(
+          (max, item) => (max === null || item.order > max ? item.order : max),
+          null
+        );
+        keysBetween(lastKey, null, keyless.length).forEach((key, i) => {
+          healed.set(keyless[i], key);
+          keyed.set(keyless[i], key);
+        });
+      }
+      const members = action.ids.flatMap(id =>
+        keyed.has(id) ? [{ id, order: keyed.get(id)! }] : []
+      );
+      const changes = new Map(healed);
+      for (const change of reorderKeys(members)) {
+        changes.set(change.id, change.order);
+      }
       if (changes.size === 0) {
         return data;
       }

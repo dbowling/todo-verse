@@ -6,14 +6,9 @@ import {
   type DragEndEvent,
   type DragStartEvent
 } from '@dnd-kit/core';
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy
-} from '@dnd-kit/sortable';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { Project, View } from '../../models/types';
+import type { Project, Tag, View } from '../../models/types';
 import {
   isActive,
   isProjectShownInToday,
@@ -22,7 +17,8 @@ import {
   projectProgress
 } from '../../models/selectors';
 import { compareOrder } from '../../models/order';
-import { useFocus } from '../../focus';
+import { sidebarAreaGroups } from '../../models/areas';
+import { useAreaGroupCollapse, useFocus } from '../../focus';
 import { scopeToFocus } from '../../models/focus';
 import { useThings } from '../../state';
 import { useFlag } from '../../flags/useFlag';
@@ -31,6 +27,7 @@ import type { DndData, DropTarget } from '../../dnd';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
 import { FocusControl } from '../FocusControl';
+import { planReorder } from '../ItemsList/reorder';
 
 // Ports `../app/components/sidebar-nav.js` + `../app/templates/components/sidebar-nav.hbs`.
 //
@@ -43,10 +40,27 @@ import { FocusControl } from '../FocusControl';
 export interface SidebarNavProps {
   /** `@reorderItems` — defaults to `useThings().actions.reorderItems`. */
   reorderItems?: (ids: string[]) => void;
+  /** AF4: a drag inside one area group — defaults to `useThings().actions.reorderAreaProjects`. */
+  reorderAreaProjects?: (areaId: string, ids: string[]) => void;
 }
 
 const PROJECTS_CONTAINER_ID = 'sidebar-projects';
 const sidebarProjectDndId = (projectId: string) => `sidebar-project:${projectId}`;
+// AF4: a project with several areas appears once under each, so a row in an area group is keyed by its group
+// too and every dnd id stays unique. The no-area list keeps the plain id above.
+const areaProjectDndId = (areaId: string, projectId: string) =>
+  `sidebar-project:${areaId}:${projectId}`;
+
+/** The group the no-area list's rows belong to for `planReorder` (area groups use their area id). */
+const UNGROUPED = '';
+
+/** One sortable row of the projects section, in display order. */
+interface SidebarRow {
+  dndId: string;
+  projectId: string;
+  /** The area id, or `UNGROUPED` for the plain list. */
+  group: string;
+}
 
 function isProjectView(view: View, projectId: string): boolean {
   return typeof view === 'object' && 'project' in view && view.project === projectId;
@@ -160,16 +174,17 @@ function MatrixNavItem({
 
 interface SidebarNavProjectItemProps {
   project: Project & { progress: number };
+  dndId: string;
   active: boolean;
   onSelect: (view: View) => void;
 }
 
-function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectItemProps) {
+function SidebarNavProjectItem({ project, dndId, active, onSelect }: SidebarNavProjectItemProps) {
   const app = useAppDnd();
   const target: DropTarget = { type: 'project', projectId: project.id };
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } =
     useSortable({
-      id: sidebarProjectDndId(project.id),
+      id: dndId,
       data: {
         source: { itemId: project.id, itemKind: 'project', origin: 'sidebar' },
         target
@@ -218,8 +233,10 @@ function SidebarNavProjectItem({ project, active, onSelect }: SidebarNavProjectI
 }
 
 interface ReorderMonitorProps {
-  projectIds: string[];
-  reorderItems(ids: string[]): void;
+  rows: SidebarRow[];
+  /** A drag inside a group: `group` is `UNGROUPED` or an area id, `projectIds` that group's projects in
+   * their new order. A drop across groups never gets here (E5-style refusal, `planReorder`). */
+  onReorder(group: string, projectIds: string[]): void;
   onTouchDraggingChange(dragging: boolean): void;
 }
 
@@ -234,7 +251,7 @@ function sortableContainerIdOf(data: Record<string, unknown> | null | undefined)
 // See `ItemsList.tsx`'s `ReorderMonitor` for why this lives in its own component (`useDndMonitor` must
 // be a descendant of the `DndContext` it monitors, which `DndScope` provides as a *child* of
 // `SidebarNav`, not an ancestor of it).
-function ReorderMonitor({ projectIds, reorderItems, onTouchDraggingChange }: ReorderMonitorProps) {
+function ReorderMonitor({ rows, onReorder, onTouchDraggingChange }: ReorderMonitorProps) {
   useDndMonitor({
     onDragStart(event) {
       if (sortableContainerIdOf(event.active.data.current) !== PROJECTS_CONTAINER_ID) {
@@ -255,17 +272,27 @@ function ReorderMonitor({ projectIds, reorderItems, onTouchDraggingChange }: Reo
         return;
       }
 
-      const sortableIds = projectIds.map(sidebarProjectDndId);
-      const oldIndex = sortableIds.indexOf(String(active.id));
-      const newIndex = sortableIds.indexOf(String(over.id));
-      if (oldIndex === -1 || newIndex === -1) {
+      // A drop across a group boundary (another area, or the no-area list) is refused: nothing is written
+      // and the row snaps back. Inside a group only that group's rows are reordered.
+      const activeRow = rows.find(row => row.dndId === String(active.id));
+      const groupIds = new Map(rows.map(row => [row.dndId, row.group]));
+      const reordered = planReorder(
+        rows.map(row => row.dndId),
+        String(active.id),
+        String(over.id),
+        groupIds
+      );
+      if (!activeRow || !reordered) {
         return;
       }
 
       // `reorderItems` (and the existing story asserting against it) expects plain project ids, not the
-      // `sidebar-project:`-prefixed dnd ids — `arrayMove` runs on `projectIds` itself, only using the
-      // prefixed ids to find the from/to indexes.
-      reorderItems(arrayMove(projectIds, oldIndex, newIndex));
+      // `sidebar-project:`-prefixed dnd ids.
+      const projectIdOf = new Map(rows.map(row => [row.dndId, row.projectId]));
+      onReorder(
+        activeRow.group,
+        reordered.map(dndId => projectIdOf.get(dndId)!)
+      );
     },
     onDragCancel(event) {
       if (sortableContainerIdOf(event.active.data.current) !== PROJECTS_CONTAINER_ID) {
@@ -278,10 +305,56 @@ function ReorderMonitor({ projectIds, reorderItems, onTouchDraggingChange }: Reo
   return null;
 }
 
-export function SidebarNav({ reorderItems }: SidebarNavProps) {
+// AF4 (AREAS_AND_OKRS.md §3.2): an area's heading in the sidebar. The disclosure only collapses or expands the
+// group; choosing the name opens the area view. Not a drop target and not sortable (areas are reordered
+// in Settings → Areas, AF5).
+interface AreaGroupHeadingProps {
+  area: Tag;
+  active: boolean;
+  collapsed: boolean;
+  onToggle: () => void;
+  onSelect: (view: View) => void;
+}
+
+function AreaGroupHeading({ area, active, collapsed, onToggle, onSelect }: AreaGroupHeadingProps) {
+  const name = area.name || 'Untitled area';
+
+  return (
+    <div className={clsx('c-sidebar-nav__group-heading', { 'is-active': active })}>
+      <button
+        type="button"
+        className={clsx('c-sidebar-nav__disclosure', { 'is-collapsed': collapsed })}
+        aria-expanded={!collapsed}
+        aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${name}`}
+        data-testid={`area-group-toggle-${area.id}`}
+        onClick={onToggle}
+      >
+        <span aria-hidden="true">▾</span>
+      </button>
+
+      <a
+        href="#"
+        className="c-sidebar-nav__item c-sidebar-nav__group-link"
+        onClick={event => {
+          event.preventDefault();
+          onSelect({ area: area.id });
+        }}
+      >
+        <Icon name="tag" className="c-icon c-icon--tag c-icon--18" />
+
+        <div className="c-sidebar-nav__text">{name}</div>
+      </a>
+    </div>
+  );
+}
+
+export function SidebarNav({ reorderItems, reorderAreaProjects }: SidebarNavProps) {
   const { data, view, setView, actions, now } = useThings();
   const { focus } = useFocus();
+  const areaFocusOn = useFlag('area.focus');
+  const collapse = useAreaGroupCollapse();
   const doReorderItems = reorderItems ?? actions.reorderItems;
+  const doReorderAreaProjects = reorderAreaProjects ?? actions.reorderAreaProjects;
 
   // `MOBILE_SPEC.md` §5.4: during a touch drag the sidebar gets `touch-action: none` so the page
   // doesn't scroll while dragging.
@@ -305,11 +378,51 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
       data
     ).length;
 
-  const activeProjects = data.projects
-    .filter(project => isActive(project, now))
-    .slice()
-    .sort(compareOrder)
-    .map(project => ({ ...project, progress: projectProgress(project, data) }));
+  const withProgress = (project: Project) => ({
+    ...project,
+    progress: projectProgress(project, data)
+  });
+
+  // AF4: with `area.focus` on and at least one area, the projects are grouped by area (§3.2) and the
+  // no-area ones follow as a plain list. Otherwise it is today's single `order`-sorted list.
+  const grouping = areaFocusOn ? sidebarAreaGroups(data, focus, now) : null;
+  const isGrouped = !!grouping && grouping.groups.length > 0;
+
+  const activeProjects = (
+    isGrouped
+      ? grouping.ungrouped
+      : data.projects
+          .filter(project => isActive(project, now))
+          .slice()
+          .sort(compareOrder)
+  ).map(withProgress);
+
+  const rows: SidebarRow[] = [
+    ...(isGrouped
+      ? grouping.groups.flatMap(({ area, projects }) =>
+          collapse.isCollapsed(area.id)
+            ? []
+            : projects.map(project => ({
+                dndId: areaProjectDndId(area.id, project.id),
+                projectId: project.id,
+                group: area.id
+              }))
+        )
+      : []),
+    ...activeProjects.map(project => ({
+      dndId: sidebarProjectDndId(project.id),
+      projectId: project.id,
+      group: UNGROUPED
+    }))
+  ];
+
+  function handleReorder(group: string, projectIds: string[]) {
+    if (group === UNGROUPED) {
+      doReorderItems(projectIds);
+    } else {
+      doReorderAreaProjects(group, projectIds);
+    }
+  }
 
   return (
     <div className={clsx('c-sidebar-nav', isTouchDragging && 'is-touch-dragging')}>
@@ -372,25 +485,62 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
 
       <DndScope>
         <ReorderMonitor
-          projectIds={activeProjects.map(project => project.id)}
-          reorderItems={doReorderItems}
+          rows={rows}
+          onReorder={handleReorder}
           onTouchDraggingChange={setIsTouchDragging}
         />
         <SortableContext
           id={PROJECTS_CONTAINER_ID}
-          items={activeProjects.map(project => sidebarProjectDndId(project.id))}
+          items={rows.map(row => row.dndId)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="c-sidebar-nav__section">
-            {activeProjects.map(project => (
-              <SidebarNavProjectItem
-                key={project.id}
-                project={project}
-                active={isProjectView(view, project.id)}
-                onSelect={setView}
-              />
-            ))}
-          </div>
+          {isGrouped &&
+            grouping.groups.map(({ area, projects }) => {
+              const collapsed = collapse.isCollapsed(area.id);
+
+              return (
+                <div
+                  className="c-sidebar-nav__section c-sidebar-nav__area-group"
+                  key={area.id}
+                  data-testid={`area-group-${area.id}`}
+                >
+                  <AreaGroupHeading
+                    area={area}
+                    active={typeof view === 'object' && 'area' in view && view.area === area.id}
+                    collapsed={collapsed}
+                    onToggle={() => collapse.toggle(area.id)}
+                    onSelect={setView}
+                  />
+
+                  {!collapsed &&
+                    projects
+                      .map(withProgress)
+                      .map(project => (
+                        <SidebarNavProjectItem
+                          key={project.id}
+                          project={project}
+                          dndId={areaProjectDndId(area.id, project.id)}
+                          active={isProjectView(view, project.id)}
+                          onSelect={setView}
+                        />
+                      ))}
+                </div>
+              );
+            })}
+
+          {(!isGrouped || activeProjects.length > 0) && (
+            <div className="c-sidebar-nav__section">
+              {activeProjects.map(project => (
+                <SidebarNavProjectItem
+                  key={project.id}
+                  project={project}
+                  dndId={sidebarProjectDndId(project.id)}
+                  active={isProjectView(view, project.id)}
+                  onSelect={setView}
+                />
+              ))}
+            </div>
+          )}
         </SortableContext>
       </DndScope>
     </div>

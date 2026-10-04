@@ -16,6 +16,7 @@ import {
 import type { Status, Task, When } from '../../models/types';
 import type { MoveToColumnPosition, MoveToColumnTarget } from '../../state/reducer';
 import { useItemSelector, useModal, useTaskEditor, useThings, useToast } from '../../state';
+import { useFlag } from '../../flags/useFlag';
 import { useFocusShortcuts } from '../../focus';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useGuardedKeyboard } from '../../hooks/useGuardedKeyboard';
@@ -38,6 +39,8 @@ import { ViewSwitcherSlot } from '../Views/ViewSwitcherSlot';
 import { SettingsContent } from '../Settings';
 import { Toast } from '../Toast';
 import { ConfirmPrompt } from '../ConfirmPrompt';
+import { NewAreaPrompt } from '../NewAreaPrompt';
+import { NewListMenu } from '../NewListMenu';
 import {
   CommitDeadlinePrompt,
   uncommitDisplayName,
@@ -161,6 +164,7 @@ export function AppContainer({
   const { compact } = useLayout();
   const toggleListMode = useToggleListMode();
   const commitments = useCommitments();
+  const areaFocusOn = useFlag('area.focus');
   const askUncommit = useAskUncommit();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -436,6 +440,23 @@ export function AppContainer({
   // same `openModal`/`ModalDialog` every other dialog uses — a centered modal on desktop, a full-height
   // `Sheet` on compact (`ModalDialog.tsx`'s existing responsive split) — rather than a new presentation
   // built just for Settings. Sections: see `SettingsContent` (PREFERENCES.md §3.1).
+  // AF4 (§3.5): "New Area" asks for a name and creates the area (a tag that is an area, keyed last). A name
+  // that matches an existing tag promotes that tag instead (`createArea`). Empty cancels.
+  function openNewAreaPrompt() {
+    openModal({
+      title: 'New Area',
+      body: (
+        <NewAreaPrompt
+          onCreate={name => {
+            actions.createArea(name);
+            closeModal();
+          }}
+          onCancel={closeModal}
+        />
+      )
+    });
+  }
+
   function openSettings() {
     openModal({
       title: 'Settings',
@@ -576,15 +597,20 @@ export function AppContainer({
 
       <div className="l-container__footer">
         <div className="c-sidebar-actions">
-          <div
-            className="c-sidebar-actions__item"
-            title="Create a new list"
-            onClick={() => doCreateProject()}
-          >
-            <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
+          {areaFocusOn ? (
+            // AF4: with `area.focus` on the action is a menu, New Project and New Area.
+            <NewListMenu onNewProject={() => doCreateProject()} onNewArea={openNewAreaPrompt} />
+          ) : (
+            <div
+              className="c-sidebar-actions__item"
+              title="Create a new list"
+              onClick={() => doCreateProject()}
+            >
+              <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
 
-            <div className="c-sidebar-actions__text">New Project</div>
-          </div>
+              <div className="c-sidebar-actions__text">New Project</div>
+            </div>
+          )}
 
           <div
             className="c-sidebar-actions__item c-sidebar-actions__item--icon-only"

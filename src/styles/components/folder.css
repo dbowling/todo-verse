@@ -35,6 +35,11 @@
   font-weight: var(--semi-bold);
   text-transform: capitalize;
   padding: 0 rem(6px);
+
+  /* AF4: an area view's title is the area's own name, so it is not capitalized. */
+  &.is-literal {
+    text-transform: none;
+  }
 }
 
 .c-folder__group {
