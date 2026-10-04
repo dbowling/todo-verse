@@ -1,34 +1,52 @@
 name: 'Chromatic Publish'
 
-# Only PRs that can change what Storybook renders: code and Storybook config, plus
-# edits to this workflow itself so a trigger or step change is exercised before merge.
-# Pushes to main publish the accepted baselines for the same set of files.
+# Chromatic bills per snapshot, so builds run only when asked for, never automatically:
+#   - Manual run: **Run workflow** in GitHub Actions, on the branch you pick.
+#   - Commit message: push a commit whose message contains `[chromatic]` (only the push's latest commit is
+#     checked). Works on any branch, main included.
+#   - PR comment: comment `/chromatic` on a pull request. Only the repo owner, members and collaborators can
+#     trigger it, since the build runs the PR's code with the Chromatic token. GitHub runs comment-triggered
+#     workflows from the copy of this file on the default branch, so changes to this trigger only take effect
+#     once merged to main.
+# Baselines: merges keep the PR branch's history, so builds after a merge find the baselines accepted on the
+# PR; main doesn't need its own build.
 on:
-  pull_request:
-    paths: &chromatic-paths
-      - '**/*.ts'
-      - '**/*.tsx'
-      - '**/*.mts'
-      - '**/*.cts'
-      - '**/*.js'
-      - '**/*.mjs'
-      - '**/*.cjs'
-      - '.storybook/**'
-      - '.github/workflows/chromatic.yml'
+  workflow_dispatch:
   push:
-    branches: [main]
-    paths: *chromatic-paths
+  issue_comment:
+    types: [created]
 
 jobs:
   chromatic:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[chromatic]')) ||
+      (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        startsWith(github.event.comment.body, '/chromatic') &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     steps:
+      # A comment event runs on the default branch: look up the PR's head commit and branch to build instead,
+      # and react to the comment so the commenter knows the build started.
+      - name: Resolve PR head
+        id: pr
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api repos/${{ github.repository }}/pulls/${{ github.event.issue.number }} \
+            --jq '"sha=\(.head.sha)\nbranch=\(.head.ref)"' >> "$GITHUB_OUTPUT"
+          gh api -X POST repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions \
+            -f content=rocket > /dev/null
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          # Build the PR head, not GitHub's synthetic merge commit, so Chromatic
-          # attributes the build to the right branch and commit.
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          ref: ${{ steps.pr.outputs.sha || github.ref }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -38,3 +56,5 @@ jobs:
         with:
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
           token: ${{ secrets.GITHUB_TOKEN }}
+          # Comment builds check out a detached commit; name the branch so Chromatic links the build to the PR.
+          branchName: ${{ steps.pr.outputs.branch || github.ref_name }}

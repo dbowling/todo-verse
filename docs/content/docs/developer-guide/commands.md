@@ -38,6 +38,17 @@ The [Check workflow](https://github.com/dbowling/todo-verse/blob/main/.github/wo
 Actions), so pushes to a branch without a pull request stay fast. Make `integration` a required status check
 on `main` so a pull request can't merge while it's failing.
 
+Chromatic bills per snapshot, so the
+[Chromatic workflow](https://github.com/dbowling/todo-verse/blob/main/.github/workflows/chromatic.yml) never
+publishes on its own. Ask for a build in one of three ways:
+
+- **Run workflow** on the Chromatic Publish workflow in GitHub Actions, picking the branch.
+- Push a commit whose message contains `[chromatic]` (only the latest commit of the push counts).
+- Comment `/chromatic` on a pull request (owner, members and collaborators only). The workflow reacts with 🚀
+  and builds the pull request's head commit.
+
+Run `npm run test:storybook-build` locally first: it catches the story errors Chromatic would, for free.
+
 ## Backend
 
 | Command            | What it does                                            |
