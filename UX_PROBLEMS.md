@@ -4,14 +4,14 @@ Known user-experience problems waiting for refinement. Each entry says what happ
 can be picked up later as a roadmap task. Add new problems at the end with the next number; mark resolved ones
 with the commit or task that fixed them rather than deleting them.
 
-| #    | Problem                                             | Status | Found                        |
-| ---- | --------------------------------------------------- | ------ | ---------------------------- |
-| UX-1 | Today's tasks are listed again under Anytime        | Open   | 2026-09-27, planning Epic K  |
-| UX-2 | "Delegate" in a personal app                        | Open   | 2026-09-27, planning Epic E  |
-| UX-3 | No keyboard drag onto sidebar and tag targets       | Open   | 2026-09-28, sidebar-dnd      |
-| UX-4 | Phone: sidebar unreachable while dragging           | Open   | 2026-09-28, sidebar-dnd      |
-| UX-5 | A task made urgent in the matrix doesn't join Today | Open   | 2026-09-28, matrix drops     |
-| UX-6 | Untagged items are invisible while focused          | Open   | 2026-10-04, planning Epic AF |
+| #    | Problem                                             | Status                       | Found                        |
+| ---- | --------------------------------------------------- | ---------------------------- | ---------------------------- |
+| UX-1 | Today's tasks are listed again under Anytime        | Open                         | 2026-09-27, planning Epic K  |
+| UX-2 | "Delegate" in a personal app                        | Open                         | 2026-09-27, planning Epic E  |
+| UX-3 | No keyboard drag onto sidebar and tag targets       | Open                         | 2026-09-28, sidebar-dnd      |
+| UX-4 | Phone: sidebar unreachable while dragging           | Open                         | 2026-09-28, sidebar-dnd      |
+| UX-5 | A task made urgent in the matrix doesn't join Today | Open                         | 2026-09-28, matrix drops     |
+| UX-6 | Untagged items are invisible while focused          | Decided (AO21), built in AF6 | 2026-10-04, planning Epic AF |
 
 ## UX-1: Today's tasks are listed again under Anytime
 
@@ -109,4 +109,6 @@ area. Auto-tag on capture (AO7) only covers items created while focused.
 - A one-line hint at the bottom of a focused Inbox when untagged items exist, with a link to see them.
 - An "Assign area" quick action for untagged items.
 
-**Needs:** an owner decision, then a small task after AF6.
+**Decided.** The owner chose the hint on 2026-10-04 ([AREAS_AND_OKRS.md](AREAS_AND_OKRS.md), AO21). A focused Inbox
+shows a quiet line below the list, such as "3 to-dos without an area". Choosing it shows them, with an **Assign
+area** action. Nothing appears when there are none. Focus stays strict otherwise (AO6). Roadmap task AF6 builds it.

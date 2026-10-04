@@ -77,7 +77,8 @@ Both the to-do and project editors have a **Supports** field. Pick a key result 
 - From a to-do, one click takes you to the key result and the objective it supports.
 - From an objective, you see the linked to-dos and projects, grouped by key result.
 - A key result of the kind **Progress from linked work** follows how much of its linked work is done.
-- A to-do inside a linked project counts through that project, so it's never counted twice.
+- A to-do inside a linked project counts through that project, so it's never counted twice. A to-do with its own link to a different key result counts toward that one only.
+- If a to-do already supports a different key result, Toverse asks which one to keep when you move it into the project.
 
 > [!TIP]
 > Switching Objectives off only hides the screens. Your objectives, key results and links are kept and come back when you
