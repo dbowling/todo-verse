@@ -6,6 +6,9 @@
 #     runs on a pull request only when it touches what that check covers (the `changes` job), or for the full
 #     suite: pushes to main, manual runs (**Run workflow**), a PR whose latest commit message contains
 #     `[full ci]`, or a `/full-ci` comment on a PR (full-ci.yml starts a manual run on the PR's branch).
+#   - Commit-message markers (the latest commit of a push or PR; a merge commit carries the PR title):
+#     `[quick ci]` runs the fast tier only, `[full ci]` the full suite, and `[skip ci]` (GitHub built-in)
+#     skips every workflow. CLAUDE.md says when to use which.
 #
 # Keeping Actions minutes down:
 #   - Branch pushes don't trigger a run of their own, only through their pull request, so a commit on a PR
@@ -42,14 +45,25 @@ jobs:
           # exactly the PR's change, and its second parent is the PR's latest commit.
           fetch-depth: 2
       - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          # Push events carry the latest commit's message; a pull request's is read from HEAD^2 below.
+          PUSH_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          if [ "${{ github.event_name }}" != 'pull_request' ]; then
-            echo 'Not a pull request: running the full suite.'
-            printf '%s=true\n' code docs storybook-build integration >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = 'pull_request' ]; then
+            message=$(git log -1 --format=%B HEAD^2)
+          else
+            message=$PUSH_MESSAGE
+          fi
+          marker() { grep -qiF "$1" <<< "$message"; }
+          if marker '[quick ci]'; then
+            # Fast tier only: the author judged the change small and low-risk.
+            echo 'Latest commit asks for [quick ci]: fast tier only.'
+            printf '%s\n' code=true docs=true storybook-build=false integration=false | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git log -1 --format=%B HEAD^2 | grep -qiF '[full ci]'; then
-            echo 'Latest commit asks for [full ci]: running the full suite.'
+          if [ "$EVENT" != 'pull_request' ] || marker '[full ci]'; then
+            echo 'Main, a manual run or [full ci]: running the full suite.'
             printf '%s=true\n' code docs storybook-build integration >> "$GITHUB_OUTPUT"
             exit 0
           fi

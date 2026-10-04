@@ -83,6 +83,21 @@ from what CI will pick up:
 - When you can't run the slow tier locally (no browser, no Go), ask CI for it instead: put `[full ci]` in the
   commit message or comment `/full-ci` on the pull request.
 
+**Pick a CI marker for every commit you push to `main` and every PR title** (a merge commit includes the PR
+title, so the title decides what `main` runs after the merge). Judge from the diff:
+
+- `[skip ci]`: only on direct commits to `main` that can't break anything: Markdown outside `docs/`, comments,
+  typos. Never on a PR branch (required checks would never report).
+- `[quick ci]`: small, low-risk changes: a copy or style tweak, a test-only change, a one-line fix outside
+  `src/sync/`, `src/state/`, `src/persistence/`, `src/models/` and `backend/`. Skips the slow tier and Chromatic.
+- No marker: the default for anything else. PRs run the slow checks for what they touch; `main` runs the full
+  suite and builds Chromatic when rendering code changed.
+- `[full ci]`: dependency upgrades, build or CI config, data-model or sync changes, or anything you aren't sure
+  about.
+- `[chromatic]`: when a PR changes how components look and the visual diff should be reviewed before merge.
+- When in doubt between two, pick the heavier one. Don't write a marker in a message unless you mean it: a
+  commit message that merely mentions `[chromatic]` triggers a build.
+
 Before reporting a PR ready or merging it, its CI must be green: in the desktop app, wait for its CI event after
 opening the PR (don't poll); in a terminal session, use `gh pr checks <pr> --watch`. When a test or stage is slow
 for what it catches, say so (job summaries and `mise run test:timings` show the slowest); see "Test tiers" in

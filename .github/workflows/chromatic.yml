@@ -1,17 +1,20 @@
 name: 'Chromatic Publish'
 
-# Chromatic bills per snapshot, so builds run only when asked for, never automatically:
+# Chromatic bills per snapshot, so builds run only when they can matter:
+#   - Main: a push to main builds automatically when it changes something that can affect what a story renders
+#     (src/ apart from tests, the sync engine and Markdown; .storybook/; public/; the lockfile; Vite/PostCSS
+#     config; this file). Main builds auto-accept their changes as the new baselines, so nobody has to approve
+#     them; PR builds are where changes get reviewed. `[quick ci]` or `[skip ci]` in the commit message skips
+#     the build (`[skip ci]` skips every workflow; GitHub handles it).
 #   - Manual run: **Run workflow** in GitHub Actions, on the branch you pick.
 #   - Commit message: push a commit whose message contains `[chromatic]` (only the push's latest commit is
-#     checked). Works on any branch, main included.
+#     checked). Works on any branch.
 #   - PR comment: comment `/chromatic` on a pull request. Only the repo owner, members and collaborators can
 #     trigger it, since the build runs the PR's code with the Chromatic token. GitHub runs comment-triggered
 #     workflows from the copy of this file on the default branch, so changes to this trigger only take effect
 #     once merged to main.
 #   - Workflow edits: a pull request that changes this file builds automatically, so a broken trigger or step
 #     shows up before merge.
-# Baselines: merges keep the PR branch's history, so builds after a merge find the baselines accepted on the
-# PR; main doesn't need its own build.
 on:
   workflow_dispatch:
   push:
@@ -27,6 +30,8 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'pull_request' ||
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[chromatic]')) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        !contains(github.event.head_commit.message, '[quick ci]')) ||
       (github.event_name == 'issue_comment' &&
         github.event.issue.pull_request &&
         startsWith(github.event.comment.body, '/chromatic') &&
@@ -60,15 +65,42 @@ jobs:
           # PR builds use the head commit, not GitHub's synthetic merge commit, so Chromatic attributes the
           # build to the right branch and commit.
           ref: ${{ steps.pr.outputs.sha || github.event.pull_request.head.sha || github.ref }}
-      - uses: actions/setup-node@v6
+      # An automatic main build (no `[chromatic]` asking for it) only goes ahead when the push changed
+      # something a story can render. The job still starts on every main push; this keeps it to seconds.
+      - name: Decide
+        id: decide
+        env:
+          AUTOMATIC: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[chromatic]') }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$AUTOMATIC" != 'true' ]; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BEFORE" HEAD 2>/dev/null || git ls-files)
+          echo "$files"
+          render='^(src/|\.storybook/|public/|index\.html$|package-lock\.json$|vite\.config\.ts$|postcss\.config\.cjs$|\.github/workflows/chromatic\.yml$)'
+          ignore='(\.test\.tsx?$|\.md$|^src/sync/)'
+          if grep -E "$render" <<< "$files" | grep -qvE "$ignore"; then
+            echo 'build=true' | tee -a "$GITHUB_OUTPUT"
+          else
+            echo 'Nothing a story renders changed: skipping the build.'
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.decide.outputs.build == 'true'
+        uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: 'npm'
-      - run: npm ci
-      - uses: chromaui/action@latest
+      - if: steps.decide.outputs.build == 'true'
+        run: npm ci
+      - if: steps.decide.outputs.build == 'true'
+        uses: chromaui/action@latest
         with:
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
           token: ${{ secrets.GITHUB_TOKEN }}
           # PR and comment builds check out a detached commit; name the branch so Chromatic links the build to
           # the PR.
           branchName: ${{ steps.pr.outputs.branch || github.head_ref || github.ref_name }}
+          # Main is the source of truth for baselines: accept its changes automatically.
+          autoAcceptChanges: 'main'

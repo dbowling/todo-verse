@@ -70,7 +70,25 @@ request in any of these ways:
   🚀 and starts a manual run on the pull request's branch; its checks appear on the pull request.
 - **Run workflow** on the Check workflow in GitHub Actions, picking the branch.
 
-Pushes to `main` always run the full suite. To save Actions minutes:
+Pushes to `main` run the full suite unless the commit says otherwise.
+
+### Commit-message markers
+
+The latest commit's message (for a push or a pull request) can set how much CI runs. A merged pull request's
+merge commit includes the PR title, so a marker in the title decides what `main` runs after the merge.
+
+| Marker        | Effect                                                                                 | Use for                                                                         |
+| ------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `[skip ci]`   | No workflows at all (built into GitHub)                                                | Direct commits to `main` that can't break anything: typos in Markdown, comments |
+| `[quick ci]`  | Fast tier only: no slow tier, no Chromatic                                             | Small, low-risk changes                                                         |
+| _(none)_      | Fast tier plus the slow checks the change touches (pull requests); full suite (`main`) | Most changes                                                                    |
+| `[full ci]`   | Full suite                                                                             | Risky changes, or when you want certainty                                       |
+| `[chromatic]` | A Chromatic build, on any branch                                                       | Reviewing visual changes on a pull request                                      |
+
+Don't use `[skip ci]` on a pull request branch: required checks would never report, and the pull request can't
+merge until a later push runs them.
+
+To save Actions minutes:
 
 - Pushes to a branch don't run it on their own, only through the branch's pull request, so each commit runs
   once. For a branch without a pull request, use **Run workflow**.
@@ -82,16 +100,19 @@ Make `integration` a required status check on `main` so a pull request can't mer
 skipped because nothing relevant changed counts as passing.
 
 Chromatic bills per snapshot, so the
-[Chromatic workflow](https://github.com/dbowling/todo-verse/blob/main/.github/workflows/chromatic.yml) never
-publishes on its own. Ask for a build in one of three ways:
+[Chromatic workflow](https://github.com/dbowling/todo-verse/blob/main/.github/workflows/chromatic.yml) builds
+only when it can matter:
 
-- **Run workflow** on the Chromatic Publish workflow in GitHub Actions, picking the branch.
-- Push a commit whose message contains `[chromatic]` (only the latest commit of the push counts).
-- Comment `/chromatic` on a pull request (owner, members and collaborators only). The workflow reacts with 🚀
-  and builds the pull request's head commit.
-
-A pull request that edits the Chromatic workflow itself also builds automatically, so a broken change to it
-shows up before merge.
+- **On `main`, automatically**, when a push changes something a story can render: `src/` (apart from tests,
+  `src/sync/` and Markdown), `.storybook/`, `public/`, `index.html`, the lockfile, Vite or PostCSS config, or the
+  workflow. Main builds accept their changes as the new baselines automatically (`autoAcceptChanges`), so
+  nobody has to approve them. `[quick ci]` or `[skip ci]` skips the build.
+- **On a pull request, when asked**: **Run workflow** on the branch, a commit whose message contains
+  `[chromatic]`, or a `/chromatic` comment (owner, members and collaborators only; the workflow reacts with 🚀
+  and builds the pull request's head commit). Changes on a pull request build are reviewed in Chromatic as
+  usual.
+- A pull request that edits the Chromatic workflow itself builds automatically, so a broken change to it shows
+  up before merge.
 
 Run `npm run test:storybook-build` locally first: it catches the story errors Chromatic would, for free.
 
