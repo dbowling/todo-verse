@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import type { FlagKey } from '../../flags/registry';
 import { fade } from '../../motion';
@@ -33,6 +34,10 @@ export interface WaysOfWorkingProps {
   /** Replaces the whole section with this message instead of any cards — local mode (`VITE_SYNC=local`,
    * F8), where there's no account to hold an override at all. `flags`/handlers are ignored. */
   unavailableReason?: string;
+  /** A feature's own settings, rendered under its card's switch while that flag's `value` is true
+   * (PREFERENCES.md PR8, PR9: hidden, never cleared, when off). Not disabled by `disabled`: preferences
+   * work offline. */
+  settings?: Partial<Record<FlagKey, ReactNode>>;
 }
 
 export function WaysOfWorking({
@@ -42,7 +47,8 @@ export function WaysOfWorking({
   disabled,
   disabledReason,
   errors,
-  unavailableReason
+  unavailableReason,
+  settings
 }: WaysOfWorkingProps) {
   return (
     <section className="c-ways-of-working">
@@ -70,27 +76,33 @@ export function WaysOfWorking({
                   exit="exit"
                   data-testid={`ways-of-working-card-${flag.key}`}
                 >
-                  <div className="c-ways-of-working__card-text">
-                    <div className="c-ways-of-working__title">{flag.title}</div>
-                    <p className="c-ways-of-working__details">{flag.details}</p>
+                  <div className="c-ways-of-working__card-body">
+                    <div className="c-ways-of-working__card-text">
+                      <div className="c-ways-of-working__title">{flag.title}</div>
+                      <p className="c-ways-of-working__details">{flag.details}</p>
 
-                    {errors?.[flag.key] && (
-                      <p className="c-ways-of-working__error" role="alert">
-                        {errors[flag.key]}
-                      </p>
-                    )}
+                      {errors?.[flag.key] && (
+                        <p className="c-ways-of-working__error" role="alert">
+                          {errors[flag.key]}
+                        </p>
+                      )}
 
-                    {flag.hasOverride ? (
-                      <button
-                        type="button"
-                        className="c-ways-of-working__use-default"
-                        onClick={() => onUseDefault(flag.key)}
-                        disabled={disabled}
-                      >
-                        Use default
-                      </button>
-                    ) : (
-                      <span className="c-ways-of-working__default-hint">Default</span>
+                      {flag.hasOverride ? (
+                        <button
+                          type="button"
+                          className="c-ways-of-working__use-default"
+                          onClick={() => onUseDefault(flag.key)}
+                          disabled={disabled}
+                        >
+                          Use default
+                        </button>
+                      ) : (
+                        <span className="c-ways-of-working__default-hint">Default</span>
+                      )}
+                    </div>
+
+                    {flag.value && settings?.[flag.key] && (
+                      <div className="c-ways-of-working__settings">{settings[flag.key]}</div>
                     )}
                   </div>
 

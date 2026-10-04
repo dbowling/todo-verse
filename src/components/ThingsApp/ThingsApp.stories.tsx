@@ -67,7 +67,7 @@ export const Project: Story = {
 // Regression check for the bug where `useWaysOfWorking` (via `useFlagsControl`) threw
 // "useFlagsControl must be used within a <FlagsRoot>" in Storybook — `.storybook/preview.tsx`'s flags
 // decorator now supplies a `FlagsControlContext` of its own (see its `makeFlagsControlContextValue`).
-// Opening Settings and reaching "Ways of working" is enough to exercise that hook; in Storybook
+// Opening Settings and switching to "Ways of working" is enough to exercise that hook; in Storybook
 // `useSyncStatus()` is null (no `SyncContext`), so it renders the "needs an account" message rather than
 // any flag cards (FEATURE_FLAGS.md §6, `useWaysOfWorking.ts`'s `unavailable`).
 export const SettingsWaysOfWorking: Story = {
@@ -77,6 +77,9 @@ export const SettingsWaysOfWorking: Story = {
 
     const settingsButton = await canvas.findByRole('button', { name: 'Settings' });
     settingsButton.click();
+
+    // Settings opens on General (PREFERENCES.md §3.1); go to Ways of working.
+    (await body.findByRole('button', { name: 'Ways of working' })).click();
 
     expect(
       await body.findByText(

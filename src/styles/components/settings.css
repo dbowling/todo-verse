@@ -191,3 +191,71 @@
     transition: transform 0.15s ease;
   }
 }
+
+/* Card body: the text block plus, while the feature is on, its own settings (PREFERENCES.md PR8). */
+.c-ways-of-working__card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.c-ways-of-working__settings {
+  margin-top: rem(12px);
+  padding-top: rem(12px);
+  border-top: 1px solid #eee;
+}
+
+/* Preference controls shared by General, the Matrix card and Account (roadmap P1). */
+.c-settings__field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: rem(6px);
+}
+
+.c-settings__label {
+  color: #333;
+  font-size: rem(14px);
+  font-weight: var(--semi-bold);
+}
+
+.c-settings__select {
+  min-height: var(--touch-target);
+  padding: 0 rem(10px);
+  border: 1px solid #ddd;
+  border-radius: rem(6px);
+  background: #fff;
+  color: #333;
+  font-size: rem(15px);
+}
+
+.c-settings__hint {
+  margin: 0;
+  color: #777;
+  font-size: rem(13px);
+}
+
+.c-account-settings__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: rem(10px);
+}
+
+.c-settings__button {
+  min-height: var(--touch-target);
+  padding: rem(6px) rem(16px);
+  border: 1px solid #ddd;
+  border-radius: rem(6px);
+  background: #fff;
+  color: #333;
+  font-size: rem(15px);
+  cursor: pointer;
+
+  &:hover {
+    background: #f4f4f4;
+  }
+}
+
+.c-settings__button--danger {
+  color: #c0392b;
+}
