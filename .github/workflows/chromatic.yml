@@ -8,11 +8,16 @@ name: 'Chromatic Publish'
 #     trigger it, since the build runs the PR's code with the Chromatic token. GitHub runs comment-triggered
 #     workflows from the copy of this file on the default branch, so changes to this trigger only take effect
 #     once merged to main.
+#   - Workflow edits: a pull request that changes this file builds automatically, so a broken trigger or step
+#     shows up before merge.
 # Baselines: merges keep the PR branch's history, so builds after a merge find the baselines accepted on the
 # PR; main doesn't need its own build.
 on:
   workflow_dispatch:
   push:
+  pull_request:
+    paths:
+      - '.github/workflows/chromatic.yml'
   issue_comment:
     types: [created]
 
@@ -20,6 +25,7 @@ jobs:
   chromatic:
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request' ||
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[chromatic]')) ||
       (github.event_name == 'issue_comment' &&
         github.event.issue.pull_request &&
@@ -46,7 +52,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          ref: ${{ steps.pr.outputs.sha || github.ref }}
+          # PR builds use the head commit, not GitHub's synthetic merge commit, so Chromatic attributes the
+          # build to the right branch and commit.
+          ref: ${{ steps.pr.outputs.sha || github.event.pull_request.head.sha || github.ref }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -56,5 +64,6 @@ jobs:
         with:
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
           token: ${{ secrets.GITHUB_TOKEN }}
-          # Comment builds check out a detached commit; name the branch so Chromatic links the build to the PR.
-          branchName: ${{ steps.pr.outputs.branch || github.ref_name }}
+          # PR and comment builds check out a detached commit; name the branch so Chromatic links the build to
+          # the PR.
+          branchName: ${{ steps.pr.outputs.branch || github.head_ref || github.ref_name }}

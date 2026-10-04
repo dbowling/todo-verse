@@ -47,6 +47,9 @@ publishes on its own. Ask for a build in one of three ways:
 - Comment `/chromatic` on a pull request (owner, members and collaborators only). The workflow reacts with 🚀
   and builds the pull request's head commit.
 
+A pull request that edits the Chromatic workflow itself also builds automatically, so a broken change to it
+shows up before merge.
+
 Run `npm run test:storybook-build` locally first: it catches the story errors Chromatic would, for free.
 
 ## Backend
