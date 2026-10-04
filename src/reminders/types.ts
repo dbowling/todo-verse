@@ -133,6 +133,11 @@ export interface Link {
    * duplicate) from "the reminder or the task was deleted" (`deleted`: a restored task starts fresh with a
    * new reminder, §8.4). */
   retiredReason?: 'deleted' | 'unpaired';
+  /** Which side the pair started on (R6): `toverse` when the bridge created the reminder for a to-do,
+   * `reminders` when it imported the to-do from a reminder. Absent for a pair matched between two existing
+   * items (first-sync twins) and for links written before R6. "Disconnect, remove the reminders Toverse
+   * created" removes exactly the active `toverse` ones (§9.2). */
+  origin?: 'toverse' | 'reminders';
 }
 
 export type DeleteBehavior = 'remove' | 'complete';
@@ -151,6 +156,9 @@ export interface BridgeSettings {
   pairings: Pairing[];
   /** How far back `fetch()` looks for completed reminders (§6.2 `completedAfter`). */
   completedWindowDays: number;
+  /** **Pause** (§9.2): links kept, nothing syncs until resumed. Optional so a settings value written before
+   * R6 (or `DEFAULT_SETTINGS`) means "not paused"; persisted so a relaunch doesn't silently resume. */
+  paused?: boolean;
 }
 
 /** The values of every mirrored field as last written or read by the bridge (§8.1 `shadow`). Merging a field

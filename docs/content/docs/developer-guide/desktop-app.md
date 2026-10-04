@@ -19,7 +19,8 @@ details, signing and costs.
 
 The shell also carries `tauri-plugin-reminders`, a thin Apple Reminders (EventKit) adapter for the planned
 [Reminders sync](/docs/ways-of-working/apple-reminders/). It is **in development**: the Rust side is written and
-type-checked but not yet exercised on a Mac, and nothing in the app calls it yet. Because of it the app requires
+type-checked but not yet exercised on a Mac; the bridge in `src/reminders/` calls it (only when the Apple
+Reminders way of working is on). Because of it the app requires
 macOS 14 or later, and `src-tauri/` has an `Info.plist` (the Reminders usage strings) and an `Entitlements.plist`.
 
 The bundle ships `LICENSE` and `THIRD_PARTY_NOTICES.txt` as resources; keep them there.

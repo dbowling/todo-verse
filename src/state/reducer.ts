@@ -70,6 +70,12 @@ export type Action =
       projectId: string | null;
     }
   | { type: 'CREATE_PROJECT'; id: string; order: string }
+  /** Inserts a fully specified task (the caller supplies the id, `order`, `createdAt`, everything). Ignored
+   * when the id isn't a valid item id or is already taken. A LOCAL action: `onLocalChange` emits a `create`
+   * for it. Used by the Apple Reminders bridge to import with the original creation date. */
+  | { type: 'ADD_TASK'; task: Task }
+  /** `ADD_TASK`'s counterpart for a project. */
+  | { type: 'ADD_PROJECT'; project: Project }
   | { type: 'CREATE_TAG'; id: string; name: string }
   | { type: 'SET_TAG_NAME'; id: string; name: string }
   | { type: 'DELETE_TAG'; id: string }
@@ -99,6 +105,9 @@ export const REMOTE_ACTION_TYPES: ReadonlySet<Action['type']> = new Set([
   'REPLACE_ALL',
   'MERGE_TAG'
 ]);
+
+/** The id format every record uses: 15 characters from `[a-z0-9]` (`generateId`, PocketBase's own format). */
+const ITEM_ID_PATTERN = /^[a-z0-9]{15}$/;
 
 function findItem(data: ThingsData, id: string): Item | undefined {
   return (
@@ -388,6 +397,33 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         createdAt: new Date(),
         tagIds: []
       };
+      return { ...data, projects: [...data.projects, project] };
+    }
+
+    case 'ADD_TASK': {
+      const { task } = action;
+      if (!ITEM_ID_PATTERN.test(task.id) || data.tasks.some(existing => existing.id === task.id)) {
+        return data;
+      }
+      let next: ThingsData = { ...data, tasks: [...data.tasks, task] };
+      // Same rule as `CREATE_TASK` (DATA_MODEL.md §3.2): an active task in a processed project reopens it.
+      if (task.projectId && task.status === 'new' && !task.isDeleted) {
+        const project = getProject(next, task.projectId);
+        if (project && isProcessed(project)) {
+          next = updateProjectById(next, task.projectId, p => ({ ...p, status: 'new' }));
+        }
+      }
+      return next;
+    }
+
+    case 'ADD_PROJECT': {
+      const { project } = action;
+      if (
+        !ITEM_ID_PATTERN.test(project.id) ||
+        data.projects.some(existing => existing.id === project.id)
+      ) {
+        return data;
+      }
       return { ...data, projects: [...data.projects, project] };
     }
 

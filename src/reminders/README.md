@@ -4,7 +4,7 @@ The TypeScript half of Apple Reminders sync (roadmap Epic R). The design, decisi
 [`REMINDERS_SYNC.md`](../../REMINDERS_SYNC.md); read it first. The native EventKit plugin is a dumb pipe and
 decides nothing: every mapping and merge rule lives here, tested against a fake adapter.
 
-## What's here (R3, R4)
+## What's here (R3, R4, R6)
 
 | File                     | What it is                                                                                                                                                                                                            |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,6 +15,11 @@ decides nothing: every mapping and merge rule lives here, tested against a fake 
 | `mapping.ts`             | Pure field mapping (§7), both ways: local calendar days, scheduled date ⇄ due date, status ⇄ completion, names and notes, the deadline alarm date, the `MirroredFields` of a task or a reminder                       |
 | `reconcile.ts`           | `reconcile(input)`: pure three-way merge, pairing, deletes, twins and creates (§8). Never calls the adapter or the store; returns store ops, adapter upserts and removals, next links and shadow, a log and a preview |
 | `testHarness.ts`         | Test support: fixtures and a `Harness` that plays `bridge.ts` against the fake adapter and the real reducer                                                                                                           |
+| `adapter/tauri.ts`       | `TauriRemindersAdapter`: the real adapter over `invoke('plugin:reminders\|…')` and `listen`. Turns the deadline-alarm components into local ISO instants for the plugin (R6)                                          |
+| `adapter/factory.ts`     | `createRemindersAdapter()`: the Tauri adapter inside the shell, `UnavailableRemindersAdapter` everywhere else (R6)                                                                                                    |
+| `scheduler.ts`           | `createScheduler`: when a run happens (debounce, single-flight, interval, hold) (R6)                                                                                                                                  |
+| `bridge.ts`              | `createRemindersBridge`: the lifecycle, the runs and the operations behind the Settings section (R6)                                                                                                                  |
+| `status.ts`              | `RemindersProvider` and `useReminders()`: the React side (R6)                                                                                                                                                         |
 
 ## The Settings panel (R5)
 
@@ -23,14 +28,103 @@ decides nothing: every mapping and merge rule lives here, tested against a fake 
 union on `status`) and reports intent through callbacks, so it knows nothing of the store, the sync engine or the
 adapter. `RemindersBadge` is the per-task "Open in Reminders" glyph R7 places on task rows. Its stories run on
 sample data, and the interactive ones on `FakeRemindersAdapter` through `useAppleRemindersMockup`, a stand-in for
-R6's bridge. It is not in the live Settings screen yet.
+the bridge. The live app mounts the same section through `panel/AppleRemindersLive.tsx` (see "Bridge (R6)").
 
 The feature is guarded by the opt-in flag `integration.appleReminders` (`src/flags/registry.ts`).
 
 ## What comes next
 
-- **R6**: `adapter/tauri.ts` (the real adapter over `invoke()`/`listen()`), `scheduler.ts`, `bridge.ts` and
-  `status.ts`, which wire the reconciler to the store and the adapter.
+- **R7**: the per-task badge and "Open in Reminders" on rows and in the editor (`useReminders().linkedTaskIds` and
+  `openReminder(taskId)` are there for it).
+- **R8**: the real-Mac verification of the Siri → Inbox flow (nothing here has run against EventKit yet).
+- Epic P: the bridge lock (§8.7); until it lands the bridge never produces the `elsewhere` view.
+
+## Bridge (R6)
+
+`bridge.ts` is where the pure reconciler meets the world. `createRemindersBridge({ adapter, linkStore, getData,
+actions, now?, log?, settled?, … })` owns a scheduler, runs `reconcile()` and applies its output, and exposes a
+subscribable state (`getState()`/`subscribe()`) plus the operations the Settings section's callbacks need
+(`connect`, `continueToPreview`, `start`, `changeLists`, `syncNow`, `updateSettings`, `pause`/`resume`,
+`disconnect`, `openReminder`). It is a client of the **store** only: it reads `ThingsData` through `getData()` and
+dispatches the same local actions the UI does (`addTask`, `updateTask`, `markItemsAs`, `setItemsWhen`,
+`moveTasksTo…`, `deleteItems`), so everything it imports syncs like a user edit. It never touches `src/sync/`.
+
+### Lifecycle
+
+1. `load()` reads settings, links, shadow and the activity log from the `KeyValueStore` (`linkStore.ts`) and the
+   adapter's authorization status, subscribes to the adapter's two events and the window's focus, and, if the bridge
+   is connected (`settings.enabled`, not paused, `fullAccess`), starts the scheduler and requests a `launch` run.
+2. **Not connected:** the state is `disconnected`, `denied`, `restricted` or `unsupported`. `connect()` asks for
+   access; granted, it reads the lists and shows the picker (`choosing`, the default list ticked and paired with
+   Inbox). `continueToPreview()` is a dry run (`reconcile({ dryRun: true })`, with stand-in projects for lists paired
+   as "new project") mapped to the preview counts (`toReminders` is `null` while outbound is off). `start()` creates
+   the new projects with `addProject`, saves the pairings, sets `enabled`, and runs.
+3. **Connected:** `syncing`, `paused` (`settings.paused`, persisted so a relaunch doesn't resume) or `revoked`
+   (access lost: links kept, nothing runs, back to `syncing` by itself when access returns, without a relaunch).
+4. `disconnect(keepReminders)` stops the scheduler, waits for a run in flight, removes the reminders whose link has
+   `origin: 'toverse'` when `keepReminders` is false (nothing is erased if that fails, so it can be retried), then
+   `eraseAll()`s every Reminders key for the user. No to-do is ever removed.
+
+### A run, in order
+
+1. `authorizationStatus()` again (every run re-checks it), then `lists()`, then `fetch()` over **every** list with
+   `completedAfter = now - completedWindowDays`. A `fetch` failure runs the reconciler with `fetchSucceeded: false`
+   (nothing is read as a deletion, nothing is created in Reminders) and logs it.
+2. `reconcile()`.
+3. **Adapter writes**: one `save()` (the upserts without `taskId`), then one `remove()`.
+4. **Links, before any store dispatch**: the reconciler's `nextLinks`, plus one `Link` (`origin: 'toverse'`) per
+   reminder `save()` created, plus `origin: 'reminders'` on the links of imported tasks. A crash after this point
+   can't leave a created reminder unknown to the bridge (§10).
+5. **Store ops, in order** as ordinary actions (`createTask` is `addTask`, which keeps `createdAt`), then
+   `settled()`, which waits for the host's store to commit them so the next read of `getData()` sees them.
+6. The shadow, the activity log, then a notification. A pairing whose list vanished from Reminders, or whose project
+   is gone from Toverse, is dropped with a log line (to-dos stay, unlinked on the next run).
+
+**A failed write** keeps the old shadow entries (and the original links) of everything in its batch, so the next run
+retries it, and sets `saveError`. Three failed runs in a row add an `error` line to the activity log, once (§9.6). A
+`save()` that answers with a different number of results counts as a failure.
+
+### When it runs (scheduler)
+
+`scheduler.ts` owns the timing and nothing else. `changed` (the adapter's change event) and `data` (the store's
+data changed, local or remote) are debounced 500 ms; `launch`, `manual` (Sync now, and a settings change that needs
+a re-run), `focus` and `hold-released` run at once; an interval tick runs every 15 minutes. Runs are single-flight:
+a trigger during a run (or a debounce that fires during one) repeats it once at the end.
+
+**The `replaceAll` hold.** `bridge.setHold(true)` pauses the scheduler while the sync engine applies a full resync
+or rollback recovery (§8.6); triggers during the hold are remembered and `setHold(false)` runs once if any arrived.
+The engine already exposes the signal: its status phase is `syncing` exactly while a resync (and its `replaceAll`)
+is in flight, so `RemindersProvider` passes `useSyncStatus()?.phase === 'syncing'`. No change to `src/sync/` was
+needed. The hold covers the resync; a run already in flight when it starts is not interrupted, and the first
+`launch` run can happen on the cached data before the first resync (it is a read of consistent local state, not of
+half-replaced state).
+
+### Where it is mounted
+
+`RemindersProvider` (`status.ts`, props `adapter`, `storage`, `userId`) sits inside `ThingsProvider` in both roots:
+`SyncedApp` (the Tauri or IndexedDB `KeyValueStore` it already opened for the engine, and the signed-in user's id)
+and `PersistedApp` (the store from `createStorage()` through `useRemindersStorage()`, and the **fixed user id
+`'local'`**, since local mode has one user per device). It builds one bridge per (adapter, storage, user), feeds it
+`useThings()`'s data and actions, forwards data changes (`dataChanged()`) and the engine's resync hold, and exposes
+`useReminders()`: `{ ready, view, callbacks, linkedTaskIds, openReminder(taskId) }` (an inert, unsupported value
+outside a provider, so Storybook and tests need no null check). The adapter is `TauriRemindersAdapter` when
+`isTauri()` and `UnavailableRemindersAdapter` otherwise. `SettingsLive` adds the **Apple Reminders** section to the
+Settings screen while `integration.appleReminders` is on; `panel/AppleRemindersLive.tsx` is the section fed by
+`useReminders()`.
+
+### Where the bridge interprets the spec
+
+- **`origin` on `Link`.** `'toverse'` for a reminder the bridge created, `'reminders'` for an imported to-do, absent
+  for first-sync twins and pre-R6 links. "Disconnect, remove what Toverse created" removes the active `toverse` ones.
+- **`paused` in `BridgeSettings`** (optional): §10's shape has no pause, but a pause that a relaunch silently undoes
+  would surprise.
+- **Imports go through `addTask`/`addProject`** (new local store actions, DATA_MODEL §3.2), the only way to keep the
+  reminder's creation date; the harness's `CREATE_TASK` + `UPDATE_TASK` pair can't.
+- **Lists that fail to read** end the run with an `error` log line, rather than guessing at an empty snapshot.
+- **Authorization is re-read on every run and on window focus**, besides the plugin's event, so "granted in System
+  Settings" comes alive even if an event was missed.
+- **Not built:** the bridge lock (§8.7). The `elsewhere` view is never produced and **Take over** does nothing.
+- **Not verified here:** everything that needs EventKit. The real-Mac Siri → Inbox check is R8's.
 
 ## Mapping and reconcile (R4)
 
@@ -69,10 +163,9 @@ The Toverse side of the due date is compared by _bucket_ (`sameSchedule`): every
 2. **Store ops, in the order given** (creates, then updates, schedules, marks and moves, then deletes; ops of one kind
    across tasks are batched). Each is an ordinary action: `updateTask` → `UPDATE_TASK`, and `markItemsAs`,
    `setItemsWhen`, `moveTasksToProject`/`moveTasksToInbox`, `deleteItems` as named. `createTask` carries the whole
-   `Task` (id from `generateId`, `order` from `keyAfterLast`): dispatch `CREATE_TASK`, then an `UPDATE_TASK` for `name`,
-   `notes`, `status`, `upcomingAt` and `processedAt` (`testHarness.ts` does exactly that). **`createdAt` has no action
-   that sets it** (`CREATE_TASK` stamps `new Date()`, `TaskPatch` has no `createdAt`), so honoring "created from the
-   reminder's creation date" needs a small store change that R6 has to ask for.
+   `Task` (id from `generateId`, `order` from `keyAfterLast`, `createdAt` from the reminder): since R6 it is dispatched
+   as `addTask(task)` (`ADD_TASK`), which inserts the task as given. (`CREATE_TASK` stamps `new Date()` and
+   `TaskPatch` has no `createdAt`, so only a dedicated action can keep the reminder's creation date.)
 3. **Persist `nextLinks` (plus the links from step 1) and `nextShadow`**, and append `log` to the activity log.
 
 If an adapter write fails partway, keep the old shadow entries of the records that failed (§6.1): the next run

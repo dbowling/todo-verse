@@ -89,33 +89,14 @@ export function makeReminder(overrides: Partial<ReminderRecord> & { id: string }
   };
 }
 
-/** Maps the store ops `reconcile()` emits to the reducer's actions and applies them, the way `bridge.ts` will
- * dispatch them. `createTask` is `CREATE_TASK` plus an `UPDATE_TASK` for the rest of the fields (`createdAt`
- * is not patchable through today's actions, so it is not carried over here). */
+/** Maps the store ops `reconcile()` emits to the reducer's actions and applies them, the way `bridge.ts`
+ * dispatches them. `createTask` is `ADD_TASK`, which inserts the task whole, `createdAt` included. */
 export function applyStoreOps(data: ThingsData, ops: StoreOp[]): ThingsData {
   const actions: Action[] = [];
   for (const op of ops) {
     switch (op.type) {
       case 'createTask':
-        actions.push({
-          type: 'CREATE_TASK',
-          id: op.task.id,
-          order: op.task.order,
-          isInbox: op.task.isInbox,
-          when: op.task.when,
-          projectId: op.task.projectId
-        });
-        actions.push({
-          type: 'UPDATE_TASK',
-          id: op.task.id,
-          patch: {
-            name: op.task.name,
-            notes: op.task.notes,
-            status: op.task.status,
-            upcomingAt: op.task.upcomingAt,
-            processedAt: op.task.processedAt
-          }
-        });
+        actions.push({ type: 'ADD_TASK', task: op.task });
         break;
       case 'updateTask':
         actions.push({ type: 'UPDATE_TASK', id: op.id, patch: op.patch });
