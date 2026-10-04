@@ -104,3 +104,4 @@ jobs:
           branchName: ${{ steps.pr.outputs.branch || github.head_ref || github.ref_name }}
           # Main is the source of truth for baselines: accept its changes automatically.
           autoAcceptChanges: 'main'
+          onlyChanged: true # 👈 Required option to enable TurboSnap
