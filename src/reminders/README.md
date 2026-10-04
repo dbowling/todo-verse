@@ -26,7 +26,8 @@ decides nothing: every mapping and merge rule lives here, tested against a fake 
 `panel/` holds the Settings → Apple Reminders section as a mockup: `AppleRemindersSection` renders every state of
 [REMINDERS_SYNC.md §9](../../REMINDERS_SYNC.md#9-user-experience) from an `AppleRemindersView` (a discriminated
 union on `status`) and reports intent through callbacks, so it knows nothing of the store, the sync engine or the
-adapter. `RemindersBadge` is the per-task "Open in Reminders" glyph R7 places on task rows. Its stories run on
+adapter. `RemindersBadge` is the per-task "Open in Reminders" glyph; `components/LinkedRemindersBadge` (R7) places it
+on task rows (`TaskInfo`) and in the editor (`TaskForm`) when the flag is on and the task is linked. Its stories run on
 sample data, and the interactive ones on `FakeRemindersAdapter` through `useAppleRemindersMockup`, a stand-in for
 the bridge. The live app mounts the same section through `panel/AppleRemindersLive.tsx` (see "Bridge (R6)").
 
@@ -34,8 +35,6 @@ The feature is guarded by the opt-in flag `integration.appleReminders` (`src/fla
 
 ## What comes next
 
-- **R7**: the per-task badge and "Open in Reminders" on rows and in the editor (`useReminders().linkedTaskIds` and
-  `openReminder(taskId)` are there for it).
 - **R8**: the real-Mac verification of the Siri → Inbox flow (nothing here has run against EventKit yet).
 - Epic P: the bridge lock (§8.7); until it lands the bridge never produces the `elsewhere` view.
 

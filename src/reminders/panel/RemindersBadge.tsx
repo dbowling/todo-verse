@@ -73,6 +73,9 @@ export function RemindersBadge({
       className={classes}
       title={LABEL}
       aria-label={showLabel ? undefined : LABEL}
+      // Like the other row controls (`SyncIssueIndicator`): never also select or open the row underneath.
+      onMouseDown={event => event.stopPropagation()}
+      onDoubleClick={event => event.stopPropagation()}
       onClick={event => {
         // On a task row the click must not also select or open the row.
         event.stopPropagation();

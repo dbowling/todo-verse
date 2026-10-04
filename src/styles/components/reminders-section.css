@@ -566,7 +566,15 @@ button.c-reminders-badge {
   display: block;
 }
 
-/* Touch: grow the hit area to `--touch-target` without growing the row, as the checkbox does. */
+/* In a task row or editor (R7): beside the title, never taller than the line it sits in. */
+.c-item__reminders {
+  flex-shrink: 0;
+  margin-left: rem(8px);
+}
+
+/* Touch: grow the hit area to `--touch-target` without growing the row, as the checkbox does. `.is-touch` is
+   the headless-test escape hatch `checkbox.css` and `sync-issue.css` also offer (the test browser can't match
+   `(hover: none)`). */
 @media (hover: none) {
   button.c-reminders-badge {
     position: relative;
@@ -580,5 +588,19 @@ button.c-reminders-badge {
       height: var(--touch-target);
       transform: translate(-50%, -50%);
     }
+  }
+}
+
+button.c-reminders-badge.is-touch {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--touch-target));
+    height: var(--touch-target);
+    transform: translate(-50%, -50%);
   }
 }

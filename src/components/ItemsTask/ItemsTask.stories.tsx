@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect } from 'react';
-import { expect, fireEvent, fn, waitFor } from 'storybook/test';
+import { expect, fireEvent, fn, waitFor, within } from 'storybook/test';
 import type { Task } from '../../models/types';
 import {
   sampleCanceledTask,
@@ -16,6 +16,7 @@ import { SyncContext } from '../../sync/status';
 import { createFakeSyncEngine } from '../../sync/test/fakeEngine';
 import { makeQuarantineEntry, makeWireChange } from '../../sync/test/syncFixtures';
 import { tap } from '../../test/touch';
+import { RemindersTestProvider } from '../../reminders/test/RemindersTestProvider';
 import { ItemsTask } from './ItemsTask';
 
 // `ItemsTask` no longer calls `useSortable` itself — that now lives on `ItemsList`'s `SortableItem`
@@ -118,6 +119,18 @@ function withEditing(task: Task) {
       </EditOnMount>
     );
   };
+}
+
+// R7: a stable list and one spy for every Reminders story, so the context isn't rebuilt on each render.
+const LINKED_TASK_IDS = [sampleTask.id];
+const openReminder = fn();
+
+function withLinkedToReminders(Story: () => ReactElement) {
+  return (
+    <RemindersTestProvider linkedTaskIds={LINKED_TASK_IDS} onOpenReminder={openReminder}>
+      <Story />
+    </RemindersTestProvider>
+  );
 }
 
 const meta: Meta<typeof ItemsTask> = {
@@ -261,5 +274,80 @@ export const MouseDownOnSelectedKeepsSelection: Story = {
     // always did.
     fireEvent.click(item);
     await waitFor(() => expect(selectionCount).toHaveTextContent('1'));
+  }
+};
+
+// REMINDERS_SYNC.md §9.2 (R7): a linked to-do shows the Reminders badge (flag on + task linked). Using it opens
+// the reminder with the task's id, and must not also select or open the row underneath.
+export const LinkedToReminders: Story = {
+  decorators: [withLinkedToReminders],
+  parameters: { flags: { 'integration.appleReminders': true } },
+  beforeEach: () => openReminder.mockClear(),
+  play: async ({ canvasElement }) => {
+    const item = canvasElement.querySelector('.js-item') as HTMLElement;
+    const badge = within(canvasElement).getByRole('button', { name: 'Open in Reminders' });
+
+    fireEvent.mouseDown(badge);
+    fireEvent.click(badge);
+    fireEvent.doubleClick(badge);
+
+    expect(openReminder).toHaveBeenCalledTimes(1);
+    expect(openReminder).toHaveBeenCalledWith(sampleTask.id);
+    expect(item.className).not.toContain('is-selected');
+    expect(canvasElement.querySelector('[data-test-task-name-input]')).not.toBeInTheDocument();
+  }
+};
+
+export const LinkedToRemindersCompact: Story = {
+  ...LinkedToReminders,
+  globals: { viewport: { value: 'iphone16' } },
+  play: async ({ canvasElement }) => {
+    // The headless browser can't match `(hover: none)`, so measure the `.is-touch` overlay, as `CheckboxHitArea`.
+    const badge = within(canvasElement).getByRole('button', { name: 'Open in Reminders' });
+    badge.classList.add('is-touch');
+    expect(parseFloat(getComputedStyle(badge, '::before').height)).toBeGreaterThanOrEqual(44);
+    expect(parseFloat(getComputedStyle(badge, '::before').width)).toBeGreaterThanOrEqual(44);
+    badge.classList.remove('is-touch');
+
+    tap(badge);
+    expect(openReminder).toHaveBeenCalledWith(sampleTask.id);
+    // A tap on the badge must not fall through to the row (which would open the editor).
+    expect(canvasElement.querySelector('[data-test-task-name-input]')).not.toBeInTheDocument();
+  }
+};
+
+// Flag off: a linked to-do shows nothing at all.
+export const FlagOff: Story = {
+  decorators: [withLinkedToReminders],
+  parameters: { flags: { 'integration.appleReminders': false } },
+  play: async ({ canvasElement }) => {
+    expect(canvasElement.querySelector('.js-item')).toBeInTheDocument();
+    expect(canvasElement.querySelector('.c-reminders-badge')).not.toBeInTheDocument();
+  }
+};
+
+// Flag on, but this to-do isn't linked: nothing either.
+export const FlagOnNotLinked: Story = {
+  decorators: [
+    Story => (
+      <RemindersTestProvider linkedTaskIds={[]} onOpenReminder={openReminder}>
+        <Story />
+      </RemindersTestProvider>
+    )
+  ],
+  parameters: { flags: { 'integration.appleReminders': true } },
+  play: async ({ canvasElement }) => {
+    expect(canvasElement.querySelector('.js-item')).toBeInTheDocument();
+    expect(canvasElement.querySelector('.c-reminders-badge')).not.toBeInTheDocument();
+  }
+};
+
+// The editor shows the labelled badge beside the title input.
+export const LinkedToRemindersEditing: Story = {
+  decorators: [withEditing(sampleTask), withLinkedToReminders],
+  parameters: { flags: { 'integration.appleReminders': true } },
+  play: async ({ canvasElement }) => {
+    const badge = await within(canvasElement).findByRole('button', { name: 'Open in Reminders' });
+    expect(badge).toHaveTextContent('Open in Reminders');
   }
 };
