@@ -64,7 +64,7 @@ which stay at the root as the source of truth.
 | `mise run docs:build`          | Build the docs site into `docs/public`; fails on warnings and broken links (CI)                 |
 
 **Definition of done: `mise run check` passes.** It skips the slow real-PocketBase integration tests so the
-working loop stays fast; CI's `integration` job runs them on every pull request and on `main`. Before reporting
+working loop stays fast; CI's `integration` job runs them on every pull request that changes code (not docs or Markdown only) and on `main`. Before reporting
 a PR ready or merging it, that job must be green: in the desktop app, wait for its CI event after opening the PR
 (don't poll); in a terminal session, use `gh pr checks <pr> --watch`. Run `npm run test:int` locally when you
 change `src/sync/` or `backend/` and want the answer sooner.

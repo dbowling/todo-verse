@@ -1,16 +1,59 @@
-# Runs `mise run check` (CLAUDE.md's definition of done) on every push and pull request: typecheck, unit and
-# story tests, the built-Storybook story check (ROADMAP Q1), format, go test and the pb-types.ts drift check.
-# The slow real-PocketBase integration tests run in their own job, only for pull requests, pushes to main and
-# manual runs, so work-in-progress branch pushes stay fast.
+# Runs `mise run check` (CLAUDE.md's definition of done) on pull requests, pushes to main and manual runs:
+# typecheck, unit and story tests, the built-Storybook story check (ROADMAP Q1), format, go test and the
+# pb-types.ts drift check. The slow real-PocketBase integration tests run in their own job.
+#
+# Keeping Actions minutes down:
+#   - Branch pushes don't trigger a run of their own, only through their pull request, so a commit on a PR
+#     branch runs once rather than twice (push + pull_request). A branch without a PR: **Run workflow**.
+#   - A newer push to a pull request cancels the run still going for the older one (never on main).
+#   - On pull requests, jobs run only for what changed (the `changes` job): a docs- or Markdown-only change
+#     runs the format check instead of the full `check`, and skips `integration`; a change outside docs/
+#     skips `docs`. Skipped jobs count as passing, so they're safe as required checks. Main pushes and manual
+#     runs always run everything.
 name: 'Check'
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      docs: ${{ steps.diff.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # A pull request checks out GitHub's merge commit: its first parent is the base, so HEAD^1..HEAD is
+          # exactly the PR's change.
+          fetch-depth: 2
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != 'pull_request' ]; then
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+            echo 'docs=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "$files"
+          code=false
+          docs=false
+          # Code: anything outside docs/ that isn't Markdown.
+          grep -qvE '^docs/|\.md$' <<< "$files" && code=true
+          # Docs site: its content and config, plus what builds it.
+          grep -qE '^docs/|^mise\.toml$|^\.github/workflows/check\.yml$' <<< "$files" && docs=true
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
     runs-on: ubuntu-latest
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
@@ -25,14 +68,20 @@ jobs:
           path: ~/.npm
           key: npm-${{ hashFiles('package-lock.json') }}
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: mise run check
+      - if: needs.changes.outputs.code == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: needs.changes.outputs.code == 'true'
+        run: mise run check
+      # Docs or Markdown only: Prettier is the only part of `check` that looks at those files.
+      - if: needs.changes.outputs.code != 'true'
+        run: npm run format:check
 
   # `npm run test:int`: src/**/*.int.test.ts against a real PocketBase that each file builds and starts
   # (src/sync/test/pbServer.ts). Mark this job as a required check on main in branch protection so a PR can't
   # merge with it red.
   integration:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
@@ -52,6 +101,8 @@ jobs:
   # Builds the Hugo docs site (docs/) with warnings as errors, so a broken internal link or a theme
   # deprecation fails CI. The site isn't deployed yet.
   docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}

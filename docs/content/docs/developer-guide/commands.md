@@ -32,11 +32,19 @@ PocketBase, to keep the everyday loop fast. `mise run check:full` runs `check` a
 
 ## Continuous integration
 
-The [Check workflow](https://github.com/dbowling/todo-verse/blob/main/.github/workflows/check.yml) runs
-`mise run check` on every push and pull request, and the docs build. Its `integration` job runs
-`npm run test:int` only on pull requests, pushes to `main` and manual runs (**Run workflow** in GitHub
-Actions), so pushes to a branch without a pull request stay fast. Make `integration` a required status check
-on `main` so a pull request can't merge while it's failing.
+The [Check workflow](https://github.com/dbowling/todo-verse/blob/main/.github/workflows/check.yml) runs on
+pull requests, pushes to `main` and manual runs (**Run workflow** in GitHub Actions): `mise run check`, the
+`integration` job (`npm run test:int`) and the docs build. To save Actions minutes:
+
+- Pushes to a branch don't run it on their own, only through the branch's pull request, so each commit runs
+  once. For a branch without a pull request, use **Run workflow**.
+- A newer push to a pull request cancels the run still going for the older one.
+- On a pull request, jobs run only for what changed. A change only to `docs/` or Markdown runs the Prettier
+  check instead of the full `check` and skips `integration`; a change outside `docs/` skips the docs build.
+  Pushes to `main` and manual runs always run everything.
+
+Make `integration` a required status check on `main` so a pull request can't merge while it's failing. A job
+skipped because nothing relevant changed counts as passing.
 
 Chromatic bills per snapshot, so the
 [Chromatic workflow](https://github.com/dbowling/todo-verse/blob/main/.github/workflows/chromatic.yml) never

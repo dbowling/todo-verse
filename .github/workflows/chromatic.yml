@@ -31,6 +31,11 @@ jobs:
         github.event.issue.pull_request &&
         startsWith(github.event.comment.body, '/chromatic') &&
         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    # A newer build for the same PR or branch cancels the one still running (never on main). Set on the job,
+    # not the workflow, so the runs this workflow skips can't cancel a real build.
+    concurrency:
+      group: chromatic-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' || github.event_name == 'issue_comment' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
