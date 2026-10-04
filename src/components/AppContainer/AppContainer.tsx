@@ -16,6 +16,7 @@ import {
 import type { Status, Task, When } from '../../models/types';
 import type { MoveToColumnPosition, MoveToColumnTarget } from '../../state/reducer';
 import { useItemSelector, useModal, useTaskEditor, useThings, useToast } from '../../state';
+import { useFocusShortcuts } from '../../focus';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useGuardedKeyboard } from '../../hooks/useGuardedKeyboard';
 import { useLayout } from '../../hooks/useLayout';
@@ -470,6 +471,10 @@ export function AppContainer({
     },
     { enabled: !isEditing }
   );
+
+  // AF3 (AREAS_AND_OKRS.md §3.3, AO28): ⌥0 is Focus on All, ⌥1–⌥9 the areas in sidebar order; only while
+  // `area.focus` is on and there are areas, and never in a text field.
+  useFocusShortcuts({ enabled: !isEditing && !modal && !isShortcutsDialogOpen });
 
   const tooltip = useFloatingButtonTooltip();
 

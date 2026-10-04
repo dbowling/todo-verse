@@ -1,4 +1,4 @@
-import { FocusProvider } from '../../focus';
+import { DeviceStateProvider, FocusProvider, type DeviceStateValue } from '../../focus';
 import type { Focus } from '../../models/focus';
 import { AppContainer } from '../AppContainer';
 import { MatrixModeProvider } from '../EisenhowerMatrix';
@@ -14,17 +14,22 @@ export interface ThingsAppProps {
   /** AF2: pins the starting focus (stories, and AF3's persisted value). */
   initialFocus?: Focus;
   onFocusChange?(focus: Focus): void;
+  /** AF3: per-device storage (Focus now, area-group collapse in AF4), injected by the app shells. Absent in
+   * Storybook and tests, where nothing is kept across reloads. */
+  deviceState?: DeviceStateValue;
 }
 
-export function ThingsApp({ initialFocus, onFocusChange }: ThingsAppProps = {}) {
+export function ThingsApp({ initialFocus, onFocusChange, deviceState }: ThingsAppProps = {}) {
   return (
-    <FocusProvider initialFocus={initialFocus} onFocusChange={onFocusChange}>
-      <MatrixModeProvider>
-        <AppContainer>
-          <ViewOutlet />
-        </AppContainer>
-      </MatrixModeProvider>
-    </FocusProvider>
+    <DeviceStateProvider value={deviceState}>
+      <FocusProvider initialFocus={initialFocus} onFocusChange={onFocusChange}>
+        <MatrixModeProvider>
+          <AppContainer>
+            <ViewOutlet />
+          </AppContainer>
+        </MatrixModeProvider>
+      </FocusProvider>
+    </DeviceStateProvider>
   );
 }
 

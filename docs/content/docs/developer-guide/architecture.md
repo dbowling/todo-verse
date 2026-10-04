@@ -40,6 +40,11 @@ The store is built for a multi-device backend:
   inside each area group is `Project.areaOrder`, a map from area tag id to a fractional key, so a drag inside
   one group is one record update. Entries stay when a tag is demoted or removed and are reused if it returns.
   Everything area-related is behind the admin-only `area.focus` flag until it is rolled out.
+- **Focus** (`'all'` or an area tag id) is client-only state in `src/focus/`: never in `ThingsData`, never in
+  the outbox, never synced. Each app shell injects a per-device store (`DeviceState`, a get/set of a JSON
+  value): the sync `KeyValueStore` in PocketBase mode, localStorage in local mode, memory in Storybook. Focus
+  is kept under `toverse.focus.v1.<userId>`, and falls back to All (written back) when its area is deleted or
+  demoted.
 
 The full rules are in
 [DATA_MODEL.md](https://github.com/dbowling/todo-verse/blob/main/DATA_MODEL.md).
@@ -81,6 +86,7 @@ Drop targets register with `useDropTarget`, using dnd-kit's droppable behavior. 
 index.html, src/main.tsx     App entry
 src/components/              One folder per component; Views/ holds the screens, ThingsApp/ the full app
 src/state/                   ThingsProvider, reducer, sync hooks
+src/focus/                   Focus (areas) state, shortcuts and per-device storage
 src/models/                  Types and pure selectors
 src/persistence/             Browser persistence and client schema migrations
 src/sync/                    PocketBase sync engine; pb-types.ts is generated

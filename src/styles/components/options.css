@@ -88,3 +88,26 @@
     justify-content: center;
   }
 }
+
+/* AF3: the Focus picker's rows (`FocusControl`) -- a check column before the label and the quiet ⌥n hint
+   after it. The hint is a keyboard shortcut, so it is hidden on compact. */
+.c-options__check {
+  width: rem(16px);
+  flex-shrink: 0;
+  text-align: center;
+  font-size: rem(14px);
+  color: hsla(216, 83%, 60%, 1);
+}
+
+.c-options__hint {
+  margin-left: rem(12px);
+  font-family: inherit;
+  font-size: rem(12px);
+  color: rgba(0, 0, 0, 0.3);
+}
+
+@media (max-width: 767px) {
+  .c-options__hint {
+    display: none;
+  }
+}

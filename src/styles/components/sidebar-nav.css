@@ -77,3 +77,30 @@
 .c-sidebar-nav__section {
   margin-bottom: rem(14px);
 }
+
+/* AF3: the Focus control (`FocusControl`) -- a sidebar row that opens the Focus picker. A button, so its
+   browser chrome is reset to look like the `.c-sidebar-nav__item` rows around it. */
+.c-focus-control__trigger {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: #e4e6e8;
+  }
+}
+
+.c-focus-control__label {
+  margin-left: 0;
+  font-weight: 600;
+}
+
+.c-focus-control__caret {
+  margin-left: rem(8px);
+  font-size: rem(12px);
+  color: rgba(0, 0, 0, 0.35);
+}

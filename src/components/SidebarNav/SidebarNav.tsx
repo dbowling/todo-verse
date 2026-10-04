@@ -30,6 +30,7 @@ import { DndScope, useAppDnd, useDropTarget } from '../../dnd';
 import type { DndData, DropTarget } from '../../dnd';
 import { Icon } from '../Icon';
 import { ProgressPie } from '../ProgressPie';
+import { FocusControl } from '../FocusControl';
 
 // Ports `../app/components/sidebar-nav.js` + `../app/templates/components/sidebar-nav.hbs`.
 //
@@ -312,6 +313,8 @@ export function SidebarNav({ reorderItems }: SidebarNavProps) {
 
   return (
     <div className={clsx('c-sidebar-nav', isTouchDragging && 'is-touch-dragging')}>
+      <FocusControl />
+
       <div className="c-sidebar-nav__section">
         <NavLink
           view="inbox"
