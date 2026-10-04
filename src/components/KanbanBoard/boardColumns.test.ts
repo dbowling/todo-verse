@@ -1,7 +1,8 @@
 import { addDays, subDays } from 'date-fns';
 import { describe, expect, it } from 'vitest';
 import type { Project, Task, ThingsData } from '../../models/types';
-import { sampleData } from '../../fixtures/sampleData';
+import { AREA_WORK_ID, sampleData, withAreas } from '../../fixtures/sampleData';
+import { isInFocus } from '../../models/focus';
 import { BOARD_COLUMN_IDS, groupIntoColumns } from './boardColumns';
 import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
@@ -194,5 +195,23 @@ describe('groupIntoColumns', () => {
       const columns = groupIntoColumns(data, now);
       expect(columns.find(c => c.id === 'done')!.items.map(i => i.id)).toEqual(['prjdone00000000']);
     });
+  });
+});
+
+describe('groupIntoColumns with focus (AF2)', () => {
+  it('scopes every column to the focused area', () => {
+    const data = withAreas(sampleData);
+    const columns = groupIntoColumns(data, now, AREA_WORK_ID);
+    for (const column of columns) {
+      for (const item of column.items) {
+        expect(isInFocus(item, AREA_WORK_ID, data)).toBe(true);
+      }
+    }
+    expect(columns.flatMap(column => column.items).length).toBeGreaterThan(0);
+  });
+
+  it('focus all is unchanged', () => {
+    const data = withAreas(sampleData);
+    expect(groupIntoColumns(data, now, 'all')).toEqual(groupIntoColumns(data, now));
   });
 });

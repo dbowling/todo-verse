@@ -2,6 +2,7 @@
 // membership selectors in `src/models/selectors.ts`, so the matrix can never disagree with the list (or
 // the sidebar) about what belongs where.
 
+import { scopeToFocus, type Focus } from '../../models/focus';
 import type { Item, ThingsData } from '../../models/types';
 import {
   inboxItems,
@@ -32,24 +33,37 @@ export function isMatrixListView(view: unknown): view is MatrixListView {
 /** The items of one list, as that list's own selectors define them (before the tags filter). Anytime and
  * Someday show their tasks (including ones the list hides behind a group or a button) plus the projects
  * that themselves sit in that bucket; projects the list only shows as a heading are not items. */
-export function matrixListItems(view: MatrixListView, data: ThingsData, now: Date): Item[] {
+export function matrixListItems(
+  view: MatrixListView,
+  data: ThingsData,
+  now: Date,
+  focus: Focus = 'all'
+): Item[] {
   switch (view) {
     case 'inbox':
-      return inboxItems(data, now);
+      return inboxItems(data, now, focus);
     case 'today':
-      return todayItems(data, now);
+      return todayItems(data, now, focus);
     case 'upcoming':
-      return upcomingItems(data, now);
+      return upcomingItems(data, now, focus);
     case 'anytime':
-      return [
-        ...data.tasks.filter(task => isTaskShownInAnytime(task, data, now)),
-        ...data.projects.filter(project => isAnytime(project) && isActive(project, now))
-      ];
+      return scopeToFocus(
+        [
+          ...data.tasks.filter(task => isTaskShownInAnytime(task, data, now)),
+          ...data.projects.filter(project => isAnytime(project) && isActive(project, now))
+        ],
+        focus,
+        data
+      );
     case 'someday':
-      return [
-        ...data.tasks.filter(task => isTaskShownInSomeday(task, data, now)),
-        ...data.projects.filter(project => isProjectShownInSomeday(project))
-      ];
+      return scopeToFocus(
+        [
+          ...data.tasks.filter(task => isTaskShownInSomeday(task, data, now)),
+          ...data.projects.filter(project => isProjectShownInSomeday(project))
+        ],
+        focus,
+        data
+      );
   }
 }
 
@@ -58,15 +72,20 @@ export type MatrixSchedule = 'all' | MatrixListView;
 
 export const MATRIX_SCHEDULES: MatrixSchedule[] = ['all', ...MATRIX_LIST_VIEWS];
 
-export function matrixScheduleItems(schedule: MatrixSchedule, data: ThingsData, now: Date): Item[] {
+export function matrixScheduleItems(
+  schedule: MatrixSchedule,
+  data: ThingsData,
+  now: Date,
+  focus: Focus = 'all'
+): Item[] {
   if (schedule !== 'all') {
-    return matrixListItems(schedule, data, now);
+    return matrixListItems(schedule, data, now, focus);
   }
 
   const seen = new Set<string>();
   const items: Item[] = [];
   for (const view of MATRIX_LIST_VIEWS) {
-    for (const item of matrixListItems(view, data, now)) {
+    for (const item of matrixListItems(view, data, now, focus)) {
       if (!seen.has(item.id)) {
         seen.add(item.id);
         items.push(item);
@@ -99,7 +118,11 @@ export function filterMatrixItems(items: Item[], filter: MatrixFilter): Item[] {
   });
 }
 
-/** The projects the picker offers: active ones. */
-export function pickableProjects(data: ThingsData, now: Date) {
-  return data.projects.filter(project => isActive(project, now));
+/** The projects the picker offers: active ones, and with focus on an area only those in focus (§3.3). */
+export function pickableProjects(data: ThingsData, now: Date, focus: Focus = 'all') {
+  return scopeToFocus(
+    data.projects.filter(project => isActive(project, now)),
+    focus,
+    data
+  );
 }

@@ -1,3 +1,4 @@
+import { useFocus } from '../../focus';
 import { useTagsFilter, useThings } from '../../state';
 import { filterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
@@ -12,8 +13,9 @@ import { KanbanBoard, groupIntoColumns } from '../KanbanBoard';
 export function BoardView() {
   const { data, now } = useThings();
   const tagsFilter = useTagsFilter();
+  const { focus } = useFocus();
 
-  const columns = groupIntoColumns(data, now).map(column => ({
+  const columns = groupIntoColumns(data, now, focus).map(column => ({
     ...column,
     items: filterByTags(column.items, tagsFilter)
   }));

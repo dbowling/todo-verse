@@ -4,6 +4,8 @@ import {
   isTaskShownInAnytime,
   projectProgress
 } from '../../models/selectors';
+import { useFocus } from '../../focus';
+import { scopeToFocus } from '../../models/focus';
 import { useThings } from '../../state';
 import { matrixListItems } from '../EisenhowerMatrix/matrixItems';
 import { useFilterByTags } from '../../utils/filterByTags';
@@ -19,12 +21,13 @@ import { sortByOrder } from './viewHelpers';
 // K1 rework (VIEWS_SPEC.md §1.6, KB3): see `TodayView.tsx` — always renders the list now.
 export function AnytimeView() {
   const { data, setView, now } = useThings();
-  const view = anytimeView(data, now);
+  const { focus } = useFocus();
+  const view = anytimeView(data, now, focus);
 
   const noProjectTasks = useFilterByTags(view.noProjectTasks);
   const anytimeProjects = sortByOrder(view.anytimeProjects);
   const matrixShown = useIsMatrixShown('anytime');
-  const matrixItems = useFilterByTags(matrixListItems('anytime', data, now));
+  const matrixItems = useFilterByTags(matrixListItems('anytime', data, now, focus));
 
   return (
     <AppMain
@@ -42,8 +45,12 @@ export function AnytimeView() {
             </div>
 
             {anytimeProjects.map(project => {
-              const tasks = getProjectTasks(data, project.id).filter(task =>
-                isTaskShownInAnytime(task, data, now)
+              const tasks = scopeToFocus(
+                getProjectTasks(data, project.id).filter(task =>
+                  isTaskShownInAnytime(task, data, now)
+                ),
+                focus,
+                data
               );
 
               return (

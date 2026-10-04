@@ -1,3 +1,5 @@
+import { FocusProvider } from '../../focus';
+import type { Focus } from '../../models/focus';
 import { AppContainer } from '../AppContainer';
 import { MatrixModeProvider } from '../EisenhowerMatrix';
 import { ViewOutlet } from '../Views';
@@ -8,13 +10,21 @@ import { ViewOutlet } from '../Views';
 //
 // E2 (VIEWS_SPEC.md §2.6): the matrix's per-list List / Matrix choice (EM10) lives here, above both the
 // header and the views, and is gone on reload. Importance is store data (E5), not app state.
-export function ThingsApp() {
+export interface ThingsAppProps {
+  /** AF2: pins the starting focus (stories, and AF3's persisted value). */
+  initialFocus?: Focus;
+  onFocusChange?(focus: Focus): void;
+}
+
+export function ThingsApp({ initialFocus, onFocusChange }: ThingsAppProps = {}) {
   return (
-    <MatrixModeProvider>
-      <AppContainer>
-        <ViewOutlet />
-      </AppContainer>
-    </MatrixModeProvider>
+    <FocusProvider initialFocus={initialFocus} onFocusChange={onFocusChange}>
+      <MatrixModeProvider>
+        <AppContainer>
+          <ViewOutlet />
+        </AppContainer>
+      </MatrixModeProvider>
+    </FocusProvider>
   );
 }
 

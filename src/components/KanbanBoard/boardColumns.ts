@@ -25,6 +25,7 @@ import {
   isToday
 } from '../../models/selectors';
 import { compareOrder } from '../../models/order';
+import { scopeToFocus, type Focus } from '../../models/focus';
 
 export type BoardColumnId = 'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday' | 'done';
 
@@ -73,7 +74,11 @@ function byProcessedAtDescending(a: Item, b: Item): number {
 }
 
 /** VIEWS_SPEC.md §1.2's six columns, each already sorted the way that column calls for. */
-export function groupIntoColumns(data: ThingsData, now: Date = new Date()): BoardColumn[] {
+export function groupIntoColumns(
+  data: ThingsData,
+  now: Date = new Date(),
+  focus: Focus = 'all'
+): BoardColumn[] {
   const inboxItems: Item[] = data.tasks.filter(task => isTaskShownInInbox(task, now));
 
   const todayItems: Item[] = [
@@ -115,12 +120,15 @@ export function groupIntoColumns(data: ThingsData, now: Date = new Date()): Boar
     )
   ].sort(byProcessedAtDescending);
 
+  // AF2 (AREAS_AND_OKRS §3.3): every column is scoped by focus; scoping keeps each column's sort.
+  const scoped = (items: Item[]) => scopeToFocus(items, focus, data);
+
   return [
-    { id: 'inbox', items: [...inboxItems].sort(byOrder) },
-    { id: 'today', items: todayItems },
-    { id: 'upcoming', items: upcomingItems },
-    { id: 'anytime', items: anytimeItems },
-    { id: 'someday', items: somedayItems },
-    { id: 'done', items: doneItems }
+    { id: 'inbox', items: scoped([...inboxItems].sort(byOrder)) },
+    { id: 'today', items: scoped(todayItems) },
+    { id: 'upcoming', items: scoped(upcomingItems) },
+    { id: 'anytime', items: scoped(anytimeItems) },
+    { id: 'someday', items: scoped(somedayItems) },
+    { id: 'done', items: scoped(doneItems) }
   ];
 }

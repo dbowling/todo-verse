@@ -22,6 +22,8 @@ import {
   projectProgress
 } from '../../models/selectors';
 import { compareOrder } from '../../models/order';
+import { useFocus } from '../../focus';
+import { scopeToFocus } from '../../models/focus';
 import { useThings } from '../../state';
 import { useFlag } from '../../flags/useFlag';
 import { DndScope, useAppDnd, useDropTarget } from '../../dnd';
@@ -277,16 +279,30 @@ function ReorderMonitor({ projectIds, reorderItems, onTouchDraggingChange }: Reo
 
 export function SidebarNav({ reorderItems }: SidebarNavProps) {
   const { data, view, setView, actions, now } = useThings();
+  const { focus } = useFocus();
   const doReorderItems = reorderItems ?? actions.reorderItems;
 
   // `MOBILE_SPEC.md` §5.4: during a touch drag the sidebar gets `touch-action: none` so the page
   // doesn't scroll while dragging.
   const [isTouchDragging, setIsTouchDragging] = useState(false);
 
-  const inboxCount = data.tasks.filter(task => isTaskShownInInbox(task, now)).length;
+  // AF2: the counters count only what the focused area shows (§3.3).
+  const inboxCount = scopeToFocus(
+    data.tasks.filter(task => isTaskShownInInbox(task, now)),
+    focus,
+    data
+  ).length;
   const todayCount =
-    data.tasks.filter(task => isTaskShownInToday(task, data, now)).length +
-    data.projects.filter(project => isProjectShownInToday(project, now)).length;
+    scopeToFocus(
+      data.tasks.filter(task => isTaskShownInToday(task, data, now)),
+      focus,
+      data
+    ).length +
+    scopeToFocus(
+      data.projects.filter(project => isProjectShownInToday(project, now)),
+      focus,
+      data
+    ).length;
 
   const activeProjects = data.projects
     .filter(project => isActive(project, now))
