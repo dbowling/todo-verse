@@ -62,6 +62,10 @@ Settled with the owner on 2026-10-04.
 | AO23 | Supporting objective outside the parent's area          | **Shown under its own areas only.** With Focus on the child's area, the child is a top-level row with a muted "Supports <parent name>" line. The parent stays hidden because it is not in focus. With Focus on All, the normal indented hierarchy applies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | AO24 | To-do moving into a project with a different key result | **Ask on move.** When a to-do whose own `keyResultId` is A moves into a project whose `keyResultId` is B (B not null, B ≠ A), a prompt asks which to keep: "Keep supporting <A>" (the to-do keeps its own link and counts toward A directly, not toward B through the project) or "Support <B> through the project" (clears the to-do's own link). Cancel cancels the move. It applies to every move path that puts a to-do into a project: the Move action, the project field in the to-do's editor, and dragging onto a sidebar project from a list, the board or the matrix (EM12). Board columns and matrix quadrants never move a to-do into a project. A multi-item move asks once for all affected to-dos. No prompt when the to-do has no own link, the project has no link, or both are the same key result. Changing a project's own link never prompts, and explicit to-do links stay as they are |
 | AO25 | Commitments in an area view                             | **Committed first**, as in Today and project views ([VIEWS_SPEC EM5](VIEWS_SPEC.md#21-decisions), [DATA_MODEL §2.1](DATA_MODEL.md#21-view-membership-what-each-screen-queries)). In an area view, committed loose to-dos sort before the other loose to-dos, and committed projects before the other projects, each group in its normal order (loose to-dos by `order`, projects by their per-area `areaOrder`, [§3.6](#36-data-model)). Drags stay inside their group, so a reorder still changes one key. With `item.commitments` off nothing counts as committed ([EM14](VIEWS_SPEC.md#21-decisions)). It is a display rule and never rewrites an order key                                                                                                                                                                                                                                               |
+| AO26 | Deleting objectives                                     | **Tombstone with 24 h undo** from the sync panel, like tags ([SYNC_DESIGN §6.1](SYNC_DESIGN.md#61-undoing-a-recent-delete)). Objectives, key results, check-ins and cycles never go through the Trash list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| AO27 | Trash and Focus                                         | **Trash ignores Focus.** A recovery place never hides things                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| AO28 | Focus shortcuts                                         | **⌥0 for All, ⌥1 to ⌥9** for areas in sidebar order                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| AO29 | Status thresholds                                       | **As proposed** in [§4.2](#42-key-result-kinds) and [§4.6](#46-cycle-review-and-carry-over), kept as named constants so they can be tuned later                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### 2.2 Engineering decisions
 
@@ -254,7 +258,7 @@ Seven kinds (AO14). Current value, progress and suggested status are **derived, 
 A ratio of ≥ 0.9 is on track, ≥ 0.6 is at risk, and anything lower is off track.
 
 All thresholds (the pace rule, the rhythm cut-offs, the 10 % range tolerance, the 75 % milestone point, the 0.7
-outcome suggestion) are named constants in one module so they can be tuned ([§7](#7-open-questions)).
+outcome suggestion) are named constants in one module so they can be tuned (AO29).
 
 **Roll-ups.**
 
@@ -557,7 +561,7 @@ left to O6 ([DATA_MODEL §5.3](DATA_MODEL.md#53-field-mapping-record--client-typ
   quarantined and the server copy shows through.
 - **Tombstones are reversible.** Deleting an objective tombstones it, its key results and their check-ins, and
   clears `keyResultId` on linked items (N updates). The sync panel's 24 h undo applies ([SYNC_DESIGN §6](SYNC_DESIGN.md#6-tombstones-every-delete-is-soft), [§6.1](SYNC_DESIGN.md#61-undoing-a-recent-delete)).
-  Objectives do not go through the Trash list ([§7](#7-open-questions)).
+  Objectives do not go through the Trash list (AO26).
 
 **Rules enforced by the reducer only** (the server does not enforce them, so a concurrent edit on another device
 can break one; compare committed items without a deadline in [VIEWS_SPEC §2.2](VIEWS_SPEC.md#22-data-model)):
@@ -604,18 +608,12 @@ site.
 
 ## 7. Open questions
 
-For the owner. Proposals are in place so work can proceed; none is settled.
-
 Settled with the owner on 2026-10-04 and moved to [§2.1](#21-owner-decisions): outcome words (AO22), the untagged
 Inbox hint (AO21), a supporting objective outside its parent's area (AO23), a to-do moving into a project with a
-different key result (AO24), and commitments in an area view (AO25).
+different key result (AO24), commitments in an area view (AO25), deleting objectives (AO26), Trash and Focus (AO27),
+Focus shortcuts (AO28) and status thresholds (AO29).
 
-| #   | Question                                         | Proposal                                                                                           |
-| --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| 1   | Deleting objectives                              | Tombstone with 24 h undo from the sync panel, like tags, not the Trash list                        |
-| 2   | Should Trash ignore Focus?                       | Yes, Trash is not scoped                                                                           |
-| 3   | Focus shortcuts                                  | ⌥0 for All, ⌥1 to ⌥9 for areas                                                                     |
-| 4   | Status thresholds and the 0.7 outcome suggestion | As in [§4.2](#42-key-result-kinds) and [§4.6](#46-cycle-review-and-carry-over), as named constants |
+No questions are open.
 
 ## 8. Tasks
 
