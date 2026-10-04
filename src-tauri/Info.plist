@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged by Tauri into the .app's Info.plist and embedded into the `tauri dev` binary (REMINDERS_SYNC §11).
+	     Without a usage string macOS denies Reminders access silently, with no prompt. -->
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Toverse keeps your to-dos and the Reminders lists you choose in step.</string>
+	<!-- The pre-macOS 14 key, kept for completeness. -->
+	<key>NSRemindersUsageDescription</key>
+	<string>Toverse keeps your to-dos and the Reminders lists you choose in step.</string>
+</dict>
+</plist>
