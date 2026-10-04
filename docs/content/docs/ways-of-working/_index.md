@@ -28,6 +28,7 @@ for everyone.
 | [Board view](/docs/ways-of-working/board-view/)           | Your to-dos as Kanban columns you drag between                | {{< badge content="In development" color="yellow" >}} |
 | [Priority matrix](/docs/ways-of-working/priority-matrix/) | Sort to-dos by urgency and importance (the Eisenhower matrix) | {{< badge content="In development" color="yellow" >}} |
 | [Commitments](/docs/ways-of-working/commitments/)         | Mark promises; they get a badge and rise to the top of Today  | {{< badge content="In development" color="yellow" >}} |
+| [Objectives](/docs/ways-of-working/objectives/)           | Set goals with measurable key results and check in weekly     | {{< badge content="Planned" color="blue" >}}          |
 
 The **Settings → Ways of working** screen is live today, and already lists Board view, Priority matrix and Commitments; their
 switches take effect as each view ships. See the [roadmap](https://github.com/dbowling/todo-verse/blob/main/ROADMAP.md#feature-epics-flags-kanban-eisenhower-preferences-planned-2026-09-27)
