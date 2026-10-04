@@ -343,6 +343,79 @@ describe('FakeRemindersAdapter', () => {
   });
 });
 
+describe('FakeRemindersAdapter deadline alarms (§7.1)', () => {
+  function adapterWith(...reminders: ReminderRecord[]): FakeRemindersAdapter {
+    return new FakeRemindersAdapter({ lists: [inbox], reminders });
+  }
+
+  it('adds one alarm at the date and time, and does not add a second at the same instant', async () => {
+    const adapter = adapterWith(reminder({ id: 'r1' }));
+    await adapter.save([
+      { id: 'r1', listId: inbox.id, deadlineAlarmDate: '2026-11-03', deadlineAlarmTime: '08:30' }
+    ]);
+    await adapter.save([
+      { id: 'r1', listId: inbox.id, deadlineAlarmDate: '2026-11-03', deadlineAlarmTime: '08:30' }
+    ]);
+    expect(adapter.getAlarms('r1')).toEqual([{ date: '2026-11-03', time: '08:30' }]);
+  });
+
+  it('uses 09:00 when no time is given, and a create can carry an alarm', async () => {
+    const adapter = adapterWith();
+    const [saved] = await adapter.save([
+      { listId: inbox.id, title: 'New', deadlineAlarmDate: '2026-11-03' }
+    ]);
+    expect(adapter.getAlarms(saved.id)).toEqual([{ date: '2026-11-03', time: '09:00' }]);
+  });
+
+  it('replaces the alarm at the previous date and leaves user alarms alone', async () => {
+    const adapter = adapterWith(reminder({ id: 'r1' }));
+    adapter.simulateExternalChange(draft => {
+      draft.alarms.r1 = [
+        { date: '2026-11-03', time: '07:00' },
+        { date: '2026-11-03', time: '09:00' }
+      ];
+    });
+    await adapter.save([
+      {
+        id: 'r1',
+        listId: inbox.id,
+        deadlineAlarmDate: '2026-11-10',
+        previousDeadlineAlarmDate: '2026-11-03'
+      }
+    ]);
+    expect(adapter.getAlarms('r1')).toEqual([
+      { date: '2026-11-03', time: '07:00' },
+      { date: '2026-11-10', time: '09:00' }
+    ]);
+  });
+
+  it('removes the alarm with null, and an upsert without the field leaves alarms untouched', async () => {
+    const adapter = adapterWith(reminder({ id: 'r1' }));
+    await adapter.save([{ id: 'r1', listId: inbox.id, deadlineAlarmDate: '2026-11-03' }]);
+    await adapter.save([{ id: 'r1', listId: inbox.id, title: 'renamed' }]);
+    expect(adapter.getAlarms('r1')).toHaveLength(1);
+    await adapter.save([
+      {
+        id: 'r1',
+        listId: inbox.id,
+        deadlineAlarmDate: null,
+        previousDeadlineAlarmDate: '2026-11-03'
+      }
+    ]);
+    expect(adapter.getAlarms('r1')).toEqual([]);
+  });
+
+  it('keeps alarms out of fetched records and drops them with the reminder', async () => {
+    const adapter = adapterWith(reminder({ id: 'r1' }));
+    await adapter.save([{ id: 'r1', listId: inbox.id, deadlineAlarmDate: '2026-11-03' }]);
+    const [record] = await adapter.fetch({ listIds: [inbox.id], completedAfter: AFTER });
+    expect(Object.keys(record)).not.toContain('alarms');
+    expect(Object.keys(record)).not.toContain('deadlineAlarmDate');
+    await adapter.remove(['r1']);
+    expect(adapter.getAlarms('r1')).toEqual([]);
+  });
+});
+
 describe('UnavailableRemindersAdapter', () => {
   it('reports unavailable with a reason and rejects everything else', async () => {
     const adapter = new UnavailableRemindersAdapter('Browser build');

@@ -9,6 +9,11 @@
 //  - iCloud lag: a created reminder's `externalId` can arrive later than its `id` (`externalIdDelayMs`).
 //  - `fetch` returns incomplete reminders plus completed ones with `completionDate >= completedAfter` and
 //    nothing else: recurrence filtering is the reconciler's job, so `hasRecurrence` records come through.
+//  - Alarms (§7.1): each reminder carries a list of alarms as `{ date, time }` components, which the records
+//    `fetch` returns don't expose (the bridge never reads alarms back). `save` applies `deadlineAlarmDate` like
+//    the plugin should: it finds the bridge's alarm by the exact previous date and `deadlineAlarmTime`, replaces
+//    it, never adds a second one at the same instant, and leaves every other alarm alone. Tests seed "user
+//    alarms" through `simulateExternalChange` (`draft.alarms`) and assert with `getAlarms`.
 //
 // Not imitated: due-date or alarm validation, priorities beyond what the record says, and the Reminders
 // app's own rules (an empty title staying empty is the fake's choice, `mapping.ts` owns "New Reminder").
@@ -38,10 +43,23 @@ export interface FakeRemindersOptions {
   unavailableReason?: string;
 }
 
-/** What `simulateExternalChange` hands its mutator: the live arrays, to push to, splice and edit in place. */
+/** One alarm of a reminder as calendar components (an absolute alarm at `date` + `time`, local). */
+export interface FakeAlarm {
+  /** `YYYY-MM-DD`. */
+  date: string;
+  /** `HH:MM`. */
+  time: string;
+}
+
+/** The alarm time `save` uses when an upsert asks for a deadline alarm without saying when (§7.1). */
+export const DEFAULT_ALARM_TIME = '09:00';
+
+/** What `simulateExternalChange` hands its mutator: the live arrays, to push to, splice and edit in place.
+ * `alarms` maps a reminder id to its alarms, so a test can add alarms "the user set in Reminders". */
 export interface FakeRemindersDraft {
   lists: ReminderList[];
   reminders: ReminderRecord[];
+  alarms: Record<string, FakeAlarm[]>;
 }
 
 export class FakeRemindersAdapter implements RemindersAdapter {
@@ -59,6 +77,7 @@ export class FakeRemindersAdapter implements RemindersAdapter {
   private status: AuthorizationStatus;
   private lists_: ReminderList[];
   private reminders: ReminderRecord[];
+  private alarms: Record<string, FakeAlarm[]> = {};
   private readonly now: () => Date;
   private nextReminder = 1;
   private nextExternal = 1;
@@ -151,6 +170,7 @@ export class FakeRemindersAdapter implements RemindersAdapter {
     this.reminders = this.reminders.filter(reminder => !doomed.has(reminder.id));
     for (const id of ids) {
       this.cancelExternalId(id);
+      delete this.alarms[id];
     }
     if (this.reminders.length !== before) {
       this.emitChanged();
@@ -196,7 +216,7 @@ export class FakeRemindersAdapter implements RemindersAdapter {
    * one itself; a reminder it adds without `created` gets one. */
   simulateExternalChange(mutator: (draft: FakeRemindersDraft) => void): void {
     const before = new Map(this.reminders.map(reminder => [reminder.id, JSON.stringify(reminder)]));
-    mutator({ lists: this.lists_, reminders: this.reminders });
+    mutator({ lists: this.lists_, reminders: this.reminders, alarms: this.alarms });
     const stamp = this.now().toISOString();
     for (const reminder of this.reminders) {
       const previous = before.get(reminder.id);
@@ -217,6 +237,11 @@ export class FakeRemindersAdapter implements RemindersAdapter {
   getReminder(id: string): ReminderRecord | undefined {
     const found = this.find(id);
     return found ? structuredClone(found) : undefined;
+  }
+
+  /** A copy of one reminder's alarms (empty when it has none or is gone). */
+  getAlarms(id: string): FakeAlarm[] {
+    return structuredClone(this.alarms[id] ?? []);
   }
 
   /** A copy of every reminder in every list (no completion or recurrence filtering). */
@@ -306,7 +331,30 @@ export class FakeRemindersAdapter implements RemindersAdapter {
     } else if (upsert.completionDate !== undefined && record.completed) {
       record.completionDate = upsert.completionDate;
     }
+    this.applyAlarm(record.id, upsert);
     record.lastModified = this.now().toISOString();
+  }
+
+  /** §7.1: replace the alarm at `previousDeadlineAlarmDate`, ensure one at `deadlineAlarmDate`. */
+  private applyAlarm(id: string, upsert: ReminderUpsert): void {
+    if (upsert.deadlineAlarmDate === undefined) return;
+    const time = upsert.deadlineAlarmTime ?? DEFAULT_ALARM_TIME;
+    let alarms = this.alarms[id] ?? [];
+    const previous = upsert.previousDeadlineAlarmDate;
+    if (previous) {
+      alarms = alarms.filter(alarm => !(alarm.date === previous && alarm.time === time));
+    }
+    if (upsert.deadlineAlarmDate !== null) {
+      const date = upsert.deadlineAlarmDate;
+      if (!alarms.some(alarm => alarm.date === date && alarm.time === time)) {
+        alarms = [...alarms, { date, time }];
+      }
+    }
+    if (alarms.length > 0) {
+      this.alarms[id] = alarms;
+    } else {
+      delete this.alarms[id];
+    }
   }
 
   private scheduleExternalId(id: string): void {

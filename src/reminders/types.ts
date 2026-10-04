@@ -52,7 +52,22 @@ export interface ReminderRecord {
  * priority, url, location and foreign alarms survive round trips (§7). */
 export type ReminderUpsert = Partial<
   Omit<ReminderRecord, 'externalId' | 'created' | 'lastModified' | 'hasRecurrence'>
-> & { id?: string; listId: string };
+> & {
+  id?: string;
+  listId: string;
+  /** The Toverse deadline's alarm (§7.1). `undefined` leaves the reminder's alarms alone. A date
+   * (`YYYY-MM-DD`) means "ensure exactly one bridge alarm at this local date and `deadlineAlarmTime`": the
+   * plugin adds it unless an alarm at exactly that instant exists, after removing the one at
+   * `previousDeadlineAlarmDate`. `null` removes the bridge alarm (the one at `previousDeadlineAlarmDate`).
+   * Calendar components rather than an instant, like `due`: the native side builds the absolute date in the
+   * user's time zone. Alarms the user added are never touched, and no alarm is ever read back. */
+  deadlineAlarmDate?: string | null;
+  /** The alarm date the bridge last wrote (the shadow's `deadlineAlarmDate`): how the plugin finds *its*
+   * alarm among the user's (§7.1). */
+  previousDeadlineAlarmDate?: string | null;
+  /** `HH:MM` local time of day for the alarm (`settings.deadlineAlarmTime`). Default `09:00`. */
+  deadlineAlarmTime?: string;
+};
 
 /** What `save()` returns for each upsert, in order (§6.2). */
 export interface SavedReminder {
@@ -113,6 +128,11 @@ export interface Link {
   externalId: string | null;
   listId: string;
   retired: boolean;
+  /** Why the link was retired, so the reconciler can tell "the task left the paired lists, the reminder is
+   * waiting elsewhere" (`unpaired`, the default when absent: re-link if it comes back, never create a
+   * duplicate) from "the reminder or the task was deleted" (`deleted`: a restored task starts fresh with a
+   * new reminder, §8.4). */
+  retiredReason?: 'deleted' | 'unpaired';
 }
 
 export type DeleteBehavior = 'remove' | 'complete';
