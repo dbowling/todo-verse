@@ -576,12 +576,11 @@ iOS and the server-side external id and bridge lock.
 
 Settled on 2026-10-04, after R0's first draft:
 
-| Question            | Answer                                                                                                                                                    |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deadlines           | **Both dates, deadline as an extra alarm.** Due date = scheduled date; the deadline becomes one absolute-date alarm, Toverse → Reminders only (R11, §7.1) |
-| Deadline alarm time | **A per-device setting, default 09:00** (§7.1)                                                                                                            |
-| Minimum macOS       | **Require macOS 14** for the whole app (R15)                                                                                                              |
-| Outbound default    | **Off until the owner turns it on** (§4, §9.1)                                                                                                            |
-| Trash               | **Delete the reminder** by default; "complete it instead" stays a setting (R12)                                                                           |
-
-| Background bridge | **Not planned.** While the app is open (even minimized) the bridge syncs continuously (§8.6); a fully quit app catches up at the next launch. No menu-bar or agent mode |
+| Question            | Answer                                                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deadlines           | **Both dates, deadline as an extra alarm.** Due date = scheduled date; the deadline becomes one absolute-date alarm, Toverse → Reminders only (R11, §7.1)               |
+| Deadline alarm time | **A per-device setting, default 09:00** (§7.1)                                                                                                                          |
+| Minimum macOS       | **Require macOS 14** for the whole app (R15)                                                                                                                            |
+| Outbound default    | **Off until the owner turns it on** (§4, §9.1)                                                                                                                          |
+| Trash               | **Delete the reminder** by default; "complete it instead" stays a setting (R12)                                                                                         |
+| Background bridge   | **Not planned.** While the app is open (even minimized) the bridge syncs continuously (§8.6); a fully quit app catches up at the next launch. No menu-bar or agent mode |
