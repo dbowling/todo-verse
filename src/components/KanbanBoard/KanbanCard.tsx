@@ -11,6 +11,7 @@ import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProgressPie } from '../ProgressPie';
 import { CommittedBadge } from '../Commitments';
+import { useFocus } from '../../focus';
 
 // K2 (VIEWS_SPEC.md §1.4): cards only -- non-functional checkbox, no click/selection/opening (K5 wires
 // that up, alongside drag). Reuses `ItemsTask`/`ItemsProject`'s own class names (`c-checkbox`,
@@ -34,9 +35,11 @@ export function KanbanCard({ item, data, now }: KanbanCardProps) {
 
 function KanbanTaskCard({ task, data }: { task: Task; data: ThingsData; now: Date }) {
   const project = getProject(data, task.projectId);
+  // AF6: while focused, the focused area's own chip is hidden (it would be on every card).
+  const { focus } = useFocus();
   const tags = task.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
-    .filter((tag): tag is NonNullable<typeof tag> => Boolean(tag));
+    .filter((tag): tag is NonNullable<typeof tag> => Boolean(tag) && tag?.id !== focus);
 
   const visibleTags = tags.slice(0, MAX_VISIBLE_TAGS);
   const hiddenTagCount = tags.length - visibleTags.length;

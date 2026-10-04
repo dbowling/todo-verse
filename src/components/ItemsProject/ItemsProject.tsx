@@ -6,6 +6,7 @@ import {
 } from 'react';
 import clsx from 'clsx';
 import { useDndContext } from '@dnd-kit/core';
+import { useFocus } from '../../focus';
 import type { Project, Status } from '../../models/types';
 import {
   isCanceled,
@@ -51,9 +52,11 @@ export function ItemsProject({
   const canceled = isCanceled(item);
   const selected = itemSelector.isSelected(item.id);
 
+  // AF6: while focused, the focused area's own chip is hidden.
+  const { focus } = useFocus();
   const tags = item.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
-    .filter((tag): tag is NonNullable<typeof tag> => Boolean(tag));
+    .filter((tag): tag is NonNullable<typeof tag> => Boolean(tag) && tag?.id !== focus);
 
   const activeTasksCount = projectActiveTasks(item, data, now).length;
 

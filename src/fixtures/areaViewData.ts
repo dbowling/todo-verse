@@ -95,3 +95,39 @@ export function withAreaProjects(data: ThingsData, now: Date = new Date()): Thin
     ]
   };
 }
+
+export const UNTAGGED_INBOX_IDS = ['tskuntagged0001', 'tskuntagged0002'];
+
+/** AF6 (AO21): `data` plus two Inbox to-dos with no area (and no project), as captured with Focus on All or
+ * on another device, for the focused-Inbox hint stories. Opt-in like the helpers above. */
+export function withUntaggedInbox(data: ThingsData, now: Date = new Date()): ThingsData {
+  const inboxTask = (id: string, name: string, order: string): Task => ({
+    id,
+    kind: 'task',
+    importance: null,
+    name,
+    notes: '',
+    order,
+    status: 'new',
+    when: 'anytime',
+    isDeleted: false,
+    deadline: null,
+    upcomingAt: null,
+    processedAt: null,
+    deletedAt: null,
+    createdAt: subDays(now, 1),
+    tagIds: [],
+    subtasks: [],
+    isInbox: true,
+    projectId: null
+  });
+
+  return {
+    ...data,
+    tasks: [
+      ...data.tasks,
+      inboxTask(UNTAGGED_INBOX_IDS[0], 'Call the dentist', 'aX0'),
+      inboxTask(UNTAGGED_INBOX_IDS[1], 'Renew the passport', 'aX1')
+    ]
+  };
+}

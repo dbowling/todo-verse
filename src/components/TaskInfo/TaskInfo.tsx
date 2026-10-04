@@ -4,6 +4,7 @@ import { DeadlineInfo } from '../DeadlineInfo';
 import { SyncIssueIndicator } from '../SyncIssueIndicator';
 import { CommittedBadge } from '../Commitments';
 import { useThings } from '../../state';
+import { useFocus } from '../../focus';
 import {
   getProject,
   isCanceled,
@@ -42,9 +43,11 @@ export function TaskInfo({
 }: TaskInfoProps) {
   const { data, now } = useThings();
   const project = getProject(data, task.projectId);
+  // AF6: while focused, the focused area's own chip is hidden.
+  const { focus } = useFocus();
   const tags = task.tagIds
     .map(tagId => data.tags.find(tag => tag.id === tagId))
-    .filter((tag): tag is Tag => Boolean(tag));
+    .filter((tag): tag is Tag => Boolean(tag) && tag?.id !== focus);
 
   const processed = isProcessed(task);
   const isChecked = checked ?? processed;

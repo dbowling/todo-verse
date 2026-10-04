@@ -16,6 +16,7 @@ import {
   getProjectTasks
 } from '../../models/selectors';
 import { useItemSelector, useTaskEditor, useThings } from '../../state';
+import { useFocus } from '../../focus';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useOutsideClick } from '../../hooks/useOutsideClick';
 import { Icon } from '../Icon';
@@ -120,7 +121,11 @@ export function AppMain({
   const itemSelectorRef = useRef(itemSelector);
   itemSelectorRef.current = itemSelector;
 
-  const tags = project ? tagsForProject(project, data, now) : tagsForView(view, data, now);
+  // AF6: while focused, the focused area's own chip is left out of the bar; other chips stay.
+  const { focus } = useFocus();
+  const tags = (project ? tagsForProject(project, data, now) : tagsForView(view, data, now)).filter(
+    tag => tag.id !== focus
+  );
 
   function getAllItemElements(): HTMLElement[] {
     // Excludes rows `ItemsList`'s `SortableItem` is animating out (`data-exiting`, UX_IMPROVEMENTS.md

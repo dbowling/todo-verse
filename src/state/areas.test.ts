@@ -357,3 +357,84 @@ describe('a project gaining an area tag gets a key in the same update', () => {
     expect(after.projects).toBe(data.projects);
   });
 });
+
+describe('capture while focused (AF6, AO7, AE4)', () => {
+  const setup = (
+    data: ThingsData,
+    view: Parameters<typeof createActions>[2] extends () => infer V ? V : never
+  ) => {
+    const dispatched: Action[] = [];
+    let current = data;
+    const actions = createActions(
+      (action: Action) => {
+        dispatched.push(action);
+        current = reducer(current, action);
+      },
+      () => current,
+      () => view,
+      () => {}
+    );
+    return {
+      actions,
+      dispatched,
+      get data() {
+        return current;
+      }
+    };
+  };
+  const areaData = () =>
+    dataOf({
+      tags: [
+        tag('g1', 'Work', { isArea: true, areaOrder: 'a0' }),
+        tag('g2', 'Home', { isArea: true, areaOrder: 'a1' })
+      ],
+      projects: [
+        project('pw', 'a0', { tagIds: ['g1'], areaOrder: { g1: 'a0' } }),
+        project('pn', 'a1')
+      ]
+    });
+
+  it('a to-do created while focused carries the area, in the one create action', () => {
+    const before = areaData();
+    const s = setup(before, 'inbox');
+    const id = s.actions.createTask('g1');
+    expect(s.dispatched).toHaveLength(1);
+    expect(s.data.tasks.find(t => t.id === id)?.tagIds).toEqual(['g1']);
+    expect(diffThingsData(before, s.data)).toHaveLength(1);
+  });
+
+  it('a to-do created inside a project that has the area gets nothing extra', () => {
+    const s = setup(areaData(), { project: 'pw' });
+    const id = s.actions.createTask('g1');
+    expect(s.data.tasks.find(t => t.id === id)?.tagIds).toEqual([]);
+  });
+
+  it('a to-do created inside a project without the area gets it', () => {
+    const s = setup(areaData(), { project: 'pn' });
+    const id = s.actions.createTask('g1');
+    expect(s.data.tasks.find(t => t.id === id)?.tagIds).toEqual(['g1']);
+  });
+
+  it('a project created while focused carries the area and its key, as one record', () => {
+    const before = areaData();
+    const s = setup(before, 'inbox');
+    const id = s.actions.createProject('g1');
+    const created = s.data.projects.find(p => p.id === id)!;
+    expect(created.tagIds).toEqual(['g1']);
+    expect(created.areaOrder.g1 > 'a0').toBe(true);
+    expect(diffThingsData(before, s.data)).toHaveLength(1);
+  });
+
+  it('adds nothing with no area (Focus on All or the flag off), or for a tag that is not an area', () => {
+    const s = setup(areaData(), 'inbox');
+    const t1 = s.actions.createTask();
+    const t2 = s.actions.createTask(null);
+    const p1 = s.actions.createProject();
+    const t3 = s.actions.createTask('missing');
+    expect(s.data.tasks.find(t => t.id === t1)?.tagIds).toEqual([]);
+    expect(s.data.tasks.find(t => t.id === t2)?.tagIds).toEqual([]);
+    expect(s.data.tasks.find(t => t.id === t3)?.tagIds).toEqual([]);
+    expect(s.data.projects.find(p => p.id === p1)?.tagIds).toEqual([]);
+    expect(s.data.projects.find(p => p.id === p1)?.areaOrder).toEqual({});
+  });
+});

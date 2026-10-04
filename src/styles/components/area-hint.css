@@ -1,0 +1,50 @@
+/* AF6: the quiet "N to-dos without an area" line at the bottom of a focused Inbox. Muted like the view
+   switcher's idle options and the other secondary lines; no badge. */
+.c-area-hint {
+  margin-top: rem(24px);
+}
+
+.c-area-hint__line {
+  display: flex;
+  align-items: center;
+  gap: rem(16px);
+}
+
+.c-area-hint__toggle,
+.c-area-hint__assign {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: rem(14px);
+  color: #999;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: #666;
+  }
+}
+
+.c-area-hint__assign {
+  font-weight: var(--semi-bold);
+
+  &:not(:disabled) {
+    color: hsla(216, 83%, 60%, 1);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.c-area-hint__items {
+  margin-top: rem(10px);
+}
+
+@media (max-width: 767px) {
+  /* MOBILE_SPEC.md: touch targets. */
+  .c-area-hint__toggle,
+  .c-area-hint__assign {
+    min-height: rem(44px);
+  }
+}

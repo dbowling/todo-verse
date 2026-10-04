@@ -131,8 +131,17 @@ export type Action =
       isInbox: boolean;
       when: When;
       projectId: string | null;
+      /** AF6 (AO7, AE4): the focused area's tag, set by the action only when the to-do would not already
+       * inherit it. Part of the same create, so it is still one record. */
+      tagIds?: string[];
     }
-  | { type: 'CREATE_PROJECT'; id: string; order: string }
+  | {
+      type: 'CREATE_PROJECT';
+      id: string;
+      order: string;
+      /** AF6 (AO7): the focused area's tag; the project's `areaOrder` key for it is set in the same create. */
+      tagIds?: string[];
+    }
   | { type: 'CREATE_TAG'; id: string; name: string }
   | { type: 'SET_TAG_NAME'; id: string; name: string }
   /** AF1 (AREAS_AND_OKRS.md §3.6): a new area. A tag with the same trimmed, case-insensitive name is
@@ -647,7 +656,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         deletedAt: null,
         importance: null, // undecided on purpose (EM3): every new item starts in the matrix's Unsorted tray
         createdAt: new Date(),
-        tagIds: [],
+        tagIds: action.tagIds ?? [],
         subtasks: [],
         isInbox: action.isInbox,
         projectId: action.projectId
@@ -679,10 +688,14 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         deletedAt: null,
         importance: null, // undecided on purpose (EM3), as for a new task
         createdAt: new Date(),
-        tagIds: [],
-        areaOrder: {} // a new project carries no tags, so it is in no area group yet
+        tagIds: action.tagIds ?? [],
+        areaOrder: {} // a project with no tags is in no area group yet
       };
-      return { ...data, projects: [...data.projects, project] };
+      // AF6: a project created with an area tag gets its key in that group, after the others (§3.6).
+      return {
+        ...data,
+        projects: [...data.projects, withMissingAreaKeys(data, project)]
+      };
     }
 
     case 'CREATE_TAG':

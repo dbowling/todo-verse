@@ -17,7 +17,7 @@ import type { Status, Task, When } from '../../models/types';
 import type { MoveToColumnPosition, MoveToColumnTarget } from '../../state/reducer';
 import { useItemSelector, useModal, useTaskEditor, useThings, useToast } from '../../state';
 import { useFlag } from '../../flags/useFlag';
-import { useFocusShortcuts } from '../../focus';
+import { useFocus as useAreaFocus, useFocusShortcuts } from '../../focus';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useGuardedKeyboard } from '../../hooks/useGuardedKeyboard';
 import { useLayout } from '../../hooks/useLayout';
@@ -133,8 +133,8 @@ export interface AppContainerProps {
     column: MoveToColumnTarget,
     options?: { date?: Date | null; position?: MoveToColumnPosition }
   ): void;
-  createTask?(): string;
-  createProject?(): string;
+  createTask?(areaId?: string | null): string;
+  createProject?(areaId?: string | null): string;
   deleteItems?(ids: string[]): void;
   undeleteItems?(ids: string[]): void;
   addItemTag?(id: string, tagId: string): void;
@@ -165,6 +165,7 @@ export function AppContainer({
   const toggleListMode = useToggleListMode();
   const commitments = useCommitments();
   const areaFocusOn = useFlag('area.focus');
+  const { focus: areaFocus } = useAreaFocus();
   const askUncommit = useAskUncommit();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -183,6 +184,20 @@ export function AppContainer({
 
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  // AF6 (AO7): what a new to-do or project is captured into: the viewed area (otherwise it would vanish from
+  // the view it was made in), else the focused area in a scoped list. A project view is not scoped (§3.3,
+  // AE3) and §3.4 tags only "in a scoped list", so capture there adds nothing (UX-8). `null` with Focus on
+  // All or the flag off, so nothing changes then. `createTask` skips the tag when the to-do would inherit it
+  // from its project (AE4).
+  const captureAreaId =
+    typeof view === 'object'
+      ? areaFocusOn && 'area' in view
+        ? view.area
+        : null
+      : areaFocus === 'all'
+        ? null
+        : areaFocus;
 
   const [isShortcutsDialogOpen, setIsShortcutsDialogOpen] = useState(false);
 
@@ -334,7 +349,7 @@ export function AppContainer({
       return;
     }
 
-    const id = doCreateTask();
+    const id = doCreateTask(captureAreaId);
     itemSelector.selectOnly(id);
 
     setTimeout(() => {
@@ -599,12 +614,15 @@ export function AppContainer({
         <div className="c-sidebar-actions">
           {areaFocusOn ? (
             // AF4: with `area.focus` on the action is a menu, New Project and New Area.
-            <NewListMenu onNewProject={() => doCreateProject()} onNewArea={openNewAreaPrompt} />
+            <NewListMenu
+              onNewProject={() => doCreateProject(captureAreaId)}
+              onNewArea={openNewAreaPrompt}
+            />
           ) : (
             <div
               className="c-sidebar-actions__item"
               title="Create a new list"
-              onClick={() => doCreateProject()}
+              onClick={() => doCreateProject(captureAreaId)}
             >
               <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
 
