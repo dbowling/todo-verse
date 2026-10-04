@@ -34,7 +34,7 @@ docs/                         Hugo documentation site (Hextra theme): homepage, 
 Docs: `README.md` (commands, layout), `ROADMAP.md` (the plan and task status), `CONVERSION_SPEC.md` (component
 conventions), `DATA_MODEL.md` (entities, business rules, PocketBase schema, sync strategy), `MOBILE_SPEC.md` (compact
 layout and touch behavior, drives A4), `UX_IMPROVEMENTS.md` (motion UX plan, Track M), `SYNC_DESIGN.md` (sync engine
-design, B4), `src/sync/README.md` (how sync works, start here). `FEATURE_FLAGS.md` (feature flag
+design, B4), `src/sync/README.md` (how sync works, start here). `PREFERENCES.md` (per-user preferences, the Settings screen and the pattern for a new synced collection, P0), `FEATURE_FLAGS.md` (feature flag
 design, F0), `VIEWS_SPEC.md` (Kanban and matrix views, written by K0 and E0), `AREAS_AND_OKRS.md` (areas as tags,
 Focus, and objectives with key results; written by AF0 and O0), `UX_PROBLEMS.md` (known UX problems
 awaiting refinement; add to it when you notice one). The **documentation site** (`docs/`, Hugo) holds the
