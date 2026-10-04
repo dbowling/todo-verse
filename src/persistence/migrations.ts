@@ -6,8 +6,9 @@
 // History:
 //   v1  the first saved shape.
 //   v2  E4: tasks and projects gain `importance`.
+//   v3  P2: `data` gains `settings` (every preference unset).
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface MigrationStep {
   /** The schema version this step upgrades *to*. A step only runs against a snapshot whose stored
@@ -38,7 +39,18 @@ function addImportance(rawData: unknown): unknown {
   return { ...data, tasks: withImportance(data.tasks), projects: withImportance(data.projects) };
 }
 
-export const MIGRATIONS: MigrationStep[] = [{ version: 2, migrate: addImportance }];
+/** v3 (P2, PREFERENCES.md §4): `data` gains `settings` with every preference `null` (unset, so the
+ * defaults apply). A `settings` that is somehow already present is left alone. */
+function addSettings(rawData: unknown): unknown {
+  const data = rawData as RawItems;
+  if ('settings' in data) return data;
+  return { ...data, settings: { weekStartsOn: null, urgencyWindow: null } };
+}
+
+export const MIGRATIONS: MigrationStep[] = [
+  { version: 2, migrate: addImportance },
+  { version: 3, migrate: addSettings }
+];
 
 /** Applies every step above `fromVersion`, in ascending order. `steps` defaults to `MIGRATIONS` but can
  * be overridden (tests inject a fake list to exercise the mechanism without waiting for a real v2). */

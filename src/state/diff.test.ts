@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Project, Tag, Task, ThingsData } from '../models/types';
 import { diffThingsData } from './diff';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -52,7 +53,7 @@ function makeTag(overrides: Partial<Tag> = {}): Tag {
 }
 
 function dataOf(overrides: Partial<ThingsData> = {}): ThingsData {
-  return { tasks: [], projects: [], tags: [], ...overrides };
+  return { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS, ...overrides };
 }
 
 describe('diffThingsData', () => {

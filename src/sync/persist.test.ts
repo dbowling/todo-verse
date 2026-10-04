@@ -3,10 +3,11 @@ import { CacheStore, EMPTY_META, MetaStore, RECOVERY_MAX_SLOTS, RecoveryStore } 
 import { MemoryStore } from './storage/memory';
 import type { ThingsData } from '../models/types';
 import type { MetaState } from './types';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 const USER = 'usr000000000001';
 const NOW = new Date('2026-02-01T12:00:00.000Z');
-const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
 describe('MetaStore', () => {
   it('starts empty when nothing is stored', async () => {
@@ -55,6 +56,25 @@ describe('CacheStore', () => {
     };
     await new CacheStore(store, USER).save(data, NOW);
     expect(await new CacheStore(store, USER).load()).toEqual(data);
+  });
+
+  it('round-trips set preferences', async () => {
+    const store = new MemoryStore();
+    const data: ThingsData = { ...EMPTY_DATA, settings: { weekStartsOn: 0, urgencyWindow: 3 } };
+    await new CacheStore(store, USER).save(data, NOW);
+    expect((await new CacheStore(store, USER).load())?.settings).toEqual(data.settings);
+  });
+
+  it('loads a cache written before settings existed with every preference null', async () => {
+    const store = new MemoryStore();
+    await store.set('toverse.sync.v1.usr000000000001.cache', {
+      schemaVersion: 1,
+      savedAt: NOW.toISOString(),
+      data: { tasks: [], projects: [], tags: [{ id: 'tag000000000001', name: 'Work' }] }
+    });
+    const loaded = await new CacheStore(store, USER).load();
+    expect(loaded?.tags).toHaveLength(1);
+    expect(loaded?.settings).toEqual({ weekStartsOn: null, urgencyWindow: null });
   });
 });
 

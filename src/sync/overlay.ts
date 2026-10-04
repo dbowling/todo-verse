@@ -175,7 +175,8 @@ export function buildReplaceAll(
   }
 
   return {
-    data: { tasks, projects, tags },
+    // Settings are not synced yet (P3): carry the local copy over unchanged.
+    data: { tasks, projects, tags, settings: local.settings },
     meta: { records, cursor, lastFullSyncAt: new Date().toISOString() }
   };
 }

@@ -4,8 +4,9 @@ import type { PendingView } from './outbox';
 import type { MetaState, ServerRecord } from './types';
 import type { TasksResponse } from './pb-types';
 import type { ThingsData } from '../models/types';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
-const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
 function emptyPending(): PendingView {
   return { pending: () => undefined, pendingKeys: () => [] };

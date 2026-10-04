@@ -7,6 +7,7 @@ import { startMouseDrag, waitForDropTarget } from '../../test/drag';
 import { KanbanBoard } from './KanbanBoard';
 import { groupIntoColumns, BOARD_COLUMN_IDS } from './boardColumns';
 import { COLUMN_META } from './KanbanColumn';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
 // K1/K2 (VIEWS_SPEC.md §1.2/§1.4/§1.5/§1.8): the board mockup, fed `src/fixtures/sampleData.ts`. Every
 // fixture column is naturally non-empty already (see the K2 report), so `EmptyColumns` below is the only
@@ -66,8 +67,11 @@ export const Default: Story = {
 
 export const EmptyColumns: Story = {
   args: {
-    columns: groupIntoColumns({ tasks: [], projects: [], tags: [] }, now),
-    data: { tasks: [], projects: [], tags: [] }
+    columns: groupIntoColumns(
+      { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS },
+      now
+    ),
+    data: { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS }
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -87,7 +91,8 @@ export const ManyCards: Story = {
       {
         tasks: [...sampleData.tasks, ...manyAnytimeTasks(30)],
         projects: sampleData.projects,
-        tags: sampleData.tags
+        tags: sampleData.tags,
+        settings: EMPTY_USER_SETTINGS
       },
       now
     )

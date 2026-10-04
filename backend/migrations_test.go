@@ -1,10 +1,13 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
+
+	"toverse/backend/hooks"
 	// registered via main.go's blank import in this same package
 )
 
@@ -24,6 +27,9 @@ func newMigratedTestApp(t *testing.T) *tests.TestApp {
 		app.Cleanup()
 		t.Fatalf("failed to run migrations: %v", err)
 	}
+
+	// The same hooks main.go registers (P2: a new user gets a user_settings record).
+	hooks.Register(app)
 
 	return app
 }
@@ -517,5 +523,66 @@ func TestMigrationsImportance(t *testing.T) {
 		if err := app.Save(record); err == nil {
 			t.Errorf("%s: an unknown importance value should be rejected", record.Collection().Name)
 		}
+	}
+}
+
+// P2 (PREFERENCES.md §4): `user_settings` is one record per user. Preferences are optional selects (empty =
+// default, PE2); clients never create or delete it (PE1, PE6).
+func TestMigrationsCreateUserSettingsCollection(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	collection, err := app.FindCollectionByNameOrId("user_settings")
+	if err != nil {
+		t.Fatalf("user_settings collection not found: %v", err)
+	}
+	if collection.Type != core.CollectionTypeBase {
+		t.Errorf("expected user_settings to be a base collection, got %q", collection.Type)
+	}
+
+	if f, ok := collection.Fields.GetByName("user").(*core.RelationField); !ok {
+		t.Error("user_settings.user is not a relation field")
+	} else {
+		if !f.Required || f.MaxSelect != 1 {
+			t.Errorf("user_settings.user: required=%v maxSelect=%d, want required and 1", f.Required, f.MaxSelect)
+		}
+		if !f.CascadeDelete {
+			t.Error("user_settings.user should cascade delete (PE6)")
+		}
+	}
+
+	for name, values := range map[string][]string{
+		"weekStartsOn":  {"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"},
+		"urgencyWindow": {"today", "2days", "3days", "7days"},
+	} {
+		f, ok := collection.Fields.GetByName(name).(*core.SelectField)
+		if !ok {
+			t.Errorf("user_settings.%s is not a select field", name)
+			continue
+		}
+		if f.Required {
+			t.Errorf("user_settings.%s must not be required (empty = default, PE2)", name)
+		}
+		if f.MaxSelect != 1 {
+			t.Errorf("user_settings.%s maxSelect = %d, want 1", name, f.MaxSelect)
+		}
+		if strings.Join(f.Values, ",") != strings.Join(values, ",") {
+			t.Errorf("user_settings.%s values = %v, want %v", name, f.Values, values)
+		}
+	}
+
+	if !hasIndexOn(collection, "CREATE UNIQUE INDEX `idx_user_settings_user`") {
+		t.Error("expected a unique index idx_user_settings_user on user_settings (user)")
+	}
+
+	assertRule(t, "user_settings.listRule", collection.ListRule, "user = @request.auth.id")
+	assertRule(t, "user_settings.viewRule", collection.ViewRule, "user = @request.auth.id")
+	assertRule(t, "user_settings.updateRule", collection.UpdateRule, "@request.body.user:isset = false")
+	assertRule(t, "user_settings.updateRule", collection.UpdateRule, "@request.body.user = @request.auth.id")
+	if collection.CreateRule != nil {
+		t.Errorf("user_settings.createRule should be locked (nil), got %q", *collection.CreateRule)
+	}
+	if collection.DeleteRule != nil {
+		t.Errorf("user_settings.deleteRule should be locked (nil), got %q", *collection.DeleteRule)
 	}
 }

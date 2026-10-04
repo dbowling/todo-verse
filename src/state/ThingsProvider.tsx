@@ -16,6 +16,7 @@ import { diffThingsData } from './diff';
 import { diffChangedFields, TASK_PATCH_KEYS } from './fieldDiff';
 import { generateId } from './id';
 import { REMOTE_ACTION_TYPES, reducer, type Action, type TaskPatch } from './reducer';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 // ---------------------------------------------------------------------------
 // `useThings` — ports `../app/routes/application.js` (model + actions) and the `view`/router concept.
@@ -232,7 +233,7 @@ export interface ThingsProviderProps {
   children: ReactNode;
 }
 
-const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
 export function ThingsProvider({
   initialData,

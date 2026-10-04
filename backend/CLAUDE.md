@@ -7,12 +7,14 @@ Go module (`toverse/backend`, Go 1.27) embedding [PocketBase](https://pocketbase
 ## What's here
 
 ```
-main.go            pocketbase.New() + migratecmd registration + registerSeedCommand()
+main.go            pocketbase.New() + migratecmd registration + hooks.Register(app) + registerSeedCommand()
 seed.go             `go run . seed` - upserts the dev user and every tag/project/task from a JSON file
+hooks/              Server hooks (P2): `hooks.Register(app)`, called by main.go and the tests; creates a user's `user_settings` record on user create
 migrations/         Go migrations (schema). One file per logical change; never edit an applied one - add a new file
 migrations_test.go  tests.NewTestApp + assertions that the schema, indexes and users.createRule exist
 api_rules_test.go   API-rule scenario tests (roadmap B3): cross-user isolation, relation-ownership hardening, cascade delete, batch transactions
 sync_behavior_test.go PocketBase behavior pinned by the sync design (roadmap B4): batch API, realtime, rate limits
+user_settings_test.go P2 rule tests: hook creates the record (id = user id), own-only list/view/update, no client create/delete, backfill
 tombstones_test.go  W2 tombstone and D15 rule tests: client delete is refused; deleted tag names can be reused
 pb_data/            local SQLite + files (gitignored, per-worktree - never read or commit this)
 ```
@@ -99,7 +101,7 @@ It does not configure SMTP (not needed yet, per `ROADMAP.md`).
 ## Testing
 
 `go test ./...` uses `tests.NewTestApp()` (an isolated temp copy, no shared state) plus `app.RunAllMigrations()`
-to build the real schema, then asserts on it. Don't hit a real running PocketBase from a test.
+to build the real schema, then asserts on it. Don't hit a real running PocketBase from a test. `newMigratedTestApp` also calls `hooks.Register(app)`, and the harness's template database ships three users of its own (the migration backfills settings for them), so count a user's own records, not a whole collection.
 
 `api_rules_test.go` builds its own users/records per test via `tests.ApiScenario` (never the committed seed) and
 mints auth tokens with `record.NewAuthToken()`. Each `tests.ApiScenario.Test()` call needs its **own** fresh

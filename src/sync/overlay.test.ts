@@ -4,6 +4,7 @@ import type { PendingRecord, PendingView } from './outbox';
 import type { MetaState } from './types';
 import type { TasksResponse } from './pb-types';
 import type { ThingsData } from '../models/types';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 function emptyMeta(): MetaState {
   return { records: {}, cursor: {}, lastFullSyncAt: null };
@@ -140,7 +141,7 @@ describe('applyServerRecord: tombstones', () => {
 });
 
 describe('buildReplaceAll', () => {
-  const local: ThingsData = { tasks: [], projects: [], tags: [] };
+  const local: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
   it('excludes tombstones from data but records them in meta', () => {
     const server = {
@@ -191,7 +192,8 @@ describe('buildReplaceAll', () => {
         }
       ],
       projects: [],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     };
     const pending = fakePending({
       'tasks/tsknewdraft000': { create: true, tombstone: false, fields: { name: 'draft renamed' } }
@@ -231,7 +233,8 @@ describe('buildReplaceAll', () => {
         }
       ],
       projects: [],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     };
     for (const [wire, expected] of [
       ['', null],
@@ -278,7 +281,8 @@ describe('buildReplaceAll', () => {
           }
         ],
         projects: [],
-        tags: []
+        tags: [],
+        settings: EMPTY_USER_SETTINGS
       };
       const pending = fakePending({
         'tasks/tskdeadline000': {

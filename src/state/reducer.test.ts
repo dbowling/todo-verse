@@ -7,6 +7,7 @@ import type { Project, Task, ThingsData } from '../models/types';
 import { createActions } from './actions';
 import { reducer, type Action } from './reducer';
 import { resolveDrop } from '../dnd/resolveDrop';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -54,7 +55,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 }
 
 function dataOf(overrides: Partial<ThingsData> = {}): ThingsData {
-  return { tasks: [], projects: [], tags: [], ...overrides };
+  return { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS, ...overrides };
 }
 
 describe('reducer business rules (DATA_MODEL.md §3)', () => {

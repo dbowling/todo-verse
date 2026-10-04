@@ -5,6 +5,7 @@ import { loadInitialData } from './load';
 import { createLocalStorageStore } from './localStorageStore';
 import type { Snapshot } from './types';
 import { buildSnapshotJson, parseSnapshotJson } from './transfer';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 // In-memory `Storage` fake — the unit test project runs in a Node environment (see `vite.config.ts`),
 // so there's no real `localStorage`/`window` to reach for.
@@ -74,7 +75,12 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 const tag: Tag = { id: 'tag-1', name: 'Work' };
 
 function makeData(): ThingsData {
-  return { tasks: [makeTask()], projects: [makeProject()], tags: [tag] };
+  return {
+    tasks: [makeTask()],
+    projects: [makeProject()],
+    tags: [tag],
+    settings: EMPTY_USER_SETTINGS
+  };
 }
 
 describe('save/load round trip', () => {
@@ -83,7 +89,12 @@ describe('save/load round trip', () => {
     const data = makeData();
 
     store.save({ schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: new Date().toISOString(), data });
-    const loaded = loadInitialData(store, { tasks: [], projects: [], tags: [] });
+    const loaded = loadInitialData(store, {
+      tasks: [],
+      projects: [],
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
+    });
 
     expect(loaded).toEqual(data);
 
@@ -158,7 +169,8 @@ describe('schema v2: importance (E4)', () => {
     const loaded = loadInitialData(createLocalStorageStore(storage), {
       tasks: [],
       projects: [],
-      tags: []
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
     });
 
     expect(loaded.tasks.length).toBe(data.tasks.length);
@@ -185,15 +197,57 @@ describe('schema v2: importance (E4)', () => {
         { id: 'b', importance: null }
       ],
       projects: [{ id: 'p', importance: null }],
-      tags: []
+      tags: [],
+      settings: { weekStartsOn: null, urgencyWindow: null }
     });
 
     const current = { tasks: [{ id: 'a' }], projects: [], tags: [] };
     expect(applyMigrations(current, CURRENT_SCHEMA_VERSION)).toBe(current);
   });
+});
 
-  it('is version 2', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(2);
+describe('schema v3: settings (P2)', () => {
+  it('is version 3', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(3);
+  });
+
+  it('upgrades a v2 snapshot: settings appear with every preference null (unset)', () => {
+    const upgraded = applyMigrations({ tasks: [], projects: [], tags: [] }, 2);
+    expect(upgraded).toEqual({
+      tasks: [],
+      projects: [],
+      tags: [],
+      settings: { weekStartsOn: null, urgencyWindow: null }
+    });
+  });
+
+  it('leaves settings that are already there alone', () => {
+    const settings = { weekStartsOn: 0, urgencyWindow: 3 };
+    expect(applyMigrations({ tasks: [], projects: [], tags: [], settings }, 2)).toEqual({
+      tasks: [],
+      projects: [],
+      tags: [],
+      settings
+    });
+  });
+
+  it('loads a saved v2 snapshot with settings all null', () => {
+    const store = createLocalStorageStore(createMemoryStorage());
+    store.save({
+      schemaVersion: 2,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      data: { tasks: [], projects: [], tags: [] }
+    } as unknown as Snapshot);
+    const loaded = loadInitialData(store, makeData());
+    expect(loaded.tags).toEqual([]); // it loaded the snapshot, not the fallback
+    expect(loaded.settings).toEqual({ weekStartsOn: null, urgencyWindow: null });
+  });
+
+  it('round-trips set preferences', () => {
+    const store = createLocalStorageStore(createMemoryStorage());
+    const data = { ...makeData(), settings: { weekStartsOn: 0, urgencyWindow: 7 } as const };
+    store.save({ schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: new Date().toISOString(), data });
+    expect(loadInitialData(store, makeData()).settings).toEqual(data.settings);
   });
 });
 
@@ -240,7 +294,12 @@ describe('corrupt and future snapshots', () => {
     const store = createLocalStorageStore(storage);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const fallback: ThingsData = { tasks: [], projects: [], tags: [] };
+    const fallback: ThingsData = {
+      tasks: [],
+      projects: [],
+      tags: [],
+      settings: EMPTY_USER_SETTINGS
+    };
     expect(() => loadInitialData(store, fallback)).not.toThrow();
     expect(loadInitialData(store, fallback)).toEqual(fallback);
     expect(storage.getItem('toverse.snapshot.corrupt')).toContain(

@@ -1,3 +1,4 @@
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 import type { Project, Task, ThingsData } from '../models/types';
 
 // Explicit, field-by-field `Date` revival for the fields listed in `types.ts`'s `ItemBase` and
@@ -42,7 +43,12 @@ function reviveItemDates<T extends Record<string, unknown>>(raw: T): T {
  * real `ThingsData` (real `Date`s). Runs *after* migrations, not before: migrations operate on the raw
  * JSON shape so they don't need to know or care about `Date` instances. */
 export function deserializeThingsData(raw: unknown): ThingsData {
-  const data = (raw ?? {}) as { tasks?: unknown[]; projects?: unknown[]; tags?: unknown[] };
+  const data = (raw ?? {}) as {
+    tasks?: unknown[];
+    projects?: unknown[];
+    tags?: unknown[];
+    settings?: ThingsData['settings'];
+  };
   return {
     tasks: (data.tasks ?? []).map(task =>
       reviveItemDates(task as Record<string, unknown>)
@@ -50,6 +56,7 @@ export function deserializeThingsData(raw: unknown): ThingsData {
     projects: (data.projects ?? []).map(project =>
       reviveItemDates(project as Record<string, unknown>)
     ) as unknown as Project[],
-    tags: (data.tags ?? []) as ThingsData['tags']
+    tags: (data.tags ?? []) as ThingsData['tags'],
+    settings: { ...EMPTY_USER_SETTINGS, ...data.settings }
   };
 }

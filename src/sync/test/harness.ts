@@ -15,8 +15,9 @@ import type { ThingsData, View } from '../../models/types';
 import { SyncEngine, type SyncEngineOptions } from '../engine';
 import { MemoryStore } from '../storage/memory';
 import type { KeyValueStore } from '../storage/types';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
-const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
 export interface DeviceOptions {
   pb: PocketBase;

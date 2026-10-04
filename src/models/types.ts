@@ -58,10 +58,26 @@ export interface Project extends ItemBase {
 
 export type Item = Task | Project;
 
+/** A day of the week, `0` (Sunday) to `6` (Saturday), like `Date.getDay()`. */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** How many days count as urgent, today counting as day 1 (PREFERENCES.md PR3). */
+export type UrgencyWindow = 1 | 2 | 3 | 7;
+
+/** The signed-in user's synced preferences (PREFERENCES.md, DATA_MODEL.md §1). A singleton, not a
+ * collection: it has no `id` on the client (the wire layer addresses the record by the user's id).
+ * `null` means **unset, use the default** (PE2): defaults live in `src/models/preferences.ts`, and
+ * readers go through `resolvePreferences`, never read these fields directly. */
+export interface UserSettings {
+  weekStartsOn: Weekday | null;
+  urgencyWindow: UrgencyWindow | null;
+}
+
 export interface ThingsData {
   tasks: Task[];
   projects: Project[];
   tags: Tag[];
+  settings: UserSettings;
 }
 
 export type View =

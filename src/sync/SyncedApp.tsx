@@ -36,8 +36,9 @@ import { createStorage } from './storage/factory';
 import { LAST_USER_KEY } from './storage/types';
 import type { KeyValueStore } from './storage/types';
 import { SyncContext } from './status';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
-const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 /** The `users` collection every auth call below goes through — matches `auth.ts`'s own constant. */
 const AUTH_COLLECTION = 'users';
 

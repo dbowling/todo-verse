@@ -14,6 +14,7 @@ import (
 	"github.com/pocketbase/pocketbase/plugins/migratecmd"
 	"github.com/pocketbase/pocketbase/tools/osutils"
 
+	"toverse/backend/hooks"
 	_ "toverse/backend/migrations"
 )
 
@@ -30,6 +31,8 @@ func main() {
 	if osutils.IsProbablyGoRun() {
 		registerSeedCommand(app)
 	}
+
+	hooks.Register(app)
 
 	if err := app.Start(); err != nil {
 		log.Fatal(err)

@@ -6,6 +6,7 @@ import { tags as sampleTags } from '../../fixtures/sampleData';
 import { useThings } from '../../state/hooks';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { TagsField } from './TagsField';
+import { EMPTY_USER_SETTINGS } from '../../models/preferences';
 
 const meta: Meta<typeof TagsField> = {
   title: 'Components/TagsField',
@@ -19,7 +20,7 @@ const meta: Meta<typeof TagsField> = {
   },
   parameters: {
     things: {
-      initialData: { tasks: [], projects: [], tags: sampleTags }
+      initialData: { tasks: [], projects: [], tags: sampleTags, settings: EMPTY_USER_SETTINGS }
     } satisfies ThingsStoryParameters
   }
 };
@@ -63,7 +64,7 @@ export const Interactive: Story = {
   },
   parameters: {
     things: {
-      initialData: { tasks: [], projects: [], tags: sampleTags }
+      initialData: { tasks: [], projects: [], tags: sampleTags, settings: EMPTY_USER_SETTINGS }
     } satisfies ThingsStoryParameters
   }
 };

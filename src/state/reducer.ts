@@ -602,6 +602,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
 
     case 'DELETE_TAG':
       return {
+        ...data,
         tags: data.tags.filter(tag => tag.id !== action.id),
         tasks: data.tasks.map(task => ({ ...task, tagIds: removeTagId(task.tagIds, action.id) })),
         projects: data.projects.map(project => ({
@@ -665,6 +666,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       }
 
       return {
+        ...data,
         tags: data.tags.filter(tag => tag.id !== action.id),
         tasks: data.tasks.map(task => ({ ...task, tagIds: removeTagId(task.tagIds, action.id) })),
         projects: data.projects.map(project => ({
@@ -687,6 +689,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       };
 
       return {
+        ...data,
         tags: data.tags.filter(tag => tag.id !== action.fromId),
         tasks: data.tasks.map(task => ({ ...task, tagIds: replace(task.tagIds) })),
         projects: data.projects.map(project => ({ ...project, tagIds: replace(project.tagIds) }))

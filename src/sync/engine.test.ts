@@ -5,9 +5,10 @@ import { MemoryStore } from './storage/memory';
 import type { Change } from '../state/diff';
 import type { ThingsData } from '../models/types';
 import type { LocalChangeEvent } from '../state/ThingsProvider';
+import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
 const USER = 'usr000000000001';
-const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [] };
+const EMPTY_DATA: ThingsData = { tasks: [], projects: [], tags: [], settings: EMPTY_USER_SETTINGS };
 
 function localChange(
   id: string,
