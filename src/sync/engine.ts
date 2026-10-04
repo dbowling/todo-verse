@@ -857,7 +857,8 @@ export class SyncEngine {
               {
                 pb: this.pb,
                 outbox: this.outbox,
-                rewriteOutboxTag: (a, b) => this.outbox.rewriteTag(a, b),
+                rewriteOutboxTag: (a, b, winnerIsArea) =>
+                  this.outbox.rewriteTag(a, b, winnerIsArea),
                 sync: this.syncTarget
               },
               request.id

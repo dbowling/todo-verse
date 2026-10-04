@@ -874,11 +874,34 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         return withoutFrom.includes(action.toId) ? withoutFrom : [...withoutFrom, action.toId];
       };
 
+      // AF7 (AREAS_AND_OKRS §3.6): a project's per-area key moves to the survivor, keeping the survivor's own
+      // entry if it has one.
+      const moveAreaKey = (areaOrder: Record<string, string>): Record<string, string> => {
+        if (!(action.fromId in areaOrder)) {
+          return areaOrder;
+        }
+        const { [action.fromId]: moved, ...rest } = areaOrder;
+        return action.toId in rest ? rest : { ...rest, [action.toId]: moved };
+      };
+
+      const loser = data.tags.find(tag => tag.id === action.fromId);
+      // The survivor is an area if either tag was; one that wasn't takes the loser's `areaOrder`. (The
+      // survivor may not be in the store yet — its server record arrives later, over the pending update
+      // `Outbox.rewriteTag` queues, so there is nothing to fold into here.)
+      const mergeWinner = (tag: Tag): Tag =>
+        tag.id === action.toId && loser?.isArea && !tag.isArea
+          ? { ...tag, isArea: true, areaOrder: loser.areaOrder }
+          : tag;
+
       return {
         ...data,
-        tags: data.tags.filter(tag => tag.id !== action.fromId),
+        tags: data.tags.filter(tag => tag.id !== action.fromId).map(mergeWinner),
         tasks: data.tasks.map(task => ({ ...task, tagIds: replace(task.tagIds) })),
-        projects: data.projects.map(project => ({ ...project, tagIds: replace(project.tagIds) }))
+        projects: data.projects.map(project => ({
+          ...project,
+          tagIds: replace(project.tagIds),
+          areaOrder: moveAreaKey(project.areaOrder)
+        }))
       };
     }
 

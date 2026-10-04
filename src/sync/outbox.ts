@@ -54,6 +54,10 @@ export interface PendingView {
   pendingKeys(): string[];
 }
 
+function isKeyMap(value: unknown): value is Record<string, string> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function keyOf(collection: Collection, id: string): string {
   return `${collection}/${id}`;
 }
@@ -242,24 +246,59 @@ export class Outbox implements PendingView {
 
   /** §12: two offline devices created a tag with the same name. Drops every `create` of
    * `tags/localId`, replaces `localId` with `existingId` in every pending `tags` field (deduping,
-   * order preserved), and drops updates that were *only* to the now-gone tag. Returns whether anything
-   * changed. Awaits persist so the rewrite is durable before the caller resends. */
-  async rewriteTag(localId: string, existingId: string): Promise<boolean> {
+   * order preserved) and in every pending project `areaOrder` map (the key moves; an existing
+   * `existingId` key keeps its value), and drops updates that were *only* to the now-gone tag. If the
+   * dropped tag was an area and the server's survivor is not (`winnerIsArea`), the first dropped change is
+   * replaced by an update of `existingId` carrying `isArea: true` and the dropped tag's `areaOrder` (the
+   * area flag ORs across the merge, AF7). Returns whether anything changed. Awaits persist so the
+   * rewrite is durable before the caller resends. */
+  async rewriteTag(localId: string, existingId: string, winnerIsArea = false): Promise<boolean> {
     let changed = false;
     const next: OutboxUnit[] = [];
+
+    // What the dropped tag's own changes said, later wins per field (as `pending()` merges them).
+    let dropped: Record<string, unknown> | null = null;
+    for (const unit of this.list) {
+      for (const change of unit.changes) {
+        if (change.collection === 'tags' && change.id === localId) {
+          dropped =
+            change.op === 'create'
+              ? { ...change.fields }
+              : { ...(dropped ?? {}), ...change.fields };
+        }
+      }
+    }
+    let carryArea: WireChange | null =
+      dropped?.isArea === true && !winnerIsArea
+        ? {
+            collection: 'tags',
+            op: 'update',
+            id: existingId,
+            fields: {
+              isArea: true,
+              areaOrder: typeof dropped.areaOrder === 'string' ? dropped.areaOrder : ''
+            }
+          }
+        : null;
 
     for (const unit of this.list) {
       const changes: WireChange[] = [];
       for (const change of unit.changes) {
         if (change.collection === 'tags' && change.id === localId) {
           // The create (and any update) for the conflicting local tag never landed on the server —
-          // drop it entirely.
+          // drop it entirely, carrying the area flag over to the survivor once.
           changed = true;
+          if (carryArea) {
+            changes.push(carryArea);
+            carryArea = null;
+          }
           continue;
         }
 
-        if ('tags' in change.fields && Array.isArray(change.fields.tags)) {
-          const tags = change.fields.tags as string[];
+        let fields = change.fields;
+
+        if ('tags' in fields && Array.isArray(fields.tags)) {
+          const tags = fields.tags as string[];
           if (tags.includes(localId)) {
             const rewritten: string[] = [];
             for (const id of tags) {
@@ -269,12 +308,23 @@ export class Outbox implements PendingView {
               }
             }
             changed = true;
-            changes.push({ ...change, fields: { ...change.fields, tags: rewritten } });
-            continue;
+            fields = { ...fields, tags: rewritten };
           }
         }
 
-        changes.push(change);
+        if (change.collection === 'projects' && isKeyMap(fields.areaOrder)) {
+          const areaOrder = fields.areaOrder;
+          if (localId in areaOrder) {
+            const { [localId]: moved, ...rest } = areaOrder;
+            changed = true;
+            fields = {
+              ...fields,
+              areaOrder: existingId in rest ? rest : { ...rest, [existingId]: moved }
+            };
+          }
+        }
+
+        changes.push(fields === change.fields ? change : { ...change, fields });
       }
 
       if (changes.length > 0) {

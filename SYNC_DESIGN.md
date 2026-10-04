@@ -586,6 +586,21 @@ Two offline devices each create a tag named "Work". The second batch to arrive f
 A conflict can only come from `localId`'s own create, so `localId` never exists on the server and never needs a
 tombstone.
 
+**Areas (AF7).** A tag may be an area (`isArea`, `areaOrder`), and a project carries one `areaOrder` map
+(area tag id to key, one json field, last write wins as a whole). The merge folds these too, so nothing keeps
+pointing at the dropped id:
+
+- The reducer's `MERGE_TAG` moves every project's `areaOrder[localId]` to `areaOrder[existingId]` (an existing
+  `existingId` entry wins), and makes the survivor an area if either tag was one: `isArea` is OR-ed, and a
+  survivor that wasn't an area takes the dropped tag's `areaOrder`. A survivor not yet in the store is left to
+  its server record.
+- `Outbox.rewriteTag(localId, existingId, winnerIsArea)` rewrites the pending project `areaOrder` maps the same
+  way (no duplicate keys). The dropped create carried `isArea`/`areaOrder` and never reached the server, so
+  when the dropped tag was an area and the survivor (`match.isArea`, already fetched in step 1) is not, the
+  first dropped change is replaced, in the same durable unit, by one `update` of `existingId` carrying only
+  `isArea: true` and the dropped tag's `areaOrder`. If the survivor is already an area, nothing extra is sent.
+  The update flows through the normal outbox, so it is durable before the network and never a local-change echo.
+
 ## 13. Auth lifecycle
 
 **B6 done.** `LoginScreen` (`src/components/LoginScreen`) is the real sign-in form; dev auto-login (§5) still

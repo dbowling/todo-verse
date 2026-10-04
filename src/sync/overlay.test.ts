@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyServerRecord, buildReplaceAll } from './overlay';
 import type { PendingRecord, PendingView } from './outbox';
 import type { MetaState } from './types';
-import type { TasksResponse, UserSettingsResponse } from './pb-types';
+import type { ProjectsResponse, TasksResponse, UserSettingsResponse } from './pb-types';
 import type { ThingsData } from '../models/types';
 import { EMPTY_USER_SETTINGS } from '../models/preferences';
 
@@ -269,6 +269,42 @@ describe('buildReplaceAll', () => {
       const { data } = buildReplaceAll({ tasks: [], projects: [], tags: [] }, pending, local);
       expect(data.tags[0]).toMatchObject({ isArea: true, areaOrder: expected });
     }
+  });
+
+  it('a pending project areaOrder map is kept over the server one (AF7)', () => {
+    const pending = fakePending({
+      'projects/prj000000000001': {
+        create: false,
+        tombstone: false,
+        fields: { areaOrder: { g1: 'a5' } }
+      }
+    });
+    const record = {
+      id: 'prj000000000001',
+      collectionId: 'c1',
+      collectionName: 'projects',
+      created: '2026-01-01 00:00:00.000Z',
+      updated: '2026-01-02 00:00:00.000Z',
+      user: 'usr000000000001',
+      name: 'P',
+      notes: '',
+      order: 'a0',
+      status: 'new',
+      when: 'anytime',
+      isDeleted: false,
+      deadline: '',
+      upcomingAt: '',
+      processedAt: '',
+      deletedAt: '',
+      purgedAt: '',
+      tags: [],
+      areaOrder: { g1: 'a0', g2: 'a0' }
+    } as unknown as ProjectsResponse;
+    const { action } = applyServerRecord(emptyMeta(), pending, 'projects', record);
+    expect(action).toMatchObject({
+      type: 'upsert',
+      upsert: { collection: 'projects', record: { areaOrder: { g1: 'a5' } } }
+    });
   });
 
   it('a pending create with a day-only field (deadline) reads back the correct local calendar day, far from UTC', () => {
