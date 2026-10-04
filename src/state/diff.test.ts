@@ -153,4 +153,15 @@ describe('diffThingsData', () => {
     expect(changes.map(change => change.collection)).toEqual(['tasks', 'projects', 'tags']);
     expect(changes.every(change => change.op === 'delete')).toBe(true);
   });
+
+  it('a task added with a past creation date is a create that carries createdAt', () => {
+    const createdAt = new Date('2024-02-03T04:05:06Z');
+    const task = makeTask({ id: 'abcde12345fghij', createdAt });
+
+    const changes = diffThingsData(dataOf(), dataOf({ tasks: [task] }));
+
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({ collection: 'tasks', op: 'create', id: task.id });
+    expect(changes[0].fields?.createdAt).toEqual(createdAt);
+  });
 });

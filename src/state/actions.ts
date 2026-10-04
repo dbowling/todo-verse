@@ -3,7 +3,7 @@
 // returns. Items are addressed by id everywhere (never by object reference).
 
 import type { Dispatch } from 'react';
-import type { Status, ThingsData, View, When } from '../models/types';
+import type { Project, Status, Task, ThingsData, View, When } from '../models/types';
 import { keyAfterLast } from '../models/order';
 import { generateId } from './id';
 import type { Action, ProjectPatch, TaskPatch } from './reducer';
@@ -28,6 +28,11 @@ export interface ThingsActions {
   createTask(): string;
   /** Creates a project and switches `view` to it, mirroring `transitionTo('project', project)`. */
   createProject(): string;
+  /** Inserts a fully specified task (id, `order`, `createdAt`… all supplied by the caller). Ignored when the id
+   * isn't 15 characters of `[a-z0-9]` or already exists. Local, so it syncs like any create. */
+  addTask(task: Task): void;
+  /** `addTask` for a project. */
+  addProject(project: Project): void;
   createTag(name: string): string;
   setTagName(id: string, name: string): void;
   deleteTag(id: string): void;
@@ -128,6 +133,14 @@ export function createActions(
       dispatch({ type: 'CREATE_PROJECT', id, order });
       setView({ project: id });
       return id;
+    },
+
+    addTask(task) {
+      dispatch({ type: 'ADD_TASK', task });
+    },
+
+    addProject(project) {
+      dispatch({ type: 'ADD_PROJECT', project });
     },
 
     createTag(name) {

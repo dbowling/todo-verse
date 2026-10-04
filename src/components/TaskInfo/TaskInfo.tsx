@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { SyncIssueIndicator } from '../SyncIssueIndicator';
+import { LinkedRemindersBadge } from '../LinkedRemindersBadge';
 import { useThings } from '../../state';
 import {
   getProject,
@@ -90,6 +91,8 @@ export function TaskInfo({
           {tag.name}
         </div>
       ))}
+
+      <LinkedRemindersBadge taskId={task.id} />
 
       {task.deadline && !isCompleted(task) && (
         <DeadlineInfo className="c-item__deadline" deadline={task.deadline} />

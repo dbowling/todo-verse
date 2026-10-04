@@ -1,0 +1,18 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = """
+Grants the eight Apple Reminders commands the sync bridge uses (REMINDERS_SYNC.md §6.2): reading the
+authorization status, requesting access, listing lists, fetching, saving and removing reminders, opening a
+reminder in the Reminders app, and opening the Reminders privacy settings. Nothing else is exposed.
+"""
+permissions = [
+  "allow-authorization-status",
+  "allow-request-access",
+  "allow-lists",
+  "allow-fetch",
+  "allow-save",
+  "allow-remove",
+  "allow-open",
+  "allow-open-privacy-settings",
+]

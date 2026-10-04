@@ -3,11 +3,12 @@ title: Apple Reminders
 weight: 4
 ---
 
-{{< badge content="Planned" color="blue" >}}
+{{< badge content="In development" color="yellow" >}}
 
 > [!NOTE]
-> This page describes Apple Reminders sync as designed. It will appear as an **Apple Reminders** card in
-> Settings → Ways of working once it ships, in the Mac app on macOS 14 or later. The iPhone app follows later.
+> This page describes Apple Reminders sync as designed. It's being built now and will work from the
+> **Apple Reminders** card in Settings → Ways of working, in the Mac app on macOS 14 or later. The iPhone app
+> follows later.
 
 Toverse and the Reminders app become two windows onto the same to-dos. Say "Hey Siri, remind me to call the
 dentist" and it lands in Toverse's Inbox. Schedule a to-do in Toverse and Reminders notifies you that day, on

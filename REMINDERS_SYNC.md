@@ -224,24 +224,23 @@ src/reminders/
 
 `reconcile.ts` is **pure**: it never calls the adapter or the store. `bridge.ts` applies its output in a fixed
 order: adapter writes first (so a failure leaves Toverse untouched and the next run retries), then store actions,
-then the link and shadow updates, then persistence. If the adapter write fails partway, the shadow is only
-updated for the records that succeeded.
+then the link and shadow updates, then persistence. A `save()` batch is all-or-nothing in the plugin (one commit; any failure resets the store), so a failed write updates no shadow entry and the next run retries the whole set.
 
 ### 6.2 Rust: `src-tauri/plugins/reminders/`
 
 A Tauri plugin crate, `tauri-plugin-reminders`, in this repository (not published). Commands and their JSON
 shapes; everything is `async` on the JS side and resolved by the worker thread:
 
-| Command                              | Returns                                                                        | Notes                                                                                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `authorization_status()`             | `'notDetermined' \| 'denied' \| 'restricted' \| 'fullAccess' \| 'unavailable'` | `unavailable` on macOS < 14 and on non-Apple targets (the stub)                                                                   |
-| `request_access()`                   | the new status                                                                 | Triggers the system prompt once; afterwards returns the stored decision                                                           |
-| `lists()`                            | `ReminderList[]`                                                               | All reminder lists, with `isDefault` and `allowsModifications`                                                                    |
-| `fetch({ listIds, completedAfter })` | `ReminderRecord[]`                                                             | Incomplete reminders in those lists, plus completed ones whose `completionDate` ≥ `completedAfter` (bounds the Logbook-side work) |
-| `save(upserts: ReminderUpsert[])`    | `{ id, externalId }[]`                                                         | Create (no `id`) or update by `id`; `commit: false` per record, one `commit()` at the end, so a batch is one notification         |
-| `remove(ids)`                        | `void`                                                                         | Same batching                                                                                                                     |
-| `open(id)`                           | `void`                                                                         | `x-apple-reminderkit://REMCDReminder/<externalId>`; falls back to activating Reminders                                            |
-| `open_privacy_settings()`            | `void`                                                                         | `x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders`                                                       |
+| Command                              | Returns                                                                        | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authorization_status()`             | `'notDetermined' \| 'denied' \| 'restricted' \| 'fullAccess' \| 'unavailable'` | `unavailable` on macOS < 14 and on non-Apple targets (the stub)                                                                                                                                                                                                                                                                                                                                                                                     |
+| `request_access()`                   | the new status                                                                 | Triggers the system prompt once; afterwards returns the stored decision                                                                                                                                                                                                                                                                                                                                                                             |
+| `lists()`                            | `ReminderList[]`                                                               | All reminder lists, with `isDefault` and `allowsModifications`                                                                                                                                                                                                                                                                                                                                                                                      |
+| `fetch({ listIds, completedAfter })` | `ReminderRecord[]`                                                             | Incomplete reminders in those lists, plus completed ones whose `completionDate` ≥ `completedAfter` (bounds the Logbook-side work). The bridge passes **every** list, not only the paired ones: that is how a reminder moved to an unpaired list is told apart from a deleted one (§8.4). Reminders in unpaired lists are read and then ignored unless a link already points at them; nothing is ever imported from, or written to, an unpaired list |
+| `save(upserts: ReminderUpsert[])`    | `{ id, externalId }[]`                                                         | Create (no `id`) or update by `id`; `commit: false` per record, one `commit()` at the end, so a batch is one notification                                                                                                                                                                                                                                                                                                                           |
+| `remove(ids)`                        | `void`                                                                         | Same batching                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `open(id)`                           | `void`                                                                         | `x-apple-reminderkit://REMCDReminder/<externalId>`; falls back to activating Reminders                                                                                                                                                                                                                                                                                                                                                              |
+| `open_privacy_settings()`            | `void`                                                                         | `x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders`                                                                                                                                                                                                                                                                                                                                                                         |
 
 One event, `reminders://changed`, emitted (coalesced to one per 300 ms) when `EKEventStoreChangedNotification`
 fires; it carries no payload because EventKit gives none. A second event, `reminders://authorization-changed`,
@@ -323,9 +322,7 @@ completed per the setting) and the row disappears from Settings with a toast.
 Reminders has one due date but any number of alarms, and an alarm's absolute date doesn't have to match the due
 date. The bridge uses that to carry Toverse's second date:
 
-- When a linked to-do has a `deadline`, the bridge adds **one alarm** with `absoluteDate` = the deadline's date at
-  the **deadline alarm time** (`settings.deadlineAlarmTime`, a per-device setting shown in the Apple Reminders
-  section, default `09:00` local). The due date stays the scheduled date (R11).
+- When a linked to-do has a `deadline`, the bridge adds **one alarm** with `absoluteDate` = the deadline's date at the **deadline alarm time** (`settings.deadlineAlarmTime`, a per-device setting shown in the Apple Reminders section, default `09:00` local). The due date stays the scheduled date (R11). The reconciler emits the alarm as calendar components (`deadlineAlarmDate` `YYYY-MM-DD`, `previousDeadlineAlarmDate`, `deadlineAlarmTime`); the Tauri adapter turns them into the local ISO instants the plugin's `save` expects, so the plugin stays a dumb pipe and the TypeScript side never handles instants.
 - The shadow records the alarm date the bridge wrote. On the next run the bridge finds its alarm by that exact
   date, so alarms the user added in Reminders are never touched. When the deadline moves, the alarm is replaced;
   when it's cleared, removed.
@@ -351,7 +348,7 @@ date. The bridge uses that to carry Toverse's second date:
 
 For each reminder in the snapshot (skipping `hasRecurrence`), find its link by `reminderId`, else by
 `externalId` (covers an EventKit database rebuild), else by a **retired link** (§7, unpaired-list round trip).
-Unlinked reminders are **new**: create a task in the paired project or Inbox. For each task in a paired project
+A retired link carries why: `unpaired` (the reminder left the synced lists; re-link when it returns) or `deleted` (the task was trashed and its reminder removed or completed; never re-import it). Unlinked reminders are **new**: create a task in the paired project or Inbox, with `createdAt` from the reminder's `creationDate` through a dedicated local `ADD_TASK` store action that inserts a fully specified task (R6; the UI's `createTask` can't carry a date). For each task in a paired project
 or Inbox with no link: if outbound is on, it's a new reminder to create; if outbound is off, it's left alone.
 
 Duplicate protection on first sync: when both sides already hold an unlinked item with the same trimmed title in
@@ -362,20 +359,19 @@ them in the preview (§9.3) so the user can see what was matched.
 
 For each mirrored field `f`, with `S = shadow[f]`, `T = toverse[f]`, `R = reminder[f]` (after mapping):
 
-| `T == S` | `R == S` | Result                                                                                     |
-| -------- | -------- | ------------------------------------------------------------------------------------------ |
-| yes      | yes      | nothing                                                                                    |
-| no       | yes      | write `T` to Reminders (if outbound is on; otherwise record `T` in the shadow and move on) |
-| yes      | no       | write `R` to Toverse                                                                       |
-| no       | no       | conflict: `T` wins (R10), except `completed`, where `true` wins. Logged with both values   |
+| `T == S` | `R == S` | Result                                                                                                                                                                                                                                                                                                        |
+| -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| yes      | yes      | nothing                                                                                                                                                                                                                                                                                                       |
+| no       | yes      | write `T` to Reminders if outbound is on. If it's off, write nothing and **leave the shadow at `R`**, so the Toverse edit keeps reading as pending and goes out when outbound is switched on (recording `T` would make Reminders' old value look like a Reminders change on the next run and revert the edit) |
+| yes      | no       | write `R` to Toverse                                                                                                                                                                                                                                                                                          |
+| no       | no       | conflict: `T` wins (R10), except `completed`, where `true` wins. Logged with both values                                                                                                                                                                                                                      |
 
 The scheduled-date fields (`when`, `upcomingAt`) are merged as **one** field, because Reminders holds them as one
 due date. `status` and `isCompleted` likewise. Then the shadow is set to the merged values on both sides.
 
 ### 8.4 Deletes
 
-- Reminder missing from the snapshot while its list is still paired and the fetch succeeded → the task is
-  trashed (`deleteItems`) and the link retired. If the task was **already** in Toverse's Trash, nothing happens.
+- Reminder missing from the snapshot while its list is still paired and the fetch succeeded → the task is trashed (`deleteItems`) and the link retired. If the task was **already** in Toverse's Trash, nothing happens. If the task is **completed**, nothing happens either: a completed reminder also drops out of `fetch()` once it's older than `completedWindowDays`, which looks the same as a deletion, and deleting a done reminder must not trash a Logbook entry.
 - Task newly `isDeleted` since the shadow → `remove` the reminder (or complete it, per setting), retire the link.
 - A task restored from Trash in Toverse (`undeleteItems`) with a retired link → treated as new: a fresh
   reminder is created if outbound is on.
@@ -550,7 +546,7 @@ All in `src-tauri/`, in R1/R2, documented in `src-tauri/CLAUDE.md`:
 
 ## 13. Implementation tasks
 
-The task table lives in [ROADMAP.md → Epic R](ROADMAP.md#epic-r-apple-reminders-sync). In short: R1 spike
+The task table lives in [ROADMAP.md → Epic R](ROADMAP.md#epic-r-apple-reminders-sync). R3, R4 and R5 are built; R1's configuration and R2's plugin are written and cross-checked for the macOS target but wait for the owner's Mac. In short: R1 spike
 (permissions and bindings on a real Mac), R2 the Rust plugin, R3 the TypeScript adapter contract, fake, link
 store and flag, R4 mapping and reconciler (pure, Opus review), R5 Settings section mockup, R6 wiring (import
 first, then outbound), R7 badge and Open in Reminders, R8 real-Mac verification, docs and rollout, R9 deferred

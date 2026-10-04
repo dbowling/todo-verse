@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Applied at signing (tauri.conf.json: bundle.macOS.entitlements). The hardened runtime denies Reminders
+	     access silently without it; there is no separate reminders entitlement, this one gates Calendar and
+	     Reminders alike (REMINDERS_SYNC §3, §11). The app stays unsandboxed. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+</dict>
+</plist>

@@ -29,6 +29,7 @@ import { DeadlineOptions } from '../DeadlineOptions';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProgressPie } from '../ProgressPie';
 import { ResponsivePopover } from '../ResponsivePopover';
+import { LinkedRemindersBadge } from '../LinkedRemindersBadge';
 
 // Ports `../app/components/task-form.js` + `../app/templates/components/task-form.hbs`.
 //
@@ -250,6 +251,8 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
           escapePress={() => stopEditing()}
           data-test-task-name-input="true"
         />
+
+        <LinkedRemindersBadge taskId={task.id} showLabel />
       </div>
 
       <div className="c-item-form">

@@ -1,0 +1,58 @@
+[package]
+name = "tauri-plugin-reminders"
+version = "0.1.0"
+description = "Apple Reminders (EventKit) adapter for Toverse: a thin Tauri plugin, see REMINDERS_SYNC.md"
+authors = ["Dan Bowling"]
+license-file = "../../../LICENSE"
+publish = false
+edition = "2021"
+rust-version = "1.77.2"
+# Required by Tauri's plugin build script: it exports the permission manifest dir under this name.
+links = "tauri-plugin-reminders"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+tauri = "2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2"
+tokio = { version = "1", features = ["sync"] }
+log = "0.4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+# Feature lists are explicit (no default features) so the build pulls in only the EventKit classes the plugin
+# calls, not MapKit/CoreLocation/AppKit, which the default feature set would add.
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "NSArray",
+  "NSCalendar",
+  "NSDate",
+  "NSError",
+  "NSNotification",
+  "NSObject",
+  "NSOperation",
+  "NSPredicate",
+  "NSProcessInfo",
+  "NSString",
+  "NSTimeZone",
+  "NSURL",
+] }
+objc2-event-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "EKAlarm",
+  "EKCalendar",
+  "EKCalendarItem",
+  "EKEventStore",
+  "EKObject",
+  "EKReminder",
+  "EKSource",
+  "EKTypes",
+  "objc2-core-graphics",
+] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGColor"] }

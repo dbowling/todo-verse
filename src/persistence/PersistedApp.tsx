@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { ThingsApp } from '../components/ThingsApp';
 import { sampleData } from '../fixtures/sampleData';
 import { ThingsProvider, type ThingsSync } from '../state';
+import { createRemindersAdapter } from '../reminders/adapter/factory';
+import { RemindersProvider } from '../reminders/status';
+import { useRemindersStorage } from '../reminders/useRemindersStorage';
 import { DevMenu } from './DevMenu';
 import { loadInitialData } from './load';
 import { createLocalStorageStore } from './localStorageStore';
@@ -30,6 +33,11 @@ export function PersistedApp() {
   // Only read once, at mount — `ThingsProvider`'s `initialData` is only consulted on first render.
   const initialData = useMemo(() => loadInitialData(store, sampleData), [store]);
 
+  // R6: Apple Reminders. Local mode has exactly one user per device, hence the fixed id; the key-value store
+  // comes from `createStorage()` (the Tauri store in the native shell), not the localStorage snapshot above.
+  const remindersAdapter = useMemo(() => createRemindersAdapter(), []);
+  const remindersStorage = useRemindersStorage();
+
   useEffect(() => saver.attachFlushListeners(), [saver]);
   // Flush whatever's pending on unmount too (StrictMode double-mounts in dev, but `flush` is a no-op
   // when nothing is pending).
@@ -42,8 +50,10 @@ export function PersistedApp() {
       syncRef={syncRef}
       onLocalChange={({ next }) => saver.save(next)}
     >
-      <ThingsApp />
-      {import.meta.env.DEV && <DevMenu mode="local" onReplaceAll={data => saver.saveNow(data)} />}
+      <RemindersProvider adapter={remindersAdapter} storage={remindersStorage} userId="local">
+        <ThingsApp />
+        {import.meta.env.DEV && <DevMenu mode="local" onReplaceAll={data => saver.saveNow(data)} />}
+      </RemindersProvider>
     </ThingsProvider>
   );
 }

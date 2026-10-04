@@ -195,12 +195,14 @@ server job, ever changes `when` from `'upcoming'` to `'today'`.
 
 ### 3.2 Moving and structure
 
-| Action                               | Effect                                                                                                                                                                                               |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `moveTasksToInbox(ids)`              | `isInbox=true`, `when='anytime'`, `projectId=null`                                                                                                                                                   |
-| `moveTasksToProject(ids, projectId)` | `projectId` is set and `isInbox=false`. When `projectId` isn't null, `order` is set to a fresh key sorting after every existing task in that project (`keyAfterLast`)                                |
-| `createTask()`                       | New task with the defaults above and `order` = a fresh key sorting after every existing task (`keyAfterLast`, over **all** tasks). If created in a processed project, the project goes back to `new` |
-| `createProject()`                    | New project with defaults and `order` = a fresh key sorting after every existing project (`keyAfterLast`)                                                                                            |
+| Action                               | Effect                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `moveTasksToInbox(ids)`              | `isInbox=true`, `when='anytime'`, `projectId=null`                                                                                                                                                                                                                                                                                                                               |
+| `moveTasksToProject(ids, projectId)` | `projectId` is set and `isInbox=false`. When `projectId` isn't null, `order` is set to a fresh key sorting after every existing task in that project (`keyAfterLast`)                                                                                                                                                                                                            |
+| `createTask()`                       | New task with the defaults above and `order` = a fresh key sorting after every existing task (`keyAfterLast`, over **all** tasks). If created in a processed project, the project goes back to `new`                                                                                                                                                                             |
+| `createProject()`                    | New project with defaults and `order` = a fresh key sorting after every existing project (`keyAfterLast`)                                                                                                                                                                                                                                                                        |
+| `addTask(task)`                      | Inserts a fully specified task (the caller supplies id, `order`, `createdAt` and every other field); ignored when the id isn't 15 characters of `[a-z0-9]` or already exists. A **local** action, so it syncs as a `create`. Used by the Reminders bridge to import with the original creation date. An active task added to a processed project reopens it, like `createTask()` |
+| `addProject(project)`                | `addTask` for a project: inserts a fully specified project, with the same id validation and duplicate rejection. Used by the Reminders bridge to create a project for a list paired as "New project"                                                                                                                                                                             |
 
 ### 3.3 Ordering
 
@@ -478,7 +480,8 @@ only for the owner's own override on an opt-in flag, F6):
 Seeded by `backend/migrations/1758700007_feature_flags.go`: `view.kanban` and `view.eisenhower`, both
 `enabled = false`. `backend/migrations/1758700008_feature_flags_opt_in.go` (F6) adds `userOptIn`/`title`/
 `details` and marks both flags opt-in with a title and details paragraph (FEATURE_FLAGS.md §6, "Ways of
-working").
+working"). `backend/migrations/1758700010_apple_reminders_flag.go` (R3) seeds
+`integration.appleReminders` the same way: off, opt-in, with a title and details (data only, no schema change).
 
 ---
 

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect } from 'react';
-import { expect, fn, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import type { Task } from '../../models/types';
 import {
   sampleCompletedTask,
@@ -13,6 +13,7 @@ import {
 } from '../../fixtures/sampleData';
 import { useTaskEditor } from '../../state';
 import { tap } from '../../test/touch';
+import { RemindersTestProvider } from '../../reminders/test/RemindersTestProvider';
 import type { ThingsStoryParameters } from '../../../.storybook/preview';
 import { TaskForm } from './TaskForm';
 
@@ -54,6 +55,18 @@ const taskWithEverything: Task = {
     { id: 'story-sub-2', name: 'Fill out the form', isCompleted: false }
   ]
 };
+
+// R7: a stable list and one spy for the Reminders stories, so the context isn't rebuilt on each render.
+const LINKED_TASK_IDS = [sampleTask.id];
+const openReminder = fn();
+
+function withLinkedToReminders(Story: () => ReactElement) {
+  return (
+    <RemindersTestProvider linkedTaskIds={LINKED_TASK_IDS} onOpenReminder={openReminder}>
+      <Story />
+    </RemindersTestProvider>
+  );
+}
 
 const meta: Meta<typeof TaskForm> = {
   title: 'Components/TaskForm',
@@ -161,5 +174,49 @@ export const Compact: Story = {
 
     doneButton.click();
     await waitFor(() => expect(args.stopEditing).toHaveBeenCalled());
+  }
+};
+
+// REMINDERS_SYNC.md §9.2 (R7): the editor of a linked to-do (flag on) shows the badge with its action spelled out.
+export const LinkedToReminders: Story = {
+  decorators: [withTaskDraft(sampleTask), withLinkedToReminders],
+  parameters: { flags: { 'integration.appleReminders': true } },
+  beforeEach: () => openReminder.mockClear(),
+  play: async ({ canvasElement, args }) => {
+    const badge = await within(canvasElement).findByRole('button', { name: 'Open in Reminders' });
+    expect(badge).toHaveTextContent('Open in Reminders');
+
+    await userEvent.click(badge);
+    expect(openReminder).toHaveBeenCalledTimes(1);
+    expect(openReminder).toHaveBeenCalledWith(sampleTask.id);
+    // Using the badge doesn't leave the editor.
+    expect(args.stopEditing).not.toHaveBeenCalled();
+  }
+};
+
+export const LinkedToRemindersCompact: Story = {
+  ...LinkedToReminders,
+  globals: { viewport: { value: 'iphone16' } },
+  play: async ({ canvasElement }) => {
+    const badge = await within(canvasElement).findByRole('button', { name: 'Open in Reminders' });
+    // The headless browser can't match `(hover: none)`: measure the `.is-touch` overlay, as the row's story does.
+    badge.classList.add('is-touch');
+    const before = getComputedStyle(badge, '::before');
+    expect(parseFloat(before.height)).toBeGreaterThanOrEqual(44);
+    expect(parseFloat(before.width)).toBeGreaterThanOrEqual(44);
+    badge.classList.remove('is-touch');
+
+    tap(badge);
+    expect(openReminder).toHaveBeenCalledWith(sampleTask.id);
+  }
+};
+
+// Flag off: a linked to-do's editor shows nothing extra.
+export const FlagOff: Story = {
+  decorators: [withTaskDraft(sampleTask), withLinkedToReminders],
+  parameters: { flags: { 'integration.appleReminders': false } },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByDisplayValue(sampleTask.name);
+    expect(canvasElement.querySelector('.c-reminders-badge')).not.toBeInTheDocument();
   }
 };

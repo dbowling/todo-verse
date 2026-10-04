@@ -45,6 +45,15 @@ The full rules are in
 Both plug into the store through the same two hooks: `onLocalChange` (outbound changes) and `syncRef` /
 `useThings().sync` (inbound changes). The `App/ThingsApp → SyncLog` story shows every `onLocalChange` event live.
 
+### The Apple Reminders bridge
+
+The Reminders bridge (`src/reminders/`, in development behind the `integration.appleReminders` flag) is a client of
+the **store**, never of the sync engine. `RemindersProvider` mounts inside `ThingsProvider` in both roots, reads
+`useThings()` for the data and the actions, and dispatches the same local actions the UI does, so everything it
+imports reaches PocketBase through the engine's outbox like any edit. Remote changes reach it as ordinary data
+changes. The only thing it takes from the engine is its phase, to wait while a full resync is applied. See
+[`src/reminders/README.md`](https://github.com/dbowling/todo-verse/blob/main/src/reminders/README.md).
+
 ## Components
 
 One folder per component under `src/components/` (`X.tsx`, `X.stories.tsx`, `index.ts`). The DOM structure and
@@ -74,6 +83,7 @@ src/state/                   ThingsProvider, reducer, sync hooks
 src/models/                  Types and pure selectors
 src/persistence/             Browser persistence and client schema migrations
 src/sync/                    PocketBase sync engine; pb-types.ts is generated
+src/reminders/               Apple Reminders bridge: reconciler, scheduler, adapters (in development)
 src/flags/                   Feature flags
 src/motion/                  Shared animation presets
 src/fixtures/                Sample data for stories and seeding

@@ -6,6 +6,7 @@
 // reaching the client through realtime, and an offline start using the cache.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { registry } from '../../flags/registry';
 import { createFeatureFlagsSource } from '../../flags/sources/pocketbase';
 import type { FlagValues } from '../../flags/evaluate';
 import type { FlagMetaValues } from '../../flags/meta';
@@ -17,8 +18,8 @@ import { startPbServer, type PbServer } from './pbServer';
 
 const TEST_TIMEOUT = 60000;
 
-// F6: both seeded flags are opt-in with a title/details (FEATURE_FLAGS.md §6) — every `values` snapshot
-// below carries this same `meta`, since neither test changes userOptIn/title/details server-side.
+// F6: every seeded flag is opt-in with a title/details (FEATURE_FLAGS.md §6) — every `values` snapshot
+// below carries this same `meta`, since no test changes userOptIn/title/details server-side.
 const SEEDED_META: FlagMetaValues = {
   'view.kanban': {
     userOptIn: true,
@@ -33,6 +34,11 @@ const SEEDED_META: FlagMetaValues = {
     details:
       'Sort your to-dos into a grid by urgency and importance, so the ones that are both stand out ' +
       'from the ones that are neither. Good for a quick gut-check on where to spend today.'
+  },
+  'integration.appleReminders': {
+    userOptIn: true,
+    title: 'Apple Reminders',
+    details: registry['integration.appleReminders'].details
   }
 };
 
@@ -65,7 +71,11 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       await source.start();
       await waitFor(() => values.length > 0, { message: 'the initial fetch never applied' });
       expect(values.at(-1)).toEqual({
-        system: { 'view.kanban': false, 'view.eisenhower': false },
+        system: {
+          'view.kanban': false,
+          'view.eisenhower': false,
+          'integration.appleReminders': false
+        },
         user: {},
         meta: SEEDED_META
       });
@@ -105,7 +115,11 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       // The system default is still `false` underneath — `evaluate.ts` is what actually picks the user
       // tier over it; this module only needs to hand both tiers over correctly.
       expect(values.at(-1)).toEqual({
-        system: { 'view.kanban': false, 'view.eisenhower': false },
+        system: {
+          'view.kanban': false,
+          'view.eisenhower': false,
+          'integration.appleReminders': false
+        },
         user: { 'view.kanban': true },
         meta: SEEDED_META
       });
@@ -164,7 +178,11 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       await store.set(syncKey(user.id, 'flags'), {
         schemaVersion: 2,
         fetchedAt: new Date().toISOString(),
-        system: { 'view.kanban': true, 'view.eisenhower': false },
+        system: {
+          'view.kanban': true,
+          'view.eisenhower': false,
+          'integration.appleReminders': false
+        },
         user: {},
         meta: SEEDED_META
       });
@@ -183,7 +201,15 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
 
       await expect(source.start()).resolves.toBeUndefined();
       expect(values).toEqual([
-        { system: { 'view.kanban': true, 'view.eisenhower': false }, user: {}, meta: SEEDED_META }
+        {
+          system: {
+            'view.kanban': true,
+            'view.eisenhower': false,
+            'integration.appleReminders': false
+          },
+          user: {},
+          meta: SEEDED_META
+        }
       ]);
 
       await source.stop();

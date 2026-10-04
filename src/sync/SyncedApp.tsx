@@ -22,6 +22,8 @@ import { LoginScreen } from '../components/LoginScreen';
 import { RollbackBanner } from '../components/RollbackBanner';
 import { DevMenu } from '../persistence/DevMenu';
 import { ThingsProvider } from '../state';
+import { createRemindersAdapter } from '../reminders/adapter/factory';
+import { RemindersProvider } from '../reminders/status';
 import type { ThingsSync } from '../state';
 import type { ThingsData } from '../models/types';
 import { useFlagsControl } from '../flags/FlagsRoot';
@@ -266,6 +268,9 @@ function SyncedInner({ pb, store, userId, initialData, onUserSignedIn }: SyncedI
     [pb, engine, userId, onUserSignedIn]
   );
 
+  // R6: the Apple Reminders adapter, one per mounted session (this component is keyed on `userId`).
+  const remindersAdapter = useMemo(() => createRemindersAdapter(), []);
+
   return (
     <SyncContext.Provider value={engine}>
       <ThingsProvider
@@ -278,10 +283,14 @@ function SyncedInner({ pb, store, userId, initialData, onUserSignedIn }: SyncedI
           engine.onDataChange(data, origin);
         }}
       >
-        <RollbackBanner />
-        <ThingsApp />
-        {import.meta.env.DEV && <DevMenu mode="pocketbase" />}
-        {showLoginOverlay && <LoginScreen overlay onSubmit={handleOverlaySignIn} />}
+        {/* R6: a client of the store, never of the engine (REMINDERS_SYNC.md §6): it shares only the
+            storage seam, and reads the engine's phase to hold while a full resync is applied. */}
+        <RemindersProvider adapter={remindersAdapter} storage={store} userId={userId}>
+          <RollbackBanner />
+          <ThingsApp />
+          {import.meta.env.DEV && <DevMenu mode="pocketbase" />}
+          {showLoginOverlay && <LoginScreen overlay onSubmit={handleOverlaySignIn} />}
+        </RemindersProvider>
       </ThingsProvider>
     </SyncContext.Provider>
   );

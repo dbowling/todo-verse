@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Project, Task, ThingsData } from '../models/types';
 import { createActions } from './actions';
-import { reducer, type Action } from './reducer';
+import { REMOTE_ACTION_TYPES, reducer, type Action } from './reducer';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -197,5 +197,103 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
     expect(next.tasks.find(t => t.id === 't1')!.tagIds).toEqual(['tag-b']);
     // Already had tag-b — merging tag-a in must not create a duplicate.
     expect(next.tasks.find(t => t.id === 't2')!.tagIds).toEqual(['tag-b']);
+  });
+
+  describe('ADD_TASK / ADD_PROJECT', () => {
+    const TASK_ID = 'abcde12345fghij';
+    const PROJECT_ID = 'zyxwv98765utsrq';
+
+    it('inserts the task exactly as given, keeping its creation date', () => {
+      const task = makeTask({
+        id: TASK_ID,
+        name: 'Imported',
+        order: 'a5',
+        isInbox: true,
+        createdAt: new Date('2024-02-03T04:05:06Z')
+      });
+
+      const next = reducer(dataOf(), { type: 'ADD_TASK', task });
+
+      expect(next.tasks).toEqual([task]);
+      expect(next.tasks[0].createdAt.toISOString()).toBe('2024-02-03T04:05:06.000Z');
+    });
+
+    it('ignores a duplicate id, returning the same data', () => {
+      const data = dataOf({ tasks: [makeTask({ id: TASK_ID, name: 'First' })] });
+
+      const next = reducer(data, {
+        type: 'ADD_TASK',
+        task: makeTask({ id: TASK_ID, name: 'Second' })
+      });
+
+      expect(next).toBe(data);
+    });
+
+    it.each(['task-1', 'ABCDE12345FGHIJ', 'abcde12345fghi', 'abcde12345fghijk', ''])(
+      'ignores the malformed id %j',
+      id => {
+        const data = dataOf();
+        expect(reducer(data, { type: 'ADD_TASK', task: makeTask({ id }) })).toBe(data);
+        expect(reducer(data, { type: 'ADD_PROJECT', project: makeProject({ id }) })).toBe(data);
+      }
+    );
+
+    it('reopens a completed project when an active task is added to it, like CREATE_TASK', () => {
+      const project = makeProject({
+        id: PROJECT_ID,
+        status: 'completed',
+        processedAt: new Date('2026-01-02T00:00:00Z')
+      });
+      const data = dataOf({ projects: [project] });
+
+      const next = reducer(data, {
+        type: 'ADD_TASK',
+        task: makeTask({ id: TASK_ID, projectId: PROJECT_ID })
+      });
+
+      expect(next.projects[0].status).toBe('new');
+    });
+
+    it('leaves a completed project alone when the added task is itself completed', () => {
+      const project = makeProject({ id: PROJECT_ID, status: 'completed' });
+      const next = reducer(dataOf({ projects: [project] }), {
+        type: 'ADD_TASK',
+        task: makeTask({ id: TASK_ID, projectId: PROJECT_ID, status: 'completed' })
+      });
+
+      expect(next.projects[0].status).toBe('completed');
+    });
+
+    it('inserts a project as given and ignores a duplicate', () => {
+      const project = makeProject({ id: PROJECT_ID, name: 'Home', order: 'a7' });
+      const once = reducer(dataOf(), { type: 'ADD_PROJECT', project });
+      expect(once.projects).toEqual([project]);
+
+      const twice = reducer(once, { type: 'ADD_PROJECT', project: { ...project, name: 'Other' } });
+      expect(twice).toBe(once);
+    });
+
+    it('is a local action: not in REMOTE_ACTION_TYPES', () => {
+      expect(REMOTE_ACTION_TYPES.has('ADD_TASK')).toBe(false);
+      expect(REMOTE_ACTION_TYPES.has('ADD_PROJECT')).toBe(false);
+    });
+
+    it('is reachable through createActions().addTask / addProject', () => {
+      let data = dataOf();
+      const actions = createActions(
+        action => {
+          data = reducer(data, action);
+        },
+        () => data,
+        () => 'inbox',
+        () => {}
+      );
+
+      actions.addProject(makeProject({ id: PROJECT_ID }));
+      actions.addTask(makeTask({ id: TASK_ID, projectId: PROJECT_ID }));
+
+      expect(data.projects.map(p => p.id)).toEqual([PROJECT_ID]);
+      expect(data.tasks.map(t => t.id)).toEqual([TASK_ID]);
+    });
   });
 });
