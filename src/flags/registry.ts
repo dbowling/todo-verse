@@ -41,6 +41,17 @@ export const registry = {
     details:
       'Sort your to-dos into a grid by urgency and importance, so the ones that are both stand out ' +
       'from the ones that are neither. Good for a quick gut-check on where to spend today.'
+  },
+  'integration.appleReminders': {
+    default: false,
+    description:
+      'Two-way sync with the Apple Reminders app through EventKit (Epic R, REMINDERS_SYNC.md). ' +
+      'Guards the Settings section, the bridge and the per-task badge; the connection itself is per Mac.',
+    userOptIn: true,
+    title: 'Apple Reminders',
+    details:
+      'Capture with Siri and get notified by Reminders. To-dos in the lists you choose stay in step ' +
+      'both ways. Available in the Mac app on macOS 14 or later.'
   }
 } as const satisfies Record<string, FlagDefinition>;
 

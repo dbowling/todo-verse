@@ -78,15 +78,16 @@ func TestFeatureFlagsUserListsEveryFlag(t *testing.T) {
 	defer app.Cleanup()
 
 	(&tests.ApiScenario{
-		Name:           "A lists every feature_flags record (both seeded flags)",
+		Name:           "A lists every feature_flags record (all three seeded flags)",
 		Method:         http.MethodGet,
 		URL:            "/api/collections/feature_flags/records",
 		Headers:        authHeader(fx.tokenA),
 		ExpectedStatus: 200,
 		ExpectedContent: []string{
-			`"totalItems":2`,
+			`"totalItems":3`,
 			`"key":"view.kanban"`,
 			`"key":"view.eisenhower"`,
+			`"key":"integration.appleReminders"`,
 		},
 		TestAppFactory:        func(t testing.TB) *tests.TestApp { return app },
 		DisableTestAppCleanup: true,

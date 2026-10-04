@@ -53,7 +53,8 @@ Index: `CREATE UNIQUE INDEX idx_user_feature_flags_user_flag ON user_feature_fla
 | `feature_flags`      | `@request.auth.id != ""`                            | `null` (superuser only)  |
 | `user_feature_flags` | `@request.auth.id != "" && user = @request.auth.id` | `null` (superuser only)  |
 
-- Seeded by the migration: `view.kanban` and `view.eisenhower`, both `enabled = false`.
+- Seeded by the migration: `view.kanban` and `view.eisenhower`, both `enabled = false`. `integration.appleReminders`
+  (Epic R, R3) is seeded the same way by a later migration, opt-in from the start.
 - **Since F6 (FF7):** `description` stays an internal note for admins; `title` and `details` are what users read.
   `user_feature_flags` becomes writable by its owner for opt-in flags only:
 
