@@ -56,12 +56,13 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
+    areaOrder: {},
     ...overrides
   };
 }
 
 function makeTag(overrides: Partial<Tag> = {}): Tag {
-  return { id: 'tag-1', name: 'A tag', ...overrides };
+  return { id: 'tag-1', name: 'A tag', isArea: false, areaOrder: null, ...overrides };
 }
 
 function dataOf(overrides: Partial<ThingsData> = {}): ThingsData {

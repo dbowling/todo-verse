@@ -132,7 +132,8 @@ export const ProjectsImportanceOptions = {
 } as const;
 export type ProjectsImportanceOptions =
   (typeof ProjectsImportanceOptions)[keyof typeof ProjectsImportanceOptions];
-export type ProjectsRecord = {
+export type ProjectsRecord<TareaOrder = unknown> = {
+  areaOrder?: null | TareaOrder;
   created: IsoAutoDateString;
   deadline?: IsoDateString;
   deletedAt?: IsoDateString;
@@ -153,9 +154,11 @@ export type ProjectsRecord = {
 };
 
 export type TagsRecord = {
+  areaOrder?: string;
   created: IsoAutoDateString;
   deletedAt?: IsoDateString;
   id: string;
+  isArea?: boolean;
   name: string;
   updated: IsoAutoDateString;
   user: RecordIdString;
@@ -268,7 +271,9 @@ export type SuperusersResponse<Texpand = unknown> = Required<SuperusersRecord> &
   AuthSystemFields<Texpand>;
 export type FeatureFlagsResponse<Texpand = unknown> = Required<FeatureFlagsRecord> &
   BaseSystemFields<Texpand>;
-export type ProjectsResponse<Texpand = unknown> = Required<ProjectsRecord> &
+export type ProjectsResponse<TareaOrder = unknown, Texpand = unknown> = Required<
+  ProjectsRecord<TareaOrder>
+> &
   BaseSystemFields<Texpand>;
 export type TagsResponse<Texpand = unknown> = Required<TagsRecord> & BaseSystemFields<Texpand>;
 export type TasksResponse<Tsubtasks = unknown, Texpand = unknown> = Required<

@@ -55,6 +55,17 @@ export interface ThingsActions {
   createProject(): string;
   createTag(name: string): string;
   setTagName(id: string, name: string): void;
+  /** AF1 (AREAS_AND_OKRS §3.6): a new area, or the existing tag of that name (trimmed, case-insensitive)
+   * promoted — server tag names are unique. Returns the tag's id. */
+  createArea(name: string): string;
+  /** AF1: promote (keys for the area and for every project carrying it) or demote (the projects' entries
+   * stay, to be reused if the tag is promoted again). */
+  setTagIsArea(id: string, isArea: boolean): void;
+  /** AF1: the area tags in their new displayed order; one drag changes one tag. */
+  reorderAreas(ids: string[]): void;
+  /** AF1: one area group's projects in their new order; one drag changes one project's
+   * `areaOrder[areaId]`, never another group's. */
+  reorderAreaProjects(areaId: string, ids: string[]): void;
   deleteTag(id: string): void;
   updateTask(id: string, patch: TaskPatch): void;
   updateProject(id: string, patch: ProjectPatch): void;
@@ -166,7 +177,7 @@ export function createActions(
         when = view;
       }
 
-      const projectId = typeof view === 'object' ? view.project : null;
+      const projectId = typeof view === 'object' && 'project' in view ? view.project : null;
       const id = generateId('task');
       const order = keyAfterLast(data.tasks);
 
@@ -201,6 +212,28 @@ export function createActions(
 
     setTagName(id, name) {
       dispatch({ type: 'SET_TAG_NAME', id, name });
+    },
+
+    createArea(name) {
+      const trimmed = name.trim();
+      const existing = getData().tags.find(
+        tag => tag.name.trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      const id = existing?.id ?? generateId('tag');
+      dispatch({ type: 'CREATE_AREA', id, name });
+      return id;
+    },
+
+    setTagIsArea(id, isArea) {
+      dispatch({ type: 'SET_TAG_IS_AREA', id, isArea });
+    },
+
+    reorderAreas(ids) {
+      dispatch({ type: 'REORDER_AREAS', ids });
+    },
+
+    reorderAreaProjects(areaId, ids) {
+      dispatch({ type: 'REORDER_AREA_PROJECTS', areaId, ids });
     },
 
     deleteTag(id) {

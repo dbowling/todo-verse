@@ -51,6 +51,11 @@ export const registry = {
     details:
       'Mark a to-do or project as a promise. A commitment needs a deadline, shows a small ' +
       'badge wherever it appears, and sorts to the top of Today and of its project.'
+  },
+  'area.focus': {
+    default: false,
+    description:
+      'Areas and Focus (Epic AF): tags that are areas, area groups in the sidebar and the Focus control. Admin-only while in development; AF8 removes this flag.'
   }
 } as const satisfies Record<string, FlagDefinition>;
 

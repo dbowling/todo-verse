@@ -99,10 +99,11 @@ export const PROJECT_FIELD_KEYS = [
   'processedAt',
   'deletedAt',
   'createdAt',
-  'tagIds'
+  'tagIds',
+  'areaOrder'
 ] as const;
 
-export const TAG_FIELD_KEYS = ['name'] as const;
+export const TAG_FIELD_KEYS = ['name', 'isArea', 'areaOrder'] as const;
 
 /** The synced preferences (`UserSettings`, PREFERENCES.md §2). A new preference is added here too. */
 export const USER_SETTINGS_FIELD_KEYS = ['weekStartsOn', 'urgencyWindow'] as const;

@@ -11,14 +11,16 @@ import { EMPTY_USER_SETTINGS } from '../models/preferences';
 // `importance` (E4): mostly `null` — undecided on purpose (VIEWS_SPEC EM3), so the matrix's Unsorted tray
 // has work to do. Stories that need other values use `withImportance` below (E5/E6: importance is store
 // data, not a mock context).
+//
+// Areas (AF1): none in the base data, so every existing story is unchanged. `withAreas` below opts in.
 
 const now = new Date();
 
 export const tags: Tag[] = [
-  { id: 'tagwork00000000', name: 'Work' },
-  { id: 'tagpersonal0000', name: 'Personal' },
-  { id: 'tagerrands00000', name: 'Errands' },
-  { id: 'tagurgent000000', name: 'Urgent' }
+  { id: 'tagwork00000000', name: 'Work', isArea: false, areaOrder: null },
+  { id: 'tagpersonal0000', name: 'Personal', isArea: false, areaOrder: null },
+  { id: 'tagerrands00000', name: 'Errands', isArea: false, areaOrder: null },
+  { id: 'tagurgent000000', name: 'Urgent', isArea: false, areaOrder: null }
 ];
 
 function subtask(id: string, name: string, isCompleted = false): Subtask {
@@ -41,7 +43,8 @@ export const projects: Project[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 30),
-    tagIds: ['tagwork00000000']
+    tagIds: ['tagwork00000000'],
+    areaOrder: {}
   },
   {
     id: 'prjjapantrip000',
@@ -58,7 +61,8 @@ export const projects: Project[] = [
     processedAt: null,
     deletedAt: null,
     createdAt: subDays(now, 10),
-    tagIds: ['tagpersonal0000']
+    tagIds: ['tagpersonal0000'],
+    areaOrder: {}
   },
   {
     id: 'prjnewsletter00',
@@ -75,7 +79,8 @@ export const projects: Project[] = [
     processedAt: subDays(now, 3),
     deletedAt: null,
     createdAt: subDays(now, 60),
-    tagIds: []
+    tagIds: [],
+    areaOrder: {}
   }
 ];
 
@@ -465,4 +470,81 @@ export function withImportance(data: ThingsData, changes: Record<string, Importa
   const apply = <T extends { id: string; importance: Importance }>(item: T): T =>
     item.id in changes ? { ...item, importance: changes[item.id] } : item;
   return { ...data, tasks: data.tasks.map(apply), projects: data.projects.map(apply) };
+}
+
+export const AREA_WORK_ID = 'tagwork00000000';
+export const AREA_PERSONAL_ID = 'tagpersonal0000';
+export const MULTI_AREA_PROJECT_ID = 'prjquarterplan0';
+
+/** A copy of `data` with two areas and a multi-area project, for stories and tests (AF1, opt-in so the base
+ * fixtures stay as they are): `Work` and `Personal` become areas (`areaOrder` `a0`, `a1`), the projects
+ * already tagged with them get their key in that group (`Website Redesign` is Work's `a0`, `Plan Japan
+ * Trip` is Personal's `a0`), and a new project, `Quarterly Planning`, carries **both** tags (key `a1` in
+ * each group) with two to-dos. Works on `sampleData`; on other data it only touches what it finds. */
+export function withAreas(data: ThingsData): ThingsData {
+  const areaKeys: Record<string, string> = { [AREA_WORK_ID]: 'a0', [AREA_PERSONAL_ID]: 'a1' };
+  const tags = data.tags.map(tag =>
+    tag.id in areaKeys ? { ...tag, isArea: true, areaOrder: areaKeys[tag.id] } : tag
+  );
+
+  // Each existing project already in an area's group gets `a0` there (the first of its group).
+  const projects = data.projects.map(project => {
+    const areaOrder = { ...project.areaOrder };
+    for (const tagId of Object.keys(areaKeys)) {
+      if (project.tagIds.includes(tagId) && areaOrder[tagId] === undefined) {
+        areaOrder[tagId] = 'a0';
+      }
+    }
+    return { ...project, areaOrder };
+  });
+
+  const multiProject: Project = {
+    id: MULTI_AREA_PROJECT_ID,
+    kind: 'project',
+    importance: null,
+    name: 'Quarterly Planning',
+    notes: 'Spans both work and home: shows under each of its areas.',
+    order: 'a3',
+    status: 'new',
+    when: 'anytime',
+    isDeleted: false,
+    deadline: null,
+    upcomingAt: null,
+    processedAt: null,
+    deletedAt: null,
+    createdAt: subDays(now, 5),
+    tagIds: [AREA_WORK_ID, AREA_PERSONAL_ID],
+    areaOrder: { [AREA_WORK_ID]: 'a1', [AREA_PERSONAL_ID]: 'a1' }
+  };
+
+  const multiTasks: Task[] = [
+    ['tskplanreview00', 'Review last quarter', 'aH'],
+    ['tskplanbudget00', 'Draft the budget', 'aI']
+  ].map(([id, name, order]) => ({
+    id,
+    kind: 'task',
+    importance: null,
+    name,
+    notes: '',
+    order,
+    status: 'new',
+    when: 'anytime',
+    isDeleted: false,
+    deadline: null,
+    upcomingAt: null,
+    processedAt: null,
+    deletedAt: null,
+    createdAt: subDays(now, 5),
+    tagIds: [],
+    subtasks: [],
+    isInbox: false,
+    projectId: MULTI_AREA_PROJECT_ID
+  }));
+
+  return {
+    ...data,
+    tags,
+    projects: [...projects, multiProject],
+    tasks: [...data.tasks, ...multiTasks]
+  };
 }

@@ -144,11 +144,8 @@ export const EmptyNoTasksNoDeadline: Story = {
 /** Shows the current `view` so a play function can assert a touch tap navigated into the project. */
 function CurrentView() {
   const { view } = useThings();
-  return (
-    <div data-test-current-view={typeof view === 'object' ? view.project : view}>
-      {typeof view === 'object' ? view.project : view}
-    </div>
-  );
+  const label = typeof view === 'object' ? ('project' in view ? view.project : view.area) : view;
+  return <div data-test-current-view={label}>{label}</div>;
 }
 
 // MOBILE_SPEC.md §6 touch interaction test #1: touch-tapping a project changes the view.

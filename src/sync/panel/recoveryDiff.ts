@@ -40,10 +40,11 @@ const PROJECT_FIELDS: Array<keyof Project> = [
   'upcomingAt',
   'processedAt',
   'deletedAt',
-  'tagIds'
+  'tagIds',
+  'areaOrder'
 ];
 
-const TAG_FIELDS: Array<keyof Tag> = ['name'];
+const TAG_FIELDS: Array<keyof Tag> = ['name', 'isArea', 'areaOrder'];
 
 function fieldsFor(collection: Collection): string[] {
   if (collection === 'tasks') return TASK_FIELDS;
@@ -56,6 +57,22 @@ function valueEqual(a: unknown, b: unknown): boolean {
   const bTime = b instanceof Date ? b.getTime() : b;
   if (Array.isArray(aTime) && Array.isArray(bTime)) {
     return aTime.length === bTime.length && aTime.every((v, i) => v === bTime[i]);
+  }
+  if (
+    aTime !== null &&
+    bTime !== null &&
+    typeof aTime === 'object' &&
+    typeof bTime === 'object' &&
+    !Array.isArray(aTime) &&
+    !Array.isArray(bTime)
+  ) {
+    // A plain object, such as a project's `areaOrder` map.
+    const aEntries = Object.entries(aTime as Record<string, unknown>);
+    const bRecord = bTime as Record<string, unknown>;
+    return (
+      aEntries.length === Object.keys(bRecord).length &&
+      aEntries.every(([k, v]) => v === bRecord[k])
+    );
   }
   return aTime === bTime;
 }

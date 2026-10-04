@@ -50,6 +50,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
+    areaOrder: {},
     ...overrides
   };
 }
@@ -310,7 +311,9 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
 
   it('createTag dedupes case-insensitively', () => {
     const dispatched: Action[] = [];
-    let data = dataOf({ tags: [{ id: 'tag-existing', name: 'Work' }] });
+    let data = dataOf({
+      tags: [{ id: 'tag-existing', name: 'Work', isArea: false, areaOrder: null }]
+    });
     const dispatch = (action: Action) => {
       dispatched.push(action);
       data = reducer(data, action);
@@ -330,7 +333,9 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
   });
 
   it('createTag creates a new tag when the name does not match case-insensitively', () => {
-    let data = dataOf({ tags: [{ id: 'tag-existing', name: 'Work' }] });
+    let data = dataOf({
+      tags: [{ id: 'tag-existing', name: 'Work', isArea: false, areaOrder: null }]
+    });
     const dispatch = (action: Action) => {
       data = reducer(data, action);
     };
@@ -352,8 +357,8 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
     const taskWithBoth = makeTask({ id: 't2', tagIds: ['tag-a', 'tag-b'] });
     const data = dataOf({
       tags: [
-        { id: 'tag-a', name: 'work' },
-        { id: 'tag-b', name: 'Work' }
+        { id: 'tag-a', name: 'work', isArea: false, areaOrder: null },
+        { id: 'tag-b', name: 'Work', isArea: false, areaOrder: null }
       ],
       tasks: [task, taskWithBoth]
     });

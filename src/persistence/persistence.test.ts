@@ -68,11 +68,12 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     importance: null,
     createdAt: new Date('2025-12-01T00:00:00.000Z'),
     tagIds: [],
+    areaOrder: {},
     ...overrides
   };
 }
 
-const tag: Tag = { id: 'tag-1', name: 'Work' };
+const tag: Tag = { id: 'tag-1', name: 'Work', isArea: false, areaOrder: null };
 
 function makeData(): ThingsData {
   return {
@@ -196,7 +197,7 @@ describe('schema v2: importance (E4)', () => {
         { id: 'a', importance: 'committed' },
         { id: 'b', importance: null }
       ],
-      projects: [{ id: 'p', importance: null }],
+      projects: [{ id: 'p', importance: null, areaOrder: {} }],
       tags: [],
       settings: { weekStartsOn: null, urgencyWindow: null }
     });
@@ -207,8 +208,8 @@ describe('schema v2: importance (E4)', () => {
 });
 
 describe('schema v3: settings (P2)', () => {
-  it('is version 3', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(3);
+  it('is at least version 3', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
   });
 
   it('upgrades a v2 snapshot: settings appear with every preference null (unset)', () => {
@@ -359,5 +360,61 @@ describe('export/import', () => {
       data: makeData()
     });
     expect(() => parseSnapshotJson(json)).toThrow(/newer/);
+  });
+});
+
+describe('schema v4: areas (AF1)', () => {
+  it('is version 4', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(4);
+  });
+
+  it('upgrades a v3 snapshot: tags are not areas, projects get an empty areaOrder', () => {
+    const upgraded = applyMigrations(
+      {
+        tasks: [{ id: 't' }],
+        projects: [{ id: 'p' }],
+        tags: [{ id: 'g', name: 'Work' }],
+        settings: { weekStartsOn: null, urgencyWindow: null }
+      },
+      3
+    );
+    expect(upgraded).toEqual({
+      tasks: [{ id: 't' }], // tasks have no areaOrder
+      projects: [{ id: 'p', areaOrder: {} }],
+      tags: [{ id: 'g', name: 'Work', isArea: false, areaOrder: null }],
+      settings: { weekStartsOn: null, urgencyWindow: null }
+    });
+  });
+
+  it('leaves fields that are already there alone', () => {
+    const upgraded = applyMigrations(
+      {
+        tasks: [],
+        projects: [{ id: 'p', areaOrder: { g: 'a0' } }],
+        tags: [{ id: 'g', name: 'Work', isArea: true, areaOrder: 'a1' }]
+      },
+      3
+    ) as { projects: unknown[]; tags: unknown[] };
+    expect(upgraded.projects).toEqual([{ id: 'p', areaOrder: { g: 'a0' } }]);
+    expect(upgraded.tags).toEqual([{ id: 'g', name: 'Work', isArea: true, areaOrder: 'a1' }]);
+  });
+
+  it('loads a saved v3 snapshot with the new fields filled in', () => {
+    const store = createLocalStorageStore(createMemoryStorage());
+    const data = JSON.parse(JSON.stringify(makeData())) as {
+      projects: Array<Record<string, unknown>>;
+      tags: Array<Record<string, unknown>>;
+    };
+    delete data.projects[0].areaOrder;
+    delete data.tags[0].isArea;
+    delete data.tags[0].areaOrder;
+    store.save({
+      schemaVersion: 3,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      data
+    } as unknown as Snapshot);
+    const loaded = loadInitialData(store, { ...makeData(), tags: [] });
+    expect(loaded.tags).toEqual([tag]);
+    expect(loaded.projects[0].areaOrder).toEqual({});
   });
 });

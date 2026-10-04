@@ -248,6 +248,29 @@ describe('buildReplaceAll', () => {
     }
   });
 
+  it('a pending tag create keeps its area fields, "" areaOrder being null (AF1)', () => {
+    const local: ThingsData = {
+      tasks: [],
+      projects: [],
+      tags: [{ id: 'tagarea0000000', name: 'Work', isArea: false, areaOrder: null }],
+      settings: EMPTY_USER_SETTINGS
+    };
+    for (const [wire, expected] of [
+      ['a2', 'a2'],
+      ['', null]
+    ] as const) {
+      const pending = fakePending({
+        'tags/tagarea0000000': {
+          create: true,
+          tombstone: false,
+          fields: { isArea: true, areaOrder: wire }
+        }
+      });
+      const { data } = buildReplaceAll({ tasks: [], projects: [], tags: [] }, pending, local);
+      expect(data.tags[0]).toMatchObject({ isArea: true, areaOrder: expected });
+    }
+  });
+
   it('a pending create with a day-only field (deadline) reads back the correct local calendar day, far from UTC', () => {
     // UTC+14 (no daylight saving) — the most extreme zone ahead of UTC. A pending `deadline` field is
     // record-shaped, i.e. the UTC-noon wire string (DATA_MODEL §5.4); reading it back with plain

@@ -17,7 +17,7 @@ import { startPbServer, type PbServer } from './pbServer';
 
 const TEST_TIMEOUT = 60000;
 
-// F6: both seeded flags are opt-in with a title/details (FEATURE_FLAGS.md §6) — every `values` snapshot
+// F6: the seeded opt-in flags have a title/details (FEATURE_FLAGS.md §6) — every `values` snapshot
 // below carries this same `meta`, since neither test changes userOptIn/title/details server-side.
 const SEEDED_META: FlagMetaValues = {
   'view.kanban': {
@@ -40,7 +40,9 @@ const SEEDED_META: FlagMetaValues = {
     details:
       'Mark a to-do or project as a promise. A commitment needs a deadline, shows a small ' +
       'badge wherever it appears, and sorts to the top of Today and of its project.'
-  }
+  },
+  // Admin-only (AF1, AE8): the server record has no title/details, and says so.
+  'area.focus': { userOptIn: false, title: '', details: '' }
 };
 
 describe('feature flags PocketBase source (F4, real PocketBase)', () => {
@@ -72,7 +74,12 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       await source.start();
       await waitFor(() => values.length > 0, { message: 'the initial fetch never applied' });
       expect(values.at(-1)).toEqual({
-        system: { 'view.kanban': false, 'view.eisenhower': false, 'item.commitments': false },
+        system: {
+          'view.kanban': false,
+          'view.eisenhower': false,
+          'item.commitments': false,
+          'area.focus': false
+        },
         user: {},
         meta: SEEDED_META
       });
@@ -112,7 +119,12 @@ describe('feature flags PocketBase source (F4, real PocketBase)', () => {
       // The system default is still `false` underneath — `evaluate.ts` is what actually picks the user
       // tier over it; this module only needs to hand both tiers over correctly.
       expect(values.at(-1)).toEqual({
-        system: { 'view.kanban': false, 'view.eisenhower': false, 'item.commitments': false },
+        system: {
+          'view.kanban': false,
+          'view.eisenhower': false,
+          'item.commitments': false,
+          'area.focus': false
+        },
         user: { 'view.kanban': true },
         meta: SEEDED_META
       });

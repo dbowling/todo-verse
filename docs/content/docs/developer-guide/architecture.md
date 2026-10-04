@@ -36,6 +36,10 @@ The store is built for a multi-device backend:
   `deadline` and the `urgencyWindow` preference. The matrix's quadrants and tray are selectors over `item.importance` (`matrixCells` in
   `src/models/selectors.ts`), and every commit, uncommit or matrix drop is one store action, so each record
   syncs as one update with importance and deadline together.
+- **Areas** are tags with `isArea = true` (plus `Tag.areaOrder`, their place among areas). A project's place
+  inside each area group is `Project.areaOrder`, a map from area tag id to a fractional key, so a drag inside
+  one group is one record update. Entries stay when a tag is demoted or removed and are reused if it returns.
+  Everything area-related is behind the admin-only `area.focus` flag until it is rolled out.
 
 The full rules are in
 [DATA_MODEL.md](https://github.com/dbowling/todo-verse/blob/main/DATA_MODEL.md).

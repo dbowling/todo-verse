@@ -60,7 +60,13 @@ export function ViewOutlet() {
 
   let content: ReactNode;
   if (typeof view === 'object') {
-    content = <ProjectView projectId={view.project} />;
+    // AF4 builds the area view; until then (and while `area.focus` is off) an area view falls back to Today.
+    content =
+      'project' in view ? (
+        <ProjectView projectId={view.project} />
+      ) : (
+        <GuardedView {...SIMPLE_VIEW_REGISTRY.today} />
+      );
   } else {
     switch (view) {
       case 'inbox':
@@ -87,7 +93,8 @@ export function ViewOutlet() {
     }
   }
 
-  const key = typeof view === 'object' ? view.project : view;
+  const key =
+    typeof view === 'object' ? ('project' in view ? view.project : `area:${view.area}`) : view;
 
   return (
     <m.div

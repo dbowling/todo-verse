@@ -46,14 +46,14 @@ const PROJECTS_CONTAINER_ID = 'sidebar-projects';
 const sidebarProjectDndId = (projectId: string) => `sidebar-project:${projectId}`;
 
 function isProjectView(view: View, projectId: string): boolean {
-  return typeof view === 'object' && view.project === projectId;
+  return typeof view === 'object' && 'project' in view && view.project === projectId;
 }
 
 /** The subset of `View` a `NavLink` ever renders — the fixed nav destinations, never `{project}` (that's
  * `SidebarNavProjectItem`) or `'board'`/`'matrix'` (that's `BoardNavItem`/`MatrixNavItem` — KB6/§1.6: never a drop target) — which
  * happens to line up exactly with `DropTarget`'s non-`project`/`tag` variants, so a `NavLink`'s own `view`
  * doubles as its drop-target type. */
-type NavView = Exclude<View, { project: string } | 'board' | 'matrix'>;
+type NavView = Exclude<View, { project: string } | { area: string } | 'board' | 'matrix'>;
 
 interface NavLinkProps {
   view: NavView;

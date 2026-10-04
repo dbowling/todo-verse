@@ -12,13 +12,15 @@ import type { FlagKey } from './registry';
 const FLAGS_OFF: Record<FlagKey, FlagResult> = {
   'view.kanban': { value: false, source: 'code' },
   'view.eisenhower': { value: false, source: 'code' },
-  'item.commitments': { value: false, source: 'code' }
+  'item.commitments': { value: false, source: 'code' },
+  'area.focus': { value: false, source: 'code' }
 };
 
 const FLAGS_ON: Record<FlagKey, FlagResult> = {
   'view.kanban': { value: true, source: 'dev' },
   'view.eisenhower': { value: false, source: 'code' },
-  'item.commitments': { value: false, source: 'code' }
+  'item.commitments': { value: false, source: 'code' },
+  'area.focus': { value: false, source: 'code' }
 };
 
 describe('pickViewComponent', () => {

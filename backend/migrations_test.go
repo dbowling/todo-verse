@@ -359,7 +359,7 @@ func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
 		t.Errorf("feature_flags.deleteRule should be locked (nil / superuser-only), got %q", *collection.DeleteRule)
 	}
 
-	// Seeded flags (FEATURE_FLAGS.md §2, §6 step 1), both off but opt-in with user-facing copy (F6).
+	// Seeded flags (FEATURE_FLAGS.md §2, §6 step 1), off but opt-in with user-facing copy (F6).
 	for _, key := range []string{"view.kanban", "view.eisenhower", "item.commitments"} {
 		record, err := app.FindFirstRecordByFilter("feature_flags", "key = {:key}", map[string]any{"key": key})
 		if err != nil {
@@ -378,6 +378,26 @@ func TestMigrationsCreateFeatureFlagsCollection(t *testing.T) {
 		if record.GetString("details") == "" {
 			t.Errorf("seeded flag %q should have details (F6)", key)
 		}
+	}
+}
+
+// AF1 (AREAS_AND_OKRS AE8): `area.focus` is seeded off and admin-only - not opt-in, no user-facing copy.
+func TestMigrationsSeedAreaFocusFlag(t *testing.T) {
+	app := newMigratedTestApp(t)
+	defer app.Cleanup()
+
+	record, err := app.FindFirstRecordByFilter("feature_flags", "key = {:key}", map[string]any{"key": "area.focus"})
+	if err != nil {
+		t.Fatalf("expected a seeded feature_flags record for area.focus: %v", err)
+	}
+	if record.GetBool("enabled") {
+		t.Error("area.focus should be seeded off")
+	}
+	if record.GetBool("userOptIn") {
+		t.Error("area.focus must be admin-only (not userOptIn, AE8)")
+	}
+	if record.GetString("title") != "" || record.GetString("details") != "" {
+		t.Error("area.focus is admin-only and needs no title or details")
 	}
 }
 
@@ -584,5 +604,71 @@ func TestMigrationsCreateUserSettingsCollection(t *testing.T) {
 	}
 	if collection.DeleteRule != nil {
 		t.Errorf("user_settings.deleteRule should be locked (nil), got %q", *collection.DeleteRule)
+	}
+}
+
+// AF1 (AREAS_AND_OKRS.md §3.6): `tags.isArea` / `tags.areaOrder` and `projects.areaOrder`. isArea must not be
+// required (a required bool rejects `false`); records written without the new fields read back empty.
+func TestMigrationsAreas(t *testing.T) {
+	app, fx := newFixturedTestApp(t)
+	defer app.Cleanup()
+
+	tags, err := app.FindCollectionByNameOrId("tags")
+	if err != nil {
+		t.Fatalf("tags collection not found: %v", err)
+	}
+	if f, ok := tags.Fields.GetByName("isArea").(*core.BoolField); !ok {
+		t.Error("tags.isArea is not a bool field")
+	} else if f.Required {
+		t.Error("tags.isArea must not be required (a required bool rejects false)")
+	}
+	if f, ok := tags.Fields.GetByName("areaOrder").(*core.TextField); !ok {
+		t.Error("tags.areaOrder is not a text field")
+	} else if f.Required || f.Max != 255 {
+		t.Errorf("tags.areaOrder: required=%v max=%d, want optional and 255", f.Required, f.Max)
+	}
+
+	projects, err := app.FindCollectionByNameOrId("projects")
+	if err != nil {
+		t.Fatalf("projects collection not found: %v", err)
+	}
+	if f, ok := projects.Fields.GetByName("areaOrder").(*core.JSONField); !ok {
+		t.Error("projects.areaOrder is not a json field")
+	} else if f.Required {
+		t.Error("projects.areaOrder must not be required")
+	}
+
+	if fx.tagA1.GetBool("isArea") {
+		t.Error("a tag created without isArea should not be an area")
+	}
+	if got := fx.tagA1.GetString("areaOrder"); got != "" {
+		t.Errorf("a tag created without areaOrder should read empty, got %q", got)
+	}
+
+	fx.tagA1.Set("isArea", true)
+	fx.tagA1.Set("areaOrder", "a0")
+	if err := app.Save(fx.tagA1); err != nil {
+		t.Errorf("saving an area tag failed: %v", err)
+	}
+	fx.tagA1.Set("isArea", false)
+	fx.tagA1.Set("areaOrder", "")
+	if err := app.Save(fx.tagA1); err != nil {
+		t.Errorf("demoting an area tag (isArea false) failed: %v", err)
+	}
+
+	fx.projectA.Set("areaOrder", map[string]string{fx.tagA1.Id: "a0", fx.tagA2.Id: "a1"})
+	if err := app.Save(fx.projectA); err != nil {
+		t.Fatalf("saving projects.areaOrder failed: %v", err)
+	}
+	reloaded, err := app.FindRecordById("projects", fx.projectA.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]string
+	if err := reloaded.UnmarshalJSONField("areaOrder", &got); err != nil {
+		t.Fatalf("projects.areaOrder did not round-trip as json: %v", err)
+	}
+	if got[fx.tagA1.Id] != "a0" || got[fx.tagA2.Id] != "a1" {
+		t.Errorf("projects.areaOrder = %v, want both keys back", got)
 	}
 }

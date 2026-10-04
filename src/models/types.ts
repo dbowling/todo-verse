@@ -16,6 +16,11 @@ export interface Subtask {
 export interface Tag {
   id: string;
   name: string;
+  /** AF1 (AREAS_AND_OKRS.md §3.6): the tag is an area. Still a tag in every other respect. */
+  isArea: boolean;
+  /** AF1: fractional key for the area's position among areas in the sidebar; `null` when not an area.
+   * Compare with plain `<`/`>` (`compareOrder`), never `localeCompare`. */
+  areaOrder: string | null;
 }
 
 /** E4 (VIEWS_SPEC.md §2.2): how much an item matters, for the Eisenhower matrix and commitments.
@@ -54,6 +59,10 @@ export interface Task extends ItemBase {
 
 export interface Project extends ItemBase {
   kind: 'project';
+  /** AF1 (AREAS_AND_OKRS.md §3.6): the project's fractional position within each area group, keyed by area
+   * tag id. Entries outlive demoting the tag and removing it from the project (they are ignored, then
+   * reused). Compare keys with plain `<`/`>`, never `localeCompare`. */
+  areaOrder: Record<string, string>;
 }
 
 export type Item = Task | Project;
@@ -94,4 +103,8 @@ export type View =
   | 'matrix'
   | 'logbook'
   | 'trash'
-  | { project: string };
+  | { project: string }
+  /** AF1 (AREAS_AND_OKRS.md §3.6): an area's own view. Client-only UI state, never synced — see
+   * DATA_MODEL.md §4. Guarded by the `area.focus` flag until AF8; until AF4 builds the view, `ViewOutlet`
+   * falls back to `'today'`. */
+  | { area: string };

@@ -44,12 +44,13 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
+    areaOrder: {},
     ...overrides
   };
 }
 
 function makeTag(overrides: Partial<Tag> = {}): Tag {
-  return { id: 'tag-1', name: 'Work', ...overrides };
+  return { id: 'tag-1', name: 'Work', isArea: false, areaOrder: null, ...overrides };
 }
 
 function dataOf(overrides: Partial<ThingsData> = {}): ThingsData {
@@ -84,6 +85,50 @@ describe('diffThingsData', () => {
     ).toEqual([
       { collection: 'projects', op: 'update', id: project.id, fields: { importance: 'important' } }
     ]);
+  });
+
+  // AF1: the area fields are synced fields; a drag is one project update touching only `areaOrder`.
+  it('promoting a tag is one tag update; creating an area carries both fields', () => {
+    const tag = makeTag();
+    expect(
+      diffThingsData(
+        dataOf({ tags: [tag] }),
+        dataOf({ tags: [{ ...tag, isArea: true, areaOrder: 'a0' }] })
+      )
+    ).toEqual([
+      { collection: 'tags', op: 'update', id: tag.id, fields: { isArea: true, areaOrder: 'a0' } }
+    ]);
+
+    const created = diffThingsData(
+      dataOf(),
+      dataOf({ tags: [{ ...tag, isArea: true, areaOrder: 'a0' }] })
+    );
+    expect(created).toEqual([
+      {
+        collection: 'tags',
+        op: 'create',
+        id: tag.id,
+        fields: { name: 'Work', isArea: true, areaOrder: 'a0' }
+      }
+    ]);
+  });
+
+  it('a project areaOrder change is one update with just areaOrder', () => {
+    const before = makeProject({ areaOrder: { g1: 'a0', g2: 'a0' } });
+    const after = { ...before, areaOrder: { g1: 'a1', g2: 'a0' } };
+    expect(diffThingsData(dataOf({ projects: [before] }), dataOf({ projects: [after] }))).toEqual([
+      {
+        collection: 'projects',
+        op: 'update',
+        id: before.id,
+        fields: { areaOrder: after.areaOrder }
+      }
+    ]);
+    // A deep-equal copy of the map is not a change.
+    const same = { ...before, areaOrder: { ...before.areaOrder } };
+    expect(diffThingsData(dataOf({ projects: [before] }), dataOf({ projects: [same] }))).toEqual(
+      []
+    );
   });
 
   it('a commit is one update carrying importance and deadline together', () => {

@@ -48,6 +48,7 @@ function project(overrides: Partial<Project>): Project {
     importance: null,
     createdAt: now,
     tagIds: [],
+    areaOrder: {},
     ...overrides
   };
 }

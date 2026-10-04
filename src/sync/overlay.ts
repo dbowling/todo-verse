@@ -5,7 +5,7 @@
 // inputs, never touches storage or a real `ThingsSync`.
 
 import { type ClientRecord, COLLECTIONS, isTombstone, toClientRecord } from './collections';
-import { fromDayField, fromImportanceField, recordKey } from './mappers';
+import { fromAreaOrderField, fromDayField, fromImportanceField, recordKey } from './mappers';
 import type { PendingRecord, PendingView } from './outbox';
 import type { Project, Tag, Task, ThingsData, UserSettings } from '../models/types';
 import type { Collection, MetaState, ServerRecord } from './types';
@@ -208,6 +208,11 @@ function applyPendingToLocal(base: Task | Project, pending: PendingRecord): Task
 function pendingTagFields(pending: PendingRecord): Partial<Tag> {
   const out: Partial<Tag> = {};
   if (typeof pending.fields.name === 'string') out.name = pending.fields.name;
+  if (typeof pending.fields.isArea === 'boolean') out.isArea = pending.fields.isArea;
+  // `""` on the wire is `null` (not an area, AF1).
+  if (typeof pending.fields.areaOrder === 'string') {
+    out.areaOrder = fromAreaOrderField(pending.fields.areaOrder);
+  }
   return out;
 }
 
