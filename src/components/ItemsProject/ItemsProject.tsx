@@ -18,6 +18,7 @@ import {
 } from '../../models/selectors';
 import { useItemSelector, useThings } from '../../state';
 import { formatDate } from '../../utils/formatDate';
+import { AreaGlyph } from '../AreaGlyph';
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProjectCheckbox } from '../ProjectCheckbox';
@@ -199,6 +200,7 @@ export function ItemsProject({
 
         {tags.map(tag => (
           <div key={tag.id} className="c-item__tag">
+            <AreaGlyph tag={tag} />
             {tag.name}
           </div>
         ))}

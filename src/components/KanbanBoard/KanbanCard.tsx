@@ -7,6 +7,7 @@ import {
   projectActiveTasks,
   projectProgress
 } from '../../models/selectors';
+import { AreaGlyph } from '../AreaGlyph';
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { ProgressPie } from '../ProgressPie';
@@ -91,6 +92,7 @@ function KanbanTaskCard({ task, data }: { task: Task; data: ThingsData; now: Dat
 
           {visibleTags.map(tag => (
             <div key={tag.id} className="c-item__tag">
+              <AreaGlyph tag={tag} />
               {tag.name}
             </div>
           ))}

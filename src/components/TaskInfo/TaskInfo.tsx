@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { AreaGlyph } from '../AreaGlyph';
 import { Icon } from '../Icon';
 import { DeadlineInfo } from '../DeadlineInfo';
 import { SyncIssueIndicator } from '../SyncIssueIndicator';
@@ -93,6 +94,7 @@ export function TaskInfo({
 
       {tags.map(tag => (
         <div key={tag.id} className="c-item__tag">
+          <AreaGlyph tag={tag} />
           {tag.name}
         </div>
       ))}

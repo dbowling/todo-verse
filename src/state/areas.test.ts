@@ -140,6 +140,29 @@ describe('setTagIsArea / SET_TAG_IS_AREA', () => {
     expect(diffThingsData(demoted, again)).toHaveLength(1);
   });
 
+  it('promoting then demoting a tag leaves the data intact (AF5)', () => {
+    const data = withAreas(sampleData);
+    const plain = data.tags.find(t => !t.isArea)!;
+    // Tag a project and a to-do with the plain tag first, so there is something to disturb.
+    const tagged = reducer(
+      reducer(data, { type: 'ADD_ITEM_TAG', id: data.projects[0].id, tagId: plain.id }),
+      { type: 'ADD_ITEM_TAG', id: data.tasks[0].id, tagId: plain.id }
+    );
+    const promoted = reducer(tagged, { type: 'SET_TAG_IS_AREA', id: plain.id, isArea: true });
+    const demoted = reducer(promoted, { type: 'SET_TAG_IS_AREA', id: plain.id, isArea: false });
+
+    // Items keep their tags; the tag is back to a plain one with its name.
+    expect(demoted.tasks).toEqual(tagged.tasks);
+    expect(demoted.tags).toEqual(tagged.tags);
+    // The promoted project's `areaOrder` entry stays (AF1: ignored while demoted, reused on re-promote).
+    expect(demoted.projects.find(p => p.id === data.projects[0].id)!.areaOrder[plain.id]).toBe(
+      promoted.projects.find(p => p.id === data.projects[0].id)!.areaOrder[plain.id]
+    );
+    expect(demoted.projects.map(p => p.tagIds)).toEqual(tagged.projects.map(p => p.tagIds));
+    const again = reducer(demoted, { type: 'SET_TAG_IS_AREA', id: plain.id, isArea: true });
+    expect(again.projects).toEqual(promoted.projects);
+  });
+
   it('is a no-op when nothing changes', () => {
     const data = base();
     expect(reducer(data, { type: 'SET_TAG_IS_AREA', id: 'g1', isArea: true })).toBe(data);
