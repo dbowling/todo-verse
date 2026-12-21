@@ -16,7 +16,12 @@ const meta: Meta<typeof TagsField> = {
     itemTags: sampleTags.slice(0, 2),
     addTag: fn(),
     removeTag: fn(),
-    createTag: fn((name: string) => ({ id: `tag-new-${name}`, name }))
+    createTag: fn((name: string) => ({
+      id: `tag-new-${name}`,
+      name,
+      isArea: false,
+      areaOrder: null
+    }))
   },
   parameters: {
     things: {
@@ -57,7 +62,9 @@ export const Interactive: Story = {
         removeTag={tag => setItemTags(prev => prev.filter(existing => existing !== tag))}
         createTag={name => {
           const id = actions.createTag(name);
-          return data.tags.find(tag => tag.id === id) ?? { id, name };
+          return (
+            data.tags.find(tag => tag.id === id) ?? { id, name, isArea: false, areaOrder: null }
+          );
         }}
       />
     );

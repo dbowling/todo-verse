@@ -7,8 +7,9 @@
 //   v1  the first saved shape.
 //   v2  E4: tasks and projects gain `importance`.
 //   v3  P2: `data` gains `settings` (every preference unset).
+//   v4  AF1: tags gain `isArea`/`areaOrder` (not an area), projects gain `areaOrder` (`{}`).
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export interface MigrationStep {
   /** The schema version this step upgrades *to*. A step only runs against a snapshot whose stored
@@ -47,9 +48,32 @@ function addSettings(rawData: unknown): unknown {
   return { ...data, settings: { weekStartsOn: null, urgencyWindow: null } };
 }
 
+/** v4 (AF1, AREAS_AND_OKRS.md §3.6): every saved tag becomes "not an area" (`isArea: false`,
+ * `areaOrder: null`) and every saved project gets an empty `areaOrder` map. A field that is somehow
+ * already present is left alone. */
+function addAreas(rawData: unknown): unknown {
+  const data = rawData as RawItems & { tags?: unknown };
+  const mapAll = (items: unknown, defaults: Record<string, unknown>): unknown =>
+    Array.isArray(items)
+      ? items.map(item => {
+          if (item === null || typeof item !== 'object') return item;
+          const missing = Object.fromEntries(
+            Object.entries(defaults).filter(([key]) => !(key in item))
+          );
+          return Object.keys(missing).length > 0 ? { ...item, ...missing } : item;
+        })
+      : items;
+  return {
+    ...data,
+    tags: mapAll(data.tags, { isArea: false, areaOrder: null }),
+    projects: mapAll(data.projects, { areaOrder: {} })
+  };
+}
+
 export const MIGRATIONS: MigrationStep[] = [
   { version: 2, migrate: addImportance },
-  { version: 3, migrate: addSettings }
+  { version: 3, migrate: addSettings },
+  { version: 4, migrate: addAreas }
 ];
 
 /** Applies every step above `fromVersion`, in ascending order. `steps` defaults to `MIGRATIONS` but can

@@ -1,0 +1,121 @@
+/* AF5: the area glyph, a tag's context menu anchor and the Settings → Areas section. */
+
+/* The quiet glyph before an area tag's name (tag field, chips, row and card chips). */
+.c-area-glyph {
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  margin-right: rem(3px);
+  vertical-align: -0.14em;
+  opacity: 0.7;
+}
+
+/* `TagContextMenu` wraps a chip without taking part in its row's layout. */
+.c-tag-menu-anchor {
+  display: contents;
+}
+
+.c-areas-settings__empty {
+  margin-bottom: rem(16px);
+}
+
+.c-areas-settings__list {
+  display: flex;
+  flex-direction: column;
+  gap: rem(6px);
+  margin: 0 0 rem(16px);
+  padding: 0;
+  list-style: none;
+}
+
+.c-areas-settings__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: rem(8px);
+  padding: rem(6px) rem(10px) rem(6px) rem(4px);
+  border: 1px solid #eee;
+  border-radius: rem(10px);
+  background: #fafafa;
+
+  &.is-dragging {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 rem(4px) rem(12px) rgba(0, 0, 0, 0.12);
+  }
+}
+
+.c-areas-settings__handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  color: #bbb;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+
+  svg {
+    width: rem(14px);
+    height: rem(14px);
+    fill: currentColor;
+  }
+}
+
+.c-areas-settings__name {
+  flex: 1;
+  min-width: rem(120px);
+  min-height: var(--touch-target);
+  padding: 0 rem(10px);
+  border: 1px solid transparent;
+  border-radius: rem(6px);
+  background: transparent;
+  color: #333;
+  font: inherit;
+  font-size: rem(15px);
+
+  &:hover {
+    border-color: #ddd;
+  }
+
+  &:focus {
+    outline: none;
+    border-color: hsla(216, 83%, 60%, 1);
+    background: #fff;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: #c0392b;
+  }
+}
+
+.c-areas-settings__error {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: rem(48px);
+  color: #c0392b;
+  font-size: rem(12px);
+}
+
+.c-areas-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: rem(10px);
+
+  .c-settings__button:disabled {
+    color: #bbb;
+    cursor: default;
+  }
+}
+
+.c-areas-settings__picker {
+  max-height: rem(320px);
+  overflow-y: auto;
+}
+
+@media (max-width: 767px) {
+  .c-areas-settings__demote {
+    margin-left: auto;
+  }
+}

@@ -19,7 +19,7 @@ import type {
 import type { Collection } from './diff';
 import { USER_SETTINGS_FIELD_KEYS } from './fieldDiff';
 import { getProject, isProcessed, projectActiveTasks } from '../models/selectors';
-import { keyAfterLast, keysBetween, reorderKeys } from '../models/order';
+import { compareOrder, keyAfterLast, keysBetween, reorderKeys } from '../models/order';
 
 /** The board columns `moveToColumn` (K5, KB16) can target — everything `resolveDrop`'s board-facing
  * effects (`moveToInbox`/`setWhen`/`complete`) cover. Mirrors `KanbanColumn.tsx`'s `BoardColumnId`
@@ -131,10 +131,30 @@ export type Action =
       isInbox: boolean;
       when: When;
       projectId: string | null;
+      /** AF6 (AO7, AE4): the focused area's tag, set by the action only when the to-do would not already
+       * inherit it. Part of the same create, so it is still one record. */
+      tagIds?: string[];
     }
-  | { type: 'CREATE_PROJECT'; id: string; order: string }
+  | {
+      type: 'CREATE_PROJECT';
+      id: string;
+      order: string;
+      /** AF6 (AO7): the focused area's tag; the project's `areaOrder` key for it is set in the same create. */
+      tagIds?: string[];
+    }
   | { type: 'CREATE_TAG'; id: string; name: string }
   | { type: 'SET_TAG_NAME'; id: string; name: string }
+  /** AF1 (AREAS_AND_OKRS.md §3.6): a new area. A tag with the same trimmed, case-insensitive name is
+   * promoted instead (tag names are unique on the server), and `id` is then unused. One tag record. */
+  | { type: 'CREATE_AREA'; id: string; name: string }
+  /** AF1: promote (`isArea: true`, keys for the area and its projects) or demote (`isArea: false`,
+   * `areaOrder: null`; projects keep their entries so a re-promote reuses them). */
+  | { type: 'SET_TAG_IS_AREA'; id: string; isArea: boolean }
+  /** AF1: `ids` are the area tags in their new displayed order. One drag changes one tag. */
+  | { type: 'REORDER_AREAS'; ids: string[] }
+  /** AF1: `ids` are one area group's projects in their new order. One drag changes one project's
+   * `areaOrder[areaId]` and no other group. */
+  | { type: 'REORDER_AREA_PROJECTS'; areaId: string; ids: string[] }
   | { type: 'DELETE_TAG'; id: string }
   | { type: 'UPDATE_TASK'; id: string; patch: TaskPatch }
   | { type: 'UPDATE_PROJECT'; id: string; patch: ProjectPatch }
@@ -415,6 +435,73 @@ function removeTagId(tagIds: string[], tagId: string): string[] {
   return tagIds.filter(id => id !== tagId);
 }
 
+// --- Areas (AF1, AREAS_AND_OKRS.md §3.6) ------------------------------------------------------------------
+
+/** The area tags as `Ordered` (their `areaOrder` as the key). An area with no key (it should not happen)
+ * is left out rather than given a made-up one. */
+function areaTagsOrdered(data: ThingsData): Array<{ id: string; order: string }> {
+  return data.tags.flatMap(tag =>
+    tag.isArea && tag.areaOrder !== null ? [{ id: tag.id, order: tag.areaOrder }] : []
+  );
+}
+
+/** One area group's projects as `Ordered`, keyed by `areaOrder[areaId]`. A project with no entry for the
+ * area is not in the group (an entry outlives its tag, so membership is the entry, not `tagIds`). */
+function areaGroup(projects: Project[], areaId: string): Array<{ id: string; order: string }> {
+  return projects.flatMap(project =>
+    project.areaOrder[areaId] !== undefined
+      ? [{ id: project.id, order: project.areaOrder[areaId] }]
+      : []
+  );
+}
+
+/** `project` with a key appended to the area group for each of its area tags that has none yet (a project
+ * that gains an area tag, §3.6). Returns `project` itself when nothing is missing. Entries that already
+ * exist are kept, so a tag removed and added again gets its old place back. */
+function withMissingAreaKeys(data: ThingsData, project: Project): Project {
+  let areaOrder = project.areaOrder;
+  for (const tag of data.tags) {
+    if (!tag.isArea || !project.tagIds.includes(tag.id) || areaOrder[tag.id] !== undefined) {
+      continue;
+    }
+    const others = data.projects.filter(other => other.id !== project.id);
+    areaOrder = { ...areaOrder, [tag.id]: keyAfterLast(areaGroup(others, tag.id)) };
+  }
+  return areaOrder === project.areaOrder ? project : { ...project, areaOrder };
+}
+
+/** After an item's tags changed: a project gets keys for the areas it gained; a task has no `areaOrder`. */
+function withAreaKeysIfProject(data: ThingsData, id: string): ThingsData {
+  return updateProjectById(data, id, project => withMissingAreaKeys(data, project));
+}
+
+function promoteTagToArea(data: ThingsData, tagId: string): ThingsData {
+  const tag = data.tags.find(t => t.id === tagId);
+  if (!tag || tag.isArea) {
+    return data;
+  }
+  const areaOrder = keyAfterLast(areaTagsOrdered(data));
+  const tags = data.tags.map(t => (t.id === tagId ? { ...t, isArea: true, areaOrder } : t));
+
+  // Every project carrying the tag that has no key yet gets one, after the group's current last key, in the
+  // projects' current `order` (a one-time change of N record updates). Existing entries are kept.
+  const carriers = data.projects
+    .filter(project => project.tagIds.includes(tagId) && project.areaOrder[tagId] === undefined)
+    .sort(compareOrder);
+  let lastKey = keyAfterLast(areaGroup(data.projects, tagId));
+  const newKeys = new Map<string, string>();
+  for (const project of carriers) {
+    newKeys.set(project.id, lastKey);
+    lastKey = keyAfterLast([{ id: project.id, order: lastKey }]);
+  }
+  const projects = data.projects.map(project =>
+    newKeys.has(project.id)
+      ? { ...project, areaOrder: { ...project.areaOrder, [tagId]: newKeys.get(project.id)! } }
+      : project
+  );
+  return { ...data, tags, projects };
+}
+
 export function reducer(data: ThingsData, action: Action): ThingsData {
   switch (action.type) {
     case 'SET_ITEM_NAME':
@@ -514,10 +601,13 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       return setItemsWhen(data, action.ids, action.when, action.date ?? null);
 
     case 'ADD_ITEM_TAG':
-      return updateItemById(data, action.id, item => ({
-        ...item,
-        tagIds: addTagId(item.tagIds, action.tagId)
-      }));
+      return withAreaKeysIfProject(
+        updateItemById(data, action.id, item => ({
+          ...item,
+          tagIds: addTagId(item.tagIds, action.tagId)
+        })),
+        action.id
+      );
 
     case 'REMOVE_ITEM_TAG':
       return updateItemById(data, action.id, item => ({
@@ -526,7 +616,10 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       }));
 
     case 'SET_ITEM_TAGS':
-      return updateItemById(data, action.id, item => ({ ...item, tagIds: [...action.tagIds] }));
+      return withAreaKeysIfProject(
+        updateItemById(data, action.id, item => ({ ...item, tagIds: [...action.tagIds] })),
+        action.id
+      );
 
     case 'MOVE_TASKS_TO_INBOX':
       return moveTasksToInboxData(data, action.ids);
@@ -563,7 +656,7 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         deletedAt: null,
         importance: null, // undecided on purpose (EM3): every new item starts in the matrix's Unsorted tray
         createdAt: new Date(),
-        tagIds: [],
+        tagIds: action.tagIds ?? [],
         subtasks: [],
         isInbox: action.isInbox,
         projectId: action.projectId
@@ -595,13 +688,115 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         deletedAt: null,
         importance: null, // undecided on purpose (EM3), as for a new task
         createdAt: new Date(),
-        tagIds: []
+        tagIds: action.tagIds ?? [],
+        areaOrder: {} // a project with no tags is in no area group yet
       };
-      return { ...data, projects: [...data.projects, project] };
+      // AF6: a project created with an area tag gets its key in that group, after the others (§3.6).
+      return {
+        ...data,
+        projects: [...data.projects, withMissingAreaKeys(data, project)]
+      };
     }
 
     case 'CREATE_TAG':
-      return { ...data, tags: [...data.tags, { id: action.id, name: action.name }] };
+      return {
+        ...data,
+        tags: [...data.tags, { id: action.id, name: action.name, isArea: false, areaOrder: null }]
+      };
+
+    case 'CREATE_AREA': {
+      const trimmed = action.name.trim().toLowerCase();
+      const existing = data.tags.find(tag => tag.name.trim().toLowerCase() === trimmed);
+      if (existing) {
+        return promoteTagToArea(data, existing.id);
+      }
+      const areaOrder = keyAfterLast(areaTagsOrdered(data));
+      return {
+        ...data,
+        tags: [...data.tags, { id: action.id, name: action.name, isArea: true, areaOrder }]
+      };
+    }
+
+    case 'SET_TAG_IS_AREA':
+      if (action.isArea) {
+        return promoteTagToArea(data, action.id);
+      }
+      return {
+        ...data,
+        tags: data.tags.map(tag =>
+          tag.id === action.id && tag.isArea ? { ...tag, isArea: false, areaOrder: null } : tag
+        )
+      };
+
+    case 'REORDER_AREAS': {
+      const areas = action.ids.flatMap(id => {
+        const tag = data.tags.find(t => t.id === id);
+        return tag && tag.isArea && tag.areaOrder !== null ? [{ id, order: tag.areaOrder }] : [];
+      });
+      const changes = new Map(reorderKeys(areas).map(change => [change.id, change.order]));
+      if (changes.size === 0) {
+        return data;
+      }
+      return {
+        ...data,
+        tags: data.tags.map(tag =>
+          changes.has(tag.id) ? { ...tag, areaOrder: changes.get(tag.id)! } : tag
+        )
+      };
+    }
+
+    case 'REORDER_AREA_PROJECTS': {
+      // AF4: `ids` is the group as the sidebar shows it. A project carrying the area tag with no
+      // `areaOrder[areaId]` entry (after a tag merge, or a tag another device added before it was promoted)
+      // is first given a key after the group's last one, in displayed order, so it can be dragged; that
+      // healing writes extra records only while keys are missing. A normal drag stays one record.
+      const keyed = new Map<string, string>();
+      const keyless: string[] = [];
+      for (const id of action.ids) {
+        const project = data.projects.find(p => p.id === id);
+        if (!project) {
+          continue;
+        }
+        const order = project.areaOrder[action.areaId];
+        if (order !== undefined) {
+          keyed.set(id, order);
+        } else if (project.tagIds.includes(action.areaId)) {
+          keyless.push(id);
+        }
+      }
+      const healed = new Map<string, string>();
+      if (keyless.length > 0) {
+        const lastKey = areaGroup(data.projects, action.areaId).reduce<string | null>(
+          (max, item) => (max === null || item.order > max ? item.order : max),
+          null
+        );
+        keysBetween(lastKey, null, keyless.length).forEach((key, i) => {
+          healed.set(keyless[i], key);
+          keyed.set(keyless[i], key);
+        });
+      }
+      const members = action.ids.flatMap(id =>
+        keyed.has(id) ? [{ id, order: keyed.get(id)! }] : []
+      );
+      const changes = new Map(healed);
+      for (const change of reorderKeys(members)) {
+        changes.set(change.id, change.order);
+      }
+      if (changes.size === 0) {
+        return data;
+      }
+      return {
+        ...data,
+        projects: data.projects.map(project =>
+          changes.has(project.id)
+            ? {
+                ...project,
+                areaOrder: { ...project.areaOrder, [action.areaId]: changes.get(project.id)! }
+              }
+            : project
+        )
+      };
+    }
 
     case 'SET_TAG_NAME':
       return {
@@ -624,7 +819,9 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
       return updateTaskById(data, action.id, task => ({ ...task, ...action.patch }));
 
     case 'UPDATE_PROJECT':
-      return updateProjectById(data, action.id, project => ({ ...project, ...action.patch }));
+      return updateProjectById(data, action.id, project =>
+        withMissingAreaKeys(data, { ...project, ...action.patch })
+      );
 
     case 'SET_PREFERENCES': {
       const settings = { ...data.settings };
@@ -720,11 +917,34 @@ export function reducer(data: ThingsData, action: Action): ThingsData {
         return withoutFrom.includes(action.toId) ? withoutFrom : [...withoutFrom, action.toId];
       };
 
+      // AF7 (AREAS_AND_OKRS §3.6): a project's per-area key moves to the survivor, keeping the survivor's own
+      // entry if it has one.
+      const moveAreaKey = (areaOrder: Record<string, string>): Record<string, string> => {
+        if (!(action.fromId in areaOrder)) {
+          return areaOrder;
+        }
+        const { [action.fromId]: moved, ...rest } = areaOrder;
+        return action.toId in rest ? rest : { ...rest, [action.toId]: moved };
+      };
+
+      const loser = data.tags.find(tag => tag.id === action.fromId);
+      // The survivor is an area if either tag was; one that wasn't takes the loser's `areaOrder`. (The
+      // survivor may not be in the store yet — its server record arrives later, over the pending update
+      // `Outbox.rewriteTag` queues, so there is nothing to fold into here.)
+      const mergeWinner = (tag: Tag): Tag =>
+        tag.id === action.toId && loser?.isArea && !tag.isArea
+          ? { ...tag, isArea: true, areaOrder: loser.areaOrder }
+          : tag;
+
       return {
         ...data,
-        tags: data.tags.filter(tag => tag.id !== action.fromId),
+        tags: data.tags.filter(tag => tag.id !== action.fromId).map(mergeWinner),
         tasks: data.tasks.map(task => ({ ...task, tagIds: replace(task.tagIds) })),
-        projects: data.projects.map(project => ({ ...project, tagIds: replace(project.tagIds) }))
+        projects: data.projects.map(project => ({
+          ...project,
+          tagIds: replace(project.tagIds),
+          areaOrder: moveAreaKey(project.areaOrder)
+        }))
       };
     }
 

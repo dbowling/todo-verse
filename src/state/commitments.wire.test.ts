@@ -58,6 +58,7 @@ function project(overrides: Partial<Project> = {}): Project {
     importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
+    areaOrder: {},
     ...overrides
   };
 }

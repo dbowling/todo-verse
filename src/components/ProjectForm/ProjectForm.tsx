@@ -266,7 +266,7 @@ export function ProjectForm({
 
   function createTag(name: string): Tag {
     const id = actions.createTag(name);
-    return { id, name };
+    return data.tags.find(tag => tag.id === id) ?? { id, name, isArea: false, areaOrder: null };
   }
 
   return (

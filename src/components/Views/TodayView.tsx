@@ -1,4 +1,5 @@
 import { todayItems } from '../../models/selectors';
+import { useFocus } from '../../focus';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
@@ -17,7 +18,8 @@ import { sortByOrder } from './viewHelpers';
 // mockup this replaces.
 export function TodayView() {
   const { data, now } = useThings();
-  const items = todayItems(data, now);
+  const { focus } = useFocus();
+  const items = todayItems(data, now, focus);
   const filtered = useFilterByTags(items);
   const matrixShown = useIsMatrixShown('today');
   const commitments = useCommitments();

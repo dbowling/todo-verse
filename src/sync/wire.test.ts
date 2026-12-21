@@ -30,7 +30,8 @@ function withTrashedProjectAndTasks(): ThingsData {
         deletedAt: NOW,
         importance: null,
         createdAt: NOW,
-        tagIds: []
+        tagIds: [],
+        areaOrder: {}
       }
     ],
     tasks: [

@@ -1,4 +1,6 @@
+import { useFlag } from '../../flags/useFlag';
 import { usePreferences } from '../../state';
+import { AreasSettingsLive } from './AreasSettingsLive';
 import { AccountSettingsLive } from './AccountSettingsLive';
 import { GeneralSettings } from './GeneralSettings';
 import { SettingsScreen } from './SettingsScreen';
@@ -11,11 +13,12 @@ import { WaysOfWorkingLive } from './WaysOfWorkingLive';
 
 export function SettingsContent() {
   const { weekStartsOn, urgencyWindow, setPreferences } = usePreferences();
+  const areasOn = useFlag('area.focus');
 
   return (
     <SettingsScreen
       initialSectionId="general"
-      // PR6: General, Areas, Ways of working, Account. AF5 inserts Areas second.
+      // PR6: General, Areas, Ways of working, Account. Areas (AF5) is second, and only while `area.focus` is on.
       sections={[
         {
           id: 'general',
@@ -27,6 +30,7 @@ export function SettingsContent() {
             />
           )
         },
+        ...(areasOn ? [{ id: 'areas', label: 'Areas', content: <AreasSettingsLive /> }] : []),
         {
           id: 'ways-of-working',
           label: 'Ways of working',

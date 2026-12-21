@@ -16,6 +16,8 @@ import {
 import type { Status, Task, When } from '../../models/types';
 import type { MoveToColumnPosition, MoveToColumnTarget } from '../../state/reducer';
 import { useItemSelector, useModal, useTaskEditor, useThings, useToast } from '../../state';
+import { useFlag } from '../../flags/useFlag';
+import { useFocus as useAreaFocus, useFocusShortcuts } from '../../focus';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useGuardedKeyboard } from '../../hooks/useGuardedKeyboard';
 import { useLayout } from '../../hooks/useLayout';
@@ -37,6 +39,8 @@ import { ViewSwitcherSlot } from '../Views/ViewSwitcherSlot';
 import { SettingsContent } from '../Settings';
 import { Toast } from '../Toast';
 import { ConfirmPrompt } from '../ConfirmPrompt';
+import { NewAreaPrompt } from '../NewAreaPrompt';
+import { NewListMenu } from '../NewListMenu';
 import {
   CommitDeadlinePrompt,
   uncommitDisplayName,
@@ -108,6 +112,9 @@ function viewTitle(
   data: ReturnType<typeof useThings>['data']
 ): string {
   if (typeof view === 'object') {
+    if ('area' in view) {
+      return data.tags.find(tag => tag.id === view.area)?.name || 'Area';
+    }
     return data.projects.find(project => project.id === view.project)?.name || 'New project';
   }
   return view;
@@ -126,8 +133,8 @@ export interface AppContainerProps {
     column: MoveToColumnTarget,
     options?: { date?: Date | null; position?: MoveToColumnPosition }
   ): void;
-  createTask?(): string;
-  createProject?(): string;
+  createTask?(areaId?: string | null): string;
+  createProject?(areaId?: string | null): string;
   deleteItems?(ids: string[]): void;
   undeleteItems?(ids: string[]): void;
   addItemTag?(id: string, tagId: string): void;
@@ -157,6 +164,8 @@ export function AppContainer({
   const { compact } = useLayout();
   const toggleListMode = useToggleListMode();
   const commitments = useCommitments();
+  const areaFocusOn = useFlag('area.focus');
+  const { focus: areaFocus } = useAreaFocus();
   const askUncommit = useAskUncommit();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -175,6 +184,20 @@ export function AppContainer({
 
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  // AF6 (AO7): what a new to-do or project is captured into: the viewed area (otherwise it would vanish from
+  // the view it was made in), else the focused area in a scoped list. A project view is not scoped (§3.3,
+  // AE3) and §3.4 tags only "in a scoped list", so capture there adds nothing (UX-8). `null` with Focus on
+  // All or the flag off, so nothing changes then. `createTask` skips the tag when the to-do would inherit it
+  // from its project (AE4).
+  const captureAreaId =
+    typeof view === 'object'
+      ? areaFocusOn && 'area' in view
+        ? view.area
+        : null
+      : areaFocus === 'all'
+        ? null
+        : areaFocus;
 
   const [isShortcutsDialogOpen, setIsShortcutsDialogOpen] = useState(false);
 
@@ -326,7 +349,7 @@ export function AppContainer({
       return;
     }
 
-    const id = doCreateTask();
+    const id = doCreateTask(captureAreaId);
     itemSelector.selectOnly(id);
 
     setTimeout(() => {
@@ -432,6 +455,23 @@ export function AppContainer({
   // same `openModal`/`ModalDialog` every other dialog uses — a centered modal on desktop, a full-height
   // `Sheet` on compact (`ModalDialog.tsx`'s existing responsive split) — rather than a new presentation
   // built just for Settings. Sections: see `SettingsContent` (PREFERENCES.md §3.1).
+  // AF4 (§3.5): "New Area" asks for a name and creates the area (a tag that is an area, keyed last). A name
+  // that matches an existing tag promotes that tag instead (`createArea`). Empty cancels.
+  function openNewAreaPrompt() {
+    openModal({
+      title: 'New Area',
+      body: (
+        <NewAreaPrompt
+          onCreate={name => {
+            actions.createArea(name);
+            closeModal();
+          }}
+          onCancel={closeModal}
+        />
+      )
+    });
+  }
+
   function openSettings() {
     openModal({
       title: 'Settings',
@@ -467,6 +507,10 @@ export function AppContainer({
     },
     { enabled: !isEditing }
   );
+
+  // AF3 (AREAS_AND_OKRS.md §3.3, AO28): ⌥0 is Focus on All, ⌥1–⌥9 the areas in sidebar order; only while
+  // `area.focus` is on and there are areas, and never in a text field.
+  useFocusShortcuts({ enabled: !isEditing && !modal && !isShortcutsDialogOpen });
 
   const tooltip = useFloatingButtonTooltip();
 
@@ -568,15 +612,23 @@ export function AppContainer({
 
       <div className="l-container__footer">
         <div className="c-sidebar-actions">
-          <div
-            className="c-sidebar-actions__item"
-            title="Create a new list"
-            onClick={() => doCreateProject()}
-          >
-            <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
+          {areaFocusOn ? (
+            // AF4: with `area.focus` on the action is a menu, New Project and New Area.
+            <NewListMenu
+              onNewProject={() => doCreateProject(captureAreaId)}
+              onNewArea={openNewAreaPrompt}
+            />
+          ) : (
+            <div
+              className="c-sidebar-actions__item"
+              title="Create a new list"
+              onClick={() => doCreateProject(captureAreaId)}
+            >
+              <Icon name="plus" className="c-sidebar-actions__icon c-sidebar-actions__icon--plus" />
 
-            <div className="c-sidebar-actions__text">New Project</div>
-          </div>
+              <div className="c-sidebar-actions__text">New Project</div>
+            </div>
+          )}
 
           <div
             className="c-sidebar-actions__item c-sidebar-actions__item--icon-only"

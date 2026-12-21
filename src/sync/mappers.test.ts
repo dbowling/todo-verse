@@ -199,8 +199,13 @@ describe('toProject', () => {
 });
 
 describe('toTag', () => {
-  it('maps id and name only', () => {
-    expect(toTag(fullTagRecord())).toEqual({ id: 'tag000000000001', name: 'Work' });
+  it('maps id, name and the area fields; a record without them is not an area', () => {
+    expect(toTag(fullTagRecord())).toEqual({
+      id: 'tag000000000001',
+      name: 'Work',
+      isArea: false,
+      areaOrder: null
+    });
   });
 });
 
@@ -380,6 +385,51 @@ describe('importance (E4)', () => {
   it('is one of the synced fields', () => {
     expect(TASK_FIELD_KEYS).toContain('importance');
     expect(PROJECT_FIELD_KEYS).toContain('importance');
+  });
+});
+
+// AF1 (AREAS_AND_OKRS.md §3.6, DATA_MODEL.md §5.3): `tags.areaOrder` is text (`""` <-> `null`), and
+// `projects.areaOrder` is a json map where null/absent reads as `{}`.
+describe('areas (AF1)', () => {
+  it('a tag round trips isArea and areaOrder, with null sent as ""', () => {
+    const area = toTag(fullTagRecord({ isArea: true, areaOrder: 'a1' }));
+    expect(area).toMatchObject({ isArea: true, areaOrder: 'a1' });
+    expect(toRecordFields('tags', { isArea: true, areaOrder: 'a1' })).toEqual({
+      isArea: true,
+      areaOrder: 'a1'
+    });
+
+    const demoted = toRecordFields('tags', { isArea: false, areaOrder: null });
+    expect(demoted).toEqual({ isArea: false, areaOrder: '' });
+    expect(toTag(fullTagRecord(demoted as Partial<TagsResponse>))).toMatchObject({
+      isArea: false,
+      areaOrder: null
+    });
+  });
+
+  it('a project round trips its areaOrder map', () => {
+    const areaOrder = { tag000000000001: 'a0', tag000000000002: 'a3' };
+    expect(toProject(fullProjectRecord({ areaOrder })).areaOrder).toEqual(areaOrder);
+    const fields = toRecordFields('projects', { areaOrder });
+    expect(fields).toEqual({ areaOrder });
+    expect(toProject(fullProjectRecord(fields as Partial<ProjectsResponse>)).areaOrder).toEqual(
+      areaOrder
+    );
+  });
+
+  it('a missing, null or malformed project areaOrder reads as {}', () => {
+    expect(toProject(fullProjectRecord()).areaOrder).toEqual({});
+    expect(toProject(fullProjectRecord({ areaOrder: null })).areaOrder).toEqual({});
+    expect(toProject(fullProjectRecord({ areaOrder: [] })).areaOrder).toEqual({});
+    expect(toProject(fullProjectRecord({ areaOrder: 'a0' })).areaOrder).toEqual({});
+    expect(toProject(fullProjectRecord({ areaOrder: { good: 'a0', bad: 3 } })).areaOrder).toEqual({
+      good: 'a0'
+    });
+  });
+
+  it('the new fields are synced fields', () => {
+    expect(TAG_FIELD_KEYS).toEqual(expect.arrayContaining(['isArea', 'areaOrder']));
+    expect(PROJECT_FIELD_KEYS).toContain('areaOrder');
   });
 });
 

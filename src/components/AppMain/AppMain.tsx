@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react';
+import clsx from 'clsx';
 import { AnimatePresence, m, type Variants } from 'motion/react';
 import type { Project, Tag, ThingsData, View } from '../../models/types';
 import { durations, easings } from '../../motion';
@@ -15,6 +16,7 @@ import {
   getProjectTasks
 } from '../../models/selectors';
 import { useItemSelector, useTaskEditor, useThings } from '../../state';
+import { useFocus } from '../../focus';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useOutsideClick } from '../../hooks/useOutsideClick';
 import { Icon } from '../Icon';
@@ -89,6 +91,9 @@ const emptyStateFade: Variants = {
 
 export interface AppMainProps {
   folder: PlaceholderFolder;
+  /** AF4: the header text when it is not the folder's own name (an area view shows the area's name, kept
+   * exactly as typed rather than capitalized). */
+  title?: string;
   project?: Project | null;
   hasContent: boolean;
   /** F5 (FEATURE_FLAGS.md §4): the list header's view-switcher slot. Passed only by the views K0 scopes an
@@ -101,6 +106,7 @@ export interface AppMainProps {
 
 export function AppMain({
   folder,
+  title,
   project = null,
   hasContent,
   switcherSlot,
@@ -115,7 +121,11 @@ export function AppMain({
   const itemSelectorRef = useRef(itemSelector);
   itemSelectorRef.current = itemSelector;
 
-  const tags = project ? tagsForProject(project, data, now) : tagsForView(view, data, now);
+  // AF6: while focused, the focused area's own chip is left out of the bar; other chips stay.
+  const { focus } = useFocus();
+  const tags = (project ? tagsForProject(project, data, now) : tagsForView(view, data, now)).filter(
+    tag => tag.id !== focus
+  );
 
   function getAllItemElements(): HTMLElement[] {
     // Excludes rows `ItemsList`'s `SortableItem` is animating out (`data-exiting`, UX_IMPROVEMENTS.md
@@ -299,7 +309,9 @@ export function AppMain({
               className={`c-icon c-icon--24 c-icon--${folder}`}
             />
 
-            <div className="c-folder__title-text">{folder}</div>
+            <div className={clsx('c-folder__title-text', title !== undefined && 'is-literal')}>
+              {title ?? folder}
+            </div>
           </div>
         )}
 

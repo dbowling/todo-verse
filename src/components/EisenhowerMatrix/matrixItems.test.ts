@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { sampleData } from '../../fixtures/sampleData';
+import {
+  AREA_PERSONAL_ID,
+  AREA_WORK_ID,
+  MULTI_AREA_PROJECT_ID,
+  sampleData,
+  withAreas
+} from '../../fixtures/sampleData';
+import { isInFocus } from '../../models/focus';
 import {
   DEFAULT_MATRIX_FILTER,
   filterMatrixItems,
   matrixListItems,
-  matrixScheduleItems
+  matrixScheduleItems,
+  pickableProjects
 } from './matrixItems';
 
 const now = new Date();
@@ -64,5 +72,34 @@ describe('filterMatrixItems', () => {
     ).toBe(true);
     const none = filterMatrixItems(items, { ...DEFAULT_MATRIX_FILTER, project: 'none' });
     expect(none.every(item => item.kind === 'project' || item.projectId === null)).toBe(true);
+  });
+});
+
+describe('focus scoping (AF2)', () => {
+  const data = withAreas(sampleData);
+
+  it('the list toggle and the schedule chips contain only in-focus items', () => {
+    for (const view of ['inbox', 'today', 'upcoming', 'anytime', 'someday'] as const) {
+      for (const item of matrixListItems(view, data, now, AREA_WORK_ID)) {
+        expect(isInFocus(item, AREA_WORK_ID, data)).toBe(true);
+      }
+    }
+    const all = matrixScheduleItems('all', data, now, AREA_PERSONAL_ID);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every(item => isInFocus(item, AREA_PERSONAL_ID, data))).toBe(true);
+  });
+
+  it('the project picker offers only projects in focus', () => {
+    expect(pickableProjects(data, now, AREA_WORK_ID).map(project => project.id)).toEqual([
+      'prjwebsite00000',
+      MULTI_AREA_PROJECT_ID
+    ]);
+    expect(pickableProjects(data, now)).toEqual(pickableProjects(data, now, 'all'));
+  });
+
+  it('focus all is unchanged', () => {
+    expect(matrixScheduleItems('all', data, now, 'all')).toEqual(
+      matrixScheduleItems('all', data, now)
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { upcomingGroup, upcomingItems } from '../../models/selectors';
+import { useFocus } from '../../focus';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
@@ -12,7 +13,8 @@ import { groupPreserveOrder } from './viewHelpers';
 // K1 rework (VIEWS_SPEC.md §1.6, KB3): see `TodayView.tsx` — always renders the list now.
 export function UpcomingView() {
   const { data, now } = useThings();
-  const items = upcomingItems(data, now);
+  const { focus } = useFocus();
+  const items = upcomingItems(data, now, focus);
   const filtered = useFilterByTags(items);
 
   const sorted = [...filtered].sort(

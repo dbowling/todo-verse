@@ -5,6 +5,8 @@ import {
   projectProgress,
   somedayView
 } from '../../models/selectors';
+import { useFocus } from '../../focus';
+import { scopeToFocus } from '../../models/focus';
 import { useThings } from '../../state';
 import { matrixListItems } from '../EisenhowerMatrix/matrixItems';
 import { useFilterByTags } from '../../utils/filterByTags';
@@ -20,14 +22,15 @@ import { sortByOrder } from './viewHelpers';
 // K1 rework (VIEWS_SPEC.md §1.6, KB3): see `TodayView.tsx` — always renders the list now.
 export function SomedayView() {
   const { data, setView, now } = useThings();
-  const view = somedayView(data, now);
+  const { focus } = useFocus();
+  const view = somedayView(data, now, focus);
   const [isProjectListShown, setIsProjectListShown] = useState(false);
 
   const laterProjects = useFilterByTags(view.laterProjects);
   const noProjectTasks = useFilterByTags(view.noProjectTasks);
   const activeProjects = sortByOrder(view.activeProjects);
   const matrixShown = useIsMatrixShown('someday');
-  const matrixItems = useFilterByTags(matrixListItems('someday', data, now));
+  const matrixItems = useFilterByTags(matrixListItems('someday', data, now, focus));
 
   return (
     <AppMain
@@ -58,8 +61,12 @@ export function SomedayView() {
 
             {isProjectListShown &&
               activeProjects.map(project => {
-                const tasks = getProjectTasks(data, project.id).filter(task =>
-                  isTaskShownInSomeday(task, data, now)
+                const tasks = scopeToFocus(
+                  getProjectTasks(data, project.id).filter(task =>
+                    isTaskShownInSomeday(task, data, now)
+                  ),
+                  focus,
+                  data
                 );
 
                 return (

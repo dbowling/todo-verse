@@ -4,14 +4,16 @@ Known user-experience problems waiting for refinement. Each entry says what happ
 can be picked up later as a roadmap task. Add new problems at the end with the next number; mark resolved ones
 with the commit or task that fixed them rather than deleting them.
 
-| #    | Problem                                             | Status                       | Found                        |
-| ---- | --------------------------------------------------- | ---------------------------- | ---------------------------- |
-| UX-1 | Today's tasks are listed again under Anytime        | Open                         | 2026-09-27, planning Epic K  |
-| UX-2 | "Delegate" in a personal app                        | Open                         | 2026-09-27, planning Epic E  |
-| UX-3 | No keyboard drag onto sidebar and tag targets       | Open                         | 2026-09-28, sidebar-dnd      |
-| UX-4 | Phone: sidebar unreachable while dragging           | Open                         | 2026-09-28, sidebar-dnd      |
-| UX-5 | A task made urgent in the matrix doesn't join Today | Open                         | 2026-09-28, matrix drops     |
-| UX-6 | Untagged items are invisible while focused          | Decided (AO21), built in AF6 | 2026-10-04, planning Epic AF |
+| #    | Problem                                             | Status                 | Found                        |
+| ---- | --------------------------------------------------- | ---------------------- | ---------------------------- |
+| UX-1 | Today's tasks are listed again under Anytime        | Open                   | 2026-09-27, planning Epic K  |
+| UX-2 | "Delegate" in a personal app                        | Open                   | 2026-09-27, planning Epic E  |
+| UX-3 | No keyboard drag onto sidebar and tag targets       | Open                   | 2026-09-28, sidebar-dnd      |
+| UX-4 | Phone: sidebar unreachable while dragging           | Open                   | 2026-09-28, sidebar-dnd      |
+| UX-5 | A task made urgent in the matrix doesn't join Today | Open                   | 2026-09-28, matrix drops     |
+| UX-6 | Untagged items are invisible while focused          | Resolved by AF6 (AO21) | 2026-10-04, planning Epic AF |
+| UX-7 | The area view shows only a project's current to-dos | Open                   | 2026-10-04, building AF4     |
+| UX-8 | Capture in a project view while focused             | Open (built: no tag)   | 2026-10-04, building AF6     |
 
 ## UX-1: Today's tasks are listed again under Anytime
 
@@ -111,4 +113,39 @@ area. Auto-tag on capture (AO7) only covers items created while focused.
 
 **Decided.** The owner chose the hint on 2026-10-04 ([AREAS_AND_OKRS.md](AREAS_AND_OKRS.md), AO21). A focused Inbox
 shows a quiet line below the list, such as "3 to-dos without an area". Choosing it shows them, with an **Assign
-area** action. Nothing appears when there are none. Focus stays strict otherwise (AO6). Roadmap task AF6 builds it.
+area** action. Nothing appears when there are none. Focus stays strict otherwise (AO6). Roadmap task AF6 built it: `InboxAreaHint`, shown under a focused Inbox, reveals the untagged to-dos as ordinary
+rows and assigns the chosen area to the selected ones.
+
+## UX-7: The area view shows only a project's current to-dos
+
+**What happens.** In an area view each project lists the to-dos its own view calls current (the "anytime" list:
+not scheduled for later, not someday, not logged). A project whose to-dos are all scheduled for later or logged
+shows only its heading. The area view also has no tag chips in its header, and projects are not draggable in it
+(reorder them in the sidebar group).
+
+**Why.** [AREAS_AND_OKRS.md](AREAS_AND_OKRS.md) §3.2 says "each project with its to-dos, using the existing
+folders and headings" without saying which to-dos. The conservative reading is what Anytime shows for a project.
+Tag chips were left out because a filter chosen in another list would silently hide area items that always carry
+the area tag.
+
+**Ideas for refinement.**
+
+- Show "Show later items" and "Show logged items" disclosures under each project, as the project view has.
+- Add the tags filter to the area view, scoped to the area's own items.
+- Make the project headings sortable (one `areaOrder` key per drag) next to the sidebar.
+
+**Needs:** an owner decision on which of these the area view wants.
+
+## UX-8: Capture in a project view while focused
+
+**What happens.** With Focus on an area, a to-do created inside a project view gets no area tag. If the project
+does not have the focused area, the new to-do is not in focus and won't appear in the focused lists.
+
+**Why.** [AREAS_AND_OKRS.md](AREAS_AND_OKRS.md) §3.4 adds the area to items "created in a scoped list", and a
+project view opened directly is not scoped by Focus (§3.3, AE3): the person went to that project on purpose. AE4's
+"a to-do created inside a project of that area gets nothing extra" then holds trivially. AF6 built this reading.
+
+**Alternative.** Tag the to-do with the focused area unless its project already has it (AE4 read on its own), so
+it shows up in the focused lists while carrying an area its project lacks.
+
+**Needs:** owner confirmation of the built behaviour.

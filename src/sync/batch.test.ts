@@ -577,3 +577,31 @@ describe('rewriteAlreadyExistsAsUpdate', () => {
     expect(rewriteAlreadyExistsAsUpdate(requests, error)).toEqual(requests);
   });
 });
+
+// AF7 (AREAS_AND_OKRS §3.6): a project's `areaOrder` is one json field, so coalescing merges it like any
+// other field: the whole map of the later write wins (the accepted limitation).
+describe('coalesce: project areaOrder (AF7)', () => {
+  it('a later areaOrder map replaces the earlier one as a whole', () => {
+    const result = coalesce([
+      unit(1, [
+        wc({ collection: 'projects', op: 'update', id: 'p1', fields: { areaOrder: { g1: 'a0' } } })
+      ]),
+      unit(2, [
+        wc({
+          collection: 'projects',
+          op: 'update',
+          id: 'p1',
+          fields: { areaOrder: { g1: 'a1', g2: 'a0' } }
+        })
+      ])
+    ]);
+    expect(result).toEqual([
+      {
+        collection: 'projects',
+        op: 'update',
+        id: 'p1',
+        fields: { areaOrder: { g1: 'a1', g2: 'a0' } }
+      }
+    ]);
+  });
+});

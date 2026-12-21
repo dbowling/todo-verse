@@ -16,17 +16,22 @@ export type PlaceholderFolder =
    * `hasContent` is always `true`). */
   | 'board'
   /** E2 (VIEWS_SPEC.md §2.6, EM11): the matrix view's header, same idea as `'board'` above. */
-  | 'matrix';
+  | 'matrix'
+  /** AF4 (AREAS_AND_OKRS.md §3.2): an area view; the header shows the area's name (`AppMain`'s `title`). */
+  | 'area';
 
 export interface ListPlaceholderProps {
   folder: PlaceholderFolder;
 }
 
-/** `'board'`/`'matrix'` have no icon of their own by that name — they use `view-board`/`view-matrix`. Exported so
+/** `'board'`/`'matrix'`/`'area'` have no icon of their own by that name — they use `view-board`/`view-matrix`/`tag`. Exported so
  * `AppMain.tsx` can use the same mapping for the folder header's icon. */
 export function folderIconName(folder: Exclude<PlaceholderFolder, 'project'>): IconName {
   if (folder === 'board') {
     return 'view-board';
+  }
+  if (folder === 'area') {
+    return 'tag';
   }
   return folder === 'matrix' ? 'view-matrix' : folder;
 }

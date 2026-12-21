@@ -49,18 +49,37 @@ export interface ThingsActions {
     options?: { date?: Date | null; position?: MoveToColumnPosition }
   ): void;
   /** Creates a task using the current `view` to seed `isInbox`/`when`/`projectId`, as the Ember
-   * `createTask` route action did with `router.currentRouteName`. Returns the new task's id. */
-  createTask(): string;
-  /** Creates a project and switches `view` to it, mirroring `transitionTo('project', project)`. */
-  createProject(): string;
+   * `createTask` route action did with `router.currentRouteName`. Returns the new task's id.
+   * AF6 (AO7, AE4): `areaId` is the area to capture into (the focused or viewed area); it is added as a tag
+   * only when the new to-do would not already inherit it from its project. */
+  createTask(areaId?: string | null): string;
+  /** Creates a project and switches `view` to it, mirroring `transitionTo('project', project)`. AF6 (AO7):
+   * `areaId` tags it with that area, in the same create. */
+  createProject(areaId?: string | null): string;
   createTag(name: string): string;
   setTagName(id: string, name: string): void;
+  /** AF1 (AREAS_AND_OKRS §3.6): a new area, or the existing tag of that name (trimmed, case-insensitive)
+   * promoted — server tag names are unique. Returns the tag's id. */
+  createArea(name: string): string;
+  /** AF1: promote (keys for the area and for every project carrying it) or demote (the projects' entries
+   * stay, to be reused if the tag is promoted again). */
+  setTagIsArea(id: string, isArea: boolean): void;
+  /** AF1: the area tags in their new displayed order; one drag changes one tag. */
+  reorderAreas(ids: string[]): void;
+  /** AF1: one area group's projects in their new order; one drag changes one project's
+   * `areaOrder[areaId]`, never another group's. */
+  reorderAreaProjects(areaId: string, ids: string[]): void;
   deleteTag(id: string): void;
   updateTask(id: string, patch: TaskPatch): void;
   updateProject(id: string, patch: ProjectPatch): void;
   /** PREFERENCES.md §5.1: one local action, one outbox unit, one `user_settings` update carrying only the
    * changed fields. Readers use `usePreferences()`, not this directly. */
   setPreferences(patch: Partial<UserSettings>): void;
+}
+
+/** AF6: `areaId` names a live area tag (a deleted or demoted one captures nothing). */
+function isAreaTag(data: ThingsData, areaId: string | null | undefined): areaId is string {
+  return Boolean(areaId) && data.tags.some(tag => tag.id === areaId && tag.isArea);
 }
 
 function castArray(ids: string | string[]): string[] {
@@ -156,7 +175,7 @@ export function createActions(
       });
     },
 
-    createTask() {
+    createTask(areaId) {
       const data = getData();
       const view = getView();
 
@@ -166,20 +185,28 @@ export function createActions(
         when = view;
       }
 
-      const projectId = typeof view === 'object' ? view.project : null;
+      const projectId = typeof view === 'object' && 'project' in view ? view.project : null;
       const id = generateId('task');
       const order = keyAfterLast(data.tasks);
 
-      dispatch({ type: 'CREATE_TASK', id, order, isInbox, when, projectId });
+      // AE4: no extra tag when the project already carries the area (the to-do inherits it).
+      const project = projectId ? data.projects.find(p => p.id === projectId) : undefined;
+      const inherits =
+        project !== undefined && !project.isDeleted && project.tagIds.includes(areaId ?? '');
+      const tagIds = isAreaTag(data, areaId) && !inherits ? [areaId] : undefined;
+
+      dispatch({ type: 'CREATE_TASK', id, order, isInbox, when, projectId, tagIds });
       return id;
     },
 
-    createProject() {
+    createProject(areaId) {
       const data = getData();
       const id = generateId('project');
       const order = keyAfterLast(data.projects);
 
-      dispatch({ type: 'CREATE_PROJECT', id, order });
+      const tagIds = isAreaTag(data, areaId) ? [areaId] : undefined;
+
+      dispatch({ type: 'CREATE_PROJECT', id, order, tagIds });
       setView({ project: id });
       return id;
     },
@@ -201,6 +228,28 @@ export function createActions(
 
     setTagName(id, name) {
       dispatch({ type: 'SET_TAG_NAME', id, name });
+    },
+
+    createArea(name) {
+      const trimmed = name.trim();
+      const existing = getData().tags.find(
+        tag => tag.name.trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      const id = existing?.id ?? generateId('tag');
+      dispatch({ type: 'CREATE_AREA', id, name });
+      return id;
+    },
+
+    setTagIsArea(id, isArea) {
+      dispatch({ type: 'SET_TAG_IS_AREA', id, isArea });
+    },
+
+    reorderAreas(ids) {
+      dispatch({ type: 'REORDER_AREAS', ids });
+    },
+
+    reorderAreaProjects(areaId, ids) {
+      dispatch({ type: 'REORDER_AREA_PROJECTS', areaId, ids });
     },
 
     deleteTag(id) {

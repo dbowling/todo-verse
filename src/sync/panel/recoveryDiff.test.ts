@@ -73,6 +73,48 @@ describe('diffRecoverySlot', () => {
     ]);
   });
 
+  it('compares a project areaOrder map by value and a tag by its area fields (AF1)', () => {
+    const project = (areaOrder: Record<string, string>) => ({
+      kind: 'project' as const,
+      id: 'prj000000000001',
+      name: 'P',
+      notes: '',
+      order: 'a0',
+      status: 'new' as const,
+      when: 'anytime' as const,
+      isDeleted: false,
+      deadline: null,
+      upcomingAt: null,
+      processedAt: null,
+      deletedAt: null,
+      importance: null,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      tagIds: [],
+      areaOrder
+    });
+    const slot = slotWith({
+      ...EMPTY,
+      projects: [project({ g: 'a0' })],
+      tags: [{ id: 'tag000000000001', name: 'Work', isArea: true, areaOrder: 'a0' }]
+    });
+    const same = diffRecoverySlot(slot, {
+      ...EMPTY,
+      projects: [project({ g: 'a0' })],
+      tags: [{ id: 'tag000000000001', name: 'Work', isArea: true, areaOrder: 'a0' }]
+    });
+    expect(same).toEqual([]);
+
+    const changed = diffRecoverySlot(slot, {
+      ...EMPTY,
+      projects: [project({ g: 'a1' })],
+      tags: [{ id: 'tag000000000001', name: 'Work', isArea: false, areaOrder: null }]
+    });
+    expect(changed.map(entry => entry.status === 'differs' && entry.differingFields)).toEqual([
+      ['areaOrder'],
+      ['isArea', 'areaOrder']
+    ]);
+  });
+
   it('says nothing about a record that matches exactly', () => {
     const t = task();
     const slot = slotWith({ ...EMPTY, tasks: [t] });

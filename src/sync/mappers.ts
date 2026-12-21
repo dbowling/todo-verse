@@ -72,8 +72,36 @@ export function recordKey(collection: Collection, id: string): string {
   return `${collection}/${id}`;
 }
 
+/** `Tag.areaOrder` (AF1, AREAS_AND_OKRS §3.6): `null` <-> `""` (PocketBase stores an unset text as `""`). */
+export function toAreaOrderField(areaOrder: string | null): string {
+  return areaOrder ?? '';
+}
+
+export function fromAreaOrderField(value: string | undefined | null): string | null {
+  return value ? value : null;
+}
+
+/** `Project.areaOrder` (AF1): a json map of area tag id -> key. null/absent (a record written before the
+ * migration, or without it) reads as `{}`, and only string values are kept so a malformed value from a
+ * newer server cannot break a comparison. */
+export function fromProjectAreaOrderField(value: unknown): Record<string, string> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string'
+    )
+  );
+}
+
 export function toTag(record: TagsResponse): Tag {
-  return { id: record.id, name: record.name };
+  return {
+    id: record.id,
+    name: record.name,
+    isArea: record.isArea ?? false,
+    areaOrder: fromAreaOrderField(record.areaOrder)
+  };
 }
 
 function sharedItemFields(record: TasksResponse | ProjectsResponse) {
@@ -96,7 +124,11 @@ function sharedItemFields(record: TasksResponse | ProjectsResponse) {
 }
 
 export function toProject(record: ProjectsResponse): Project {
-  return { kind: 'project', ...sharedItemFields(record) };
+  return {
+    kind: 'project',
+    ...sharedItemFields(record),
+    areaOrder: fromProjectAreaOrderField(record.areaOrder)
+  };
 }
 
 export function toTask(record: TasksResponse): Task {
@@ -212,12 +244,20 @@ export function toRecordFields(
       continue;
     }
 
+    if (key === 'areaOrder' && collection === 'tags') {
+      // `null` (not an area) is sent as `""`; a project's `areaOrder` is a json map and goes as is.
+      out.areaOrder = toAreaOrderField(value as string | null);
+      continue;
+    }
+
     if (INSTANT_FIELD_KEYS.has(key)) {
       out[key] = toInstantField(value as Date | null);
       continue;
     }
 
     if (
+      key === 'isArea' ||
+      (key === 'areaOrder' && collection === 'projects') ||
       key === 'name' ||
       key === 'notes' ||
       key === 'order' ||

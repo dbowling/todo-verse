@@ -16,7 +16,7 @@ export interface TagMergeDeps {
   pb: PocketBase;
   outbox: PendingView;
   /** `Outbox.rewriteTag`, awaited by the caller before it resends (§12 step 3). */
-  rewriteOutboxTag(localId: string, existingId: string): Promise<boolean>;
+  rewriteOutboxTag(localId: string, existingId: string, winnerIsArea: boolean): Promise<boolean>;
   sync: TagMergeSyncTarget;
 }
 
@@ -50,6 +50,8 @@ export async function resolveTagConflict(
   if (!match) return null;
 
   deps.sync.mergeTag(localId, match.id);
-  await deps.rewriteOutboxTag(localId, match.id);
+  // AF7: the survivor is an area if either tag was. The dropped create's `isArea`/`areaOrder` never reached
+  // the server, so when the survivor isn't one the rewrite turns them into an update of it.
+  await deps.rewriteOutboxTag(localId, match.id, match.isArea === true);
   return { existingId: match.id };
 }

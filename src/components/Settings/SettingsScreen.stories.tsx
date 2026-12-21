@@ -13,7 +13,7 @@ import { WaysOfWorking, type WaysOfWorkingFlag } from './WaysOfWorking';
 // The Settings screen (F7 shell; PREFERENCES.md §3.1/§3.2, roadmap P1): General, Ways of working
 // (with the Matrix card's "Urgent means" picker) and Account. Values are held in local state here, where the
 // app's `SettingsContent` reads and writes the store (P3). `SettingsSample` assembles the sections the way
-// `SettingsContent` does, minus the live flag source. Areas (AF5) will be inserted second.
+// `SettingsContent` does, minus the live flag source. Areas (AF5) sits second when `area.focus` is on; its stories are in `AreasSettings.stories.tsx`.
 // Rendered in the app's `ModalDialog` (centered on desktop, a full-height `Sheet` on compact); the
 // Mobile stories set the iPhone viewport.
 
@@ -143,7 +143,7 @@ export const Default: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const nav = canvas.getByRole('navigation', { name: 'Settings sections' });
-    // Section order (PR6): General, Ways of working, Account (Areas comes second once AF5 lands).
+    // Section order (PR6): General, Ways of working, Account (Areas, second, is behind `area.focus` and has its own stories).
     expect(
       within(nav)
         .getAllByRole('button')

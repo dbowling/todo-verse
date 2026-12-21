@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { m } from 'motion/react';
 import { durations, easings } from '../../motion';
 import type { ViewRegistryEntry } from '../../flags/guards';
+import { useFlag } from '../../flags/useFlag';
 import { useThings } from '../../state';
 import { GuardedView } from './GuardedView';
 import { InboxView } from './InboxView';
@@ -14,6 +15,7 @@ import { MatrixView } from './MatrixView';
 import { LogbookView } from './LogbookView';
 import { TrashView } from './TrashView';
 import { ProjectView } from './ProjectView';
+import { AreaView } from './AreaView';
 
 // F5 (FEATURE_FLAGS.md §4): "ViewOutlet's view registry accepts an optional flag and falls back to the
 // list form when it's off." K1 rework: the Kanban board is no longer a per-list switcher (K0's original
@@ -56,11 +58,21 @@ const MATRIX_REGISTRY_ENTRY: ViewRegistryEntry<ComponentType> = {
 // (`.l-container__content`) relies on `flex: 1 1` to fill it, so this plain wrapper div must pass that
 // through rather than becoming an unsized flex item.
 export function ViewOutlet() {
-  const { view } = useThings();
+  const { view, data } = useThings();
+  const areaViewShown = useFlag('area.focus');
 
   let content: ReactNode;
   if (typeof view === 'object') {
-    content = <ProjectView projectId={view.project} />;
+    // AF4: the area view, only while `area.focus` is on and the tag is an area; otherwise (flag off, or the
+    // tag was deleted or demoted) it falls back to Today.
+    content =
+      'project' in view ? (
+        <ProjectView projectId={view.project} />
+      ) : areaViewShown && data.tags.some(tag => tag.id === view.area && tag.isArea) ? (
+        <AreaView areaId={view.area} />
+      ) : (
+        <GuardedView {...SIMPLE_VIEW_REGISTRY.today} />
+      );
   } else {
     switch (view) {
       case 'inbox':
@@ -87,7 +99,8 @@ export function ViewOutlet() {
     }
   }
 
-  const key = typeof view === 'object' ? view.project : view;
+  const key =
+    typeof view === 'object' ? ('project' in view ? view.project : `area:${view.area}`) : view;
 
   return (
     <m.div

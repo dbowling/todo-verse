@@ -52,7 +52,7 @@ describe('CacheStore', () => {
     const store = new MemoryStore();
     const data: ThingsData = {
       ...EMPTY_DATA,
-      tags: [{ id: 'tag000000000001', name: 'Work' }]
+      tags: [{ id: 'tag000000000001', name: 'Work', isArea: false, areaOrder: null }]
     };
     await new CacheStore(store, USER).save(data, NOW);
     expect(await new CacheStore(store, USER).load()).toEqual(data);
@@ -70,7 +70,11 @@ describe('CacheStore', () => {
     await store.set('toverse.sync.v1.usr000000000001.cache', {
       schemaVersion: 1,
       savedAt: NOW.toISOString(),
-      data: { tasks: [], projects: [], tags: [{ id: 'tag000000000001', name: 'Work' }] }
+      data: {
+        tasks: [],
+        projects: [],
+        tags: [{ id: 'tag000000000001', name: 'Work', isArea: false, areaOrder: null }]
+      }
     });
     const loaded = await new CacheStore(store, USER).load();
     expect(loaded?.tags).toHaveLength(1);

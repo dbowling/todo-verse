@@ -11,7 +11,9 @@ import type { Tag } from '../../models/types';
 import { useThings } from '../../state/hooks';
 import { useOutsideClick } from '../../hooks/useOutsideClick';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { AreaGlyph } from '../AreaGlyph';
 import { Icon } from '../Icon';
+import { TagContextMenu } from '../TagContextMenu';
 
 // Ports `../app/components/tags-field.js` + `../app/templates/components/tags-field.hbs`.
 //
@@ -322,22 +324,26 @@ export function TagsField({ itemTags, addTag, removeTag, createTag }: TagsFieldP
     <div className="c-tags-field">
       <div ref={setRootRef} className="c-dropdown">
         {itemTags.map(tag => (
-          <div
-            key={tag.id}
-            className={clsx('c-tags-field__tag', { 'is-selected': tag === selectedTag })}
-            onClick={() => handleTagClick(tag)}
-            data-test-tags-field-tag={tag.id}
-          >
-            <div className="c-tags-field__tag-text">{tag.name}</div>
-
+          <TagContextMenu key={tag.id} tag={tag}>
             <div
-              className="c-tags-field__remove"
-              onClick={event => handleRemoveTagClick(event, tag)}
-              data-test-tags-field-remove
+              className={clsx('c-tags-field__tag', { 'is-selected': tag === selectedTag })}
+              onClick={() => handleTagClick(tag)}
+              data-test-tags-field-tag={tag.id}
             >
-              <Icon name="no" />
+              <div className="c-tags-field__tag-text">
+                <AreaGlyph tag={tag} />
+                {tag.name}
+              </div>
+
+              <div
+                className="c-tags-field__remove"
+                onClick={event => handleRemoveTagClick(event, tag)}
+                data-test-tags-field-remove
+              >
+                <Icon name="no" />
+              </div>
             </div>
-          </div>
+          </TagContextMenu>
         ))}
 
         <input

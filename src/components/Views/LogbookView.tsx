@@ -1,4 +1,5 @@
 import { logbookGroup, logbookItems } from '../../models/selectors';
+import { useFocus } from '../../focus';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
@@ -8,7 +9,8 @@ import { groupPreserveOrder } from './viewHelpers';
 // Ports `../app/templates/logbook.hbs` + `../app/controllers/logbook.js`.
 export function LogbookView() {
   const { data } = useThings();
-  const items = logbookItems(data);
+  const { focus } = useFocus();
+  const items = logbookItems(data, focus);
   const filtered = useFilterByTags(items);
 
   const sorted = [...filtered].sort(

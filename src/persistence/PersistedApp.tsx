@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { ThingsApp } from '../components/ThingsApp';
 import { sampleData } from '../fixtures/sampleData';
+import { LOCAL_DEVICE_USER, createLocalStorageDeviceState } from '../focus';
 import { ThingsProvider, type ThingsSync } from '../state';
 import { DevMenu } from './DevMenu';
 import { loadInitialData } from './load';
@@ -30,6 +31,12 @@ export function PersistedApp() {
   // Only read once, at mount — `ThingsProvider`'s `initialData` is only consulted on first render.
   const initialData = useMemo(() => loadInitialData(store, sampleData), [store]);
 
+  // AF3: Focus is kept per device in localStorage in local mode (one user per browser profile).
+  const deviceState = useMemo(
+    () => ({ state: createLocalStorageDeviceState(), userId: LOCAL_DEVICE_USER }),
+    []
+  );
+
   useEffect(() => saver.attachFlushListeners(), [saver]);
   // Flush whatever's pending on unmount too (StrictMode double-mounts in dev, but `flush` is a no-op
   // when nothing is pending).
@@ -42,7 +49,7 @@ export function PersistedApp() {
       syncRef={syncRef}
       onLocalChange={({ next }) => saver.save(next)}
     >
-      <ThingsApp />
+      <ThingsApp deviceState={deviceState} />
       {import.meta.env.DEV && <DevMenu mode="local" onReplaceAll={data => saver.saveNow(data)} />}
     </ThingsProvider>
   );

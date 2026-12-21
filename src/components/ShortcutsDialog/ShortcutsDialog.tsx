@@ -2,6 +2,8 @@ import { m } from 'motion/react';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useFlag } from '../../flags/useFlag';
 import { fade } from '../../motion';
+import { areaTags } from '../../models/focus';
+import { useThings } from '../../state';
 
 // Ported from `../app/components/shortcuts-dialog.js` + `../app/templates/components/shortcuts-dialog.hbs`.
 // Rendered inline by the caller (not via a portal), matching how `app-container.hbs` invokes it.
@@ -22,6 +24,10 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
   const kanbanOn = useFlag('view.kanban');
   // E2 (VIEWS_SPEC.md §2.6, EM10): likewise for ⌘⌥M, the List / Matrix toggle.
   const eisenhowerOn = useFlag('view.eisenhower');
+  // AF3 (AO28): ⌥0–⌥9 switch Focus; listed only while `area.focus` is on and there is an area to switch to.
+  const focusOn = useFlag('area.focus');
+  const { data } = useThings();
+  const showFocusShortcuts = focusOn && areaTags(data).length > 0;
 
   return (
     <m.div
@@ -87,6 +93,26 @@ export function ShortcutsDialog({ close }: ShortcutsDialogProps) {
                         <kbd className="c-shortcuts__key">M</kbd>
                       </div>
                     </div>
+                  )}
+
+                  {showFocusShortcuts && (
+                    <>
+                      <div className="c-shortcuts__item">
+                        <div className="c-shortcuts__info">Focus on All</div>
+                        <div className="c-shortcuts__keys">
+                          <kbd className="c-shortcuts__key">⌥</kbd>
+                          <kbd className="c-shortcuts__key">0</kbd>
+                        </div>
+                      </div>
+
+                      <div className="c-shortcuts__item">
+                        <div className="c-shortcuts__info">Focus on an area (1st to 9th)</div>
+                        <div className="c-shortcuts__keys">
+                          <kbd className="c-shortcuts__key">⌥</kbd>
+                          <kbd className="c-shortcuts__key">1–9</kbd>
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>

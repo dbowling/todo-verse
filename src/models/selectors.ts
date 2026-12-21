@@ -15,6 +15,7 @@ import {
   isYesterday,
   format
 } from 'date-fns';
+import { isInFocus, scopeToFocus, type Focus } from './focus';
 import { compareOrder } from './order';
 import type {
   Importance,
@@ -492,23 +493,40 @@ export function isTagShownInSomeday(tag: Tag, data: ThingsData, now: Date = new 
 // ---------------------------------------------------------------------------
 
 /** `../app/controllers/inbox.js` */
-export function inboxItems(data: ThingsData, now: Date = new Date()): Task[] {
-  return data.tasks.filter(task => isTaskShownInInbox(task, now));
+export function inboxItems(data: ThingsData, now: Date = new Date(), focus: Focus = 'all'): Task[] {
+  // AO6: strict, so an untagged Inbox to-do is out of focus (it has no project to inherit from either).
+  return scopeToFocus(
+    data.tasks.filter(task => isTaskShownInInbox(task, now)),
+    focus,
+    data
+  );
 }
 
 /** `../app/controllers/today.js` */
-export function todayItems(data: ThingsData, now: Date = new Date()): Item[] {
-  return allItems(data).filter(item =>
-    item.kind === 'task' ? isTaskShownInToday(item, data, now) : isProjectShownInToday(item, now)
+export function todayItems(data: ThingsData, now: Date = new Date(), focus: Focus = 'all'): Item[] {
+  return scopeToFocus(
+    allItems(data).filter(item =>
+      item.kind === 'task' ? isTaskShownInToday(item, data, now) : isProjectShownInToday(item, now)
+    ),
+    focus,
+    data
   );
 }
 
 /** `../app/controllers/upcoming.js` */
-export function upcomingItems(data: ThingsData, now: Date = new Date()): Item[] {
-  return allItems(data).filter(item =>
-    item.kind === 'task'
-      ? isTaskShownInUpcoming(item, data, now)
-      : isProjectShownInUpcoming(item, now)
+export function upcomingItems(
+  data: ThingsData,
+  now: Date = new Date(),
+  focus: Focus = 'all'
+): Item[] {
+  return scopeToFocus(
+    allItems(data).filter(item =>
+      item.kind === 'task'
+        ? isTaskShownInUpcoming(item, data, now)
+        : isProjectShownInUpcoming(item, now)
+    ),
+    focus,
+    data
   );
 }
 
@@ -521,12 +539,23 @@ export interface AnytimeViewResult {
   hasContent: boolean;
 }
 
-export function anytimeView(data: ThingsData, now: Date = new Date()): AnytimeViewResult {
+export function anytimeView(
+  data: ThingsData,
+  now: Date = new Date(),
+  focus: Focus = 'all'
+): AnytimeViewResult {
   const noProjectTasks = data.tasks.filter(
-    task => isTaskShownInAnytime(task, data, now) && !taskHasProject(task)
+    task =>
+      isTaskShownInAnytime(task, data, now) && !taskHasProject(task) && isInFocus(task, focus, data)
   );
-  const anytimeProjects = data.projects.filter(project =>
-    isProjectShownInAnytimeAsGroup(project, data, now)
+  // AF2: a project heading shows while any of its to-dos is in focus, even if the project itself is not
+  // (it then carries the area on the to-do).
+  const anytimeProjects = data.projects.filter(
+    project =>
+      isActive(project, now) &&
+      getProjectTasks(data, project.id).some(
+        task => isTaskShownInAnytime(task, data, now) && isInFocus(task, focus, data)
+      )
   );
 
   return {
@@ -549,14 +578,25 @@ export interface SomedayViewResult {
   hasContent: boolean;
 }
 
-export function somedayView(data: ThingsData, now: Date = new Date()): SomedayViewResult {
+export function somedayView(
+  data: ThingsData,
+  now: Date = new Date(),
+  focus: Focus = 'all'
+): SomedayViewResult {
   const noProjectTasks = data.tasks.filter(
-    task => isTaskShownInSomeday(task, data, now) && !taskHasProject(task)
+    task =>
+      isTaskShownInSomeday(task, data, now) && !taskHasProject(task) && isInFocus(task, focus, data)
   );
-  const activeProjects = data.projects.filter(project =>
-    isProjectShownInSomedayAsGroup(project, data, now)
+  const activeProjects = data.projects.filter(
+    project =>
+      isActive(project, now) &&
+      getProjectTasks(data, project.id).some(
+        task => isTaskShownInSomeday(task, data, now) && isInFocus(task, focus, data)
+      )
   );
-  const laterProjects = data.projects.filter(project => isProjectShownInSomeday(project));
+  const laterProjects = data.projects.filter(
+    project => isProjectShownInSomeday(project) && isInFocus(project, focus, data)
+  );
 
   return {
     noProjectTasks,
@@ -570,9 +610,13 @@ export function somedayView(data: ThingsData, now: Date = new Date()): SomedayVi
 }
 
 /** `../app/controllers/logbook.js` */
-export function logbookItems(data: ThingsData): Item[] {
-  return allItems(data).filter(item =>
-    item.kind === 'task' ? isTaskShownInLogbook(item, data) : isProjectShownInLogbook(item)
+export function logbookItems(data: ThingsData, focus: Focus = 'all'): Item[] {
+  return scopeToFocus(
+    allItems(data).filter(item =>
+      item.kind === 'task' ? isTaskShownInLogbook(item, data) : isProjectShownInLogbook(item)
+    ),
+    focus,
+    data
   );
 }
 

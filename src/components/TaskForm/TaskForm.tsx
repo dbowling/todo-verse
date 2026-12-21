@@ -244,7 +244,7 @@ export function TaskForm({ placeholder = 'New To-Do', stopEditing }: TaskFormPro
 
   function createTag(name: string): Tag {
     const id = actions.createTag(name);
-    return { id, name };
+    return data.tags.find(tag => tag.id === id) ?? { id, name, isArea: false, areaOrder: null };
   }
 
   function handleWhenReset(event: ReactMouseEvent) {

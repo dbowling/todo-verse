@@ -271,6 +271,124 @@ describe('Outbox.rewriteTag (§12)', () => {
   });
 });
 
+describe('Outbox.rewriteTag: areas (AF7)', () => {
+  it('moves a pending project areaOrder key to the survivor, keeping an existing survivor key', async () => {
+    const { outbox } = await Outbox.open(new MemoryStore(), USER);
+    await outbox.enqueue(
+      'REORDER_AREA_PROJECTS',
+      [
+        change({
+          collection: 'projects',
+          op: 'update',
+          id: 'p1',
+          fields: { areaOrder: { localTag: 'a3', other: 'a1' } }
+        }),
+        change({
+          collection: 'projects',
+          op: 'update',
+          id: 'p2',
+          fields: { areaOrder: { localTag: 'a4', existingTag: 'a9' } }
+        }),
+        change({ collection: 'projects', op: 'update', id: 'p3', fields: { areaOrder: {} } })
+      ],
+      NOW
+    );
+
+    expect(await outbox.rewriteTag('localTag', 'existingTag', true)).toBe(true);
+    const [p1, p2, p3] = outbox.units()[0].changes;
+    expect(p1.fields.areaOrder).toEqual({ other: 'a1', existingTag: 'a3' });
+    expect(p2.fields.areaOrder).toEqual({ existingTag: 'a9' });
+    expect(p3.fields.areaOrder).toEqual({});
+  });
+
+  it('turns a dropped area create into one update of the survivor when it is not an area', async () => {
+    const { outbox } = await Outbox.open(new MemoryStore(), USER);
+    await outbox.enqueue(
+      'CREATE_AREA',
+      [
+        change({
+          collection: 'tags',
+          op: 'create',
+          id: 'localTag',
+          fields: { name: 'Work', isArea: true, areaOrder: 'a2' }
+        })
+      ],
+      NOW
+    );
+    await outbox.enqueue(
+      'SET_TAG_NAME',
+      [change({ collection: 'tags', op: 'update', id: 'localTag', fields: { name: 'Work!' } })],
+      NOW
+    );
+
+    expect(await outbox.rewriteTag('localTag', 'existingTag', false)).toBe(true);
+    const units = outbox.units();
+    expect(units).toHaveLength(1);
+    expect(units[0].changes).toEqual([
+      {
+        collection: 'tags',
+        op: 'update',
+        id: 'existingTag',
+        fields: { isArea: true, areaOrder: 'a2' }
+      }
+    ]);
+  });
+
+  it('sends nothing extra when the survivor is already an area, or the dropped tag was not one', async () => {
+    for (const [fields, winnerIsArea] of [
+      [{ name: 'Work', isArea: true, areaOrder: 'a2' }, true],
+      [{ name: 'Work', isArea: false, areaOrder: '' }, false]
+    ] as const) {
+      const { outbox } = await Outbox.open(new MemoryStore(), USER);
+      await outbox.enqueue(
+        'CREATE_TAG',
+        [change({ collection: 'tags', op: 'create', id: 'localTag', fields: { ...fields } })],
+        NOW
+      );
+      await outbox.rewriteTag('localTag', 'existingTag', winnerIsArea);
+      expect(outbox.size).toBe(0);
+    }
+  });
+
+  it('a promotion queued after the create still carries the area flag over (later wins per field)', async () => {
+    const { outbox } = await Outbox.open(new MemoryStore(), USER);
+    await outbox.enqueue(
+      'CREATE_TAG',
+      [
+        change({
+          collection: 'tags',
+          op: 'create',
+          id: 'localTag',
+          fields: { name: 'Work', isArea: false, areaOrder: '' }
+        })
+      ],
+      NOW
+    );
+    await outbox.enqueue(
+      'SET_TAG_IS_AREA',
+      [
+        change({
+          collection: 'tags',
+          op: 'update',
+          id: 'localTag',
+          fields: { isArea: true, areaOrder: 'a7' }
+        })
+      ],
+      NOW
+    );
+    await outbox.rewriteTag('localTag', 'existingTag', false);
+    const changes = outbox.units().flatMap(u => u.changes);
+    expect(changes).toEqual([
+      {
+        collection: 'tags',
+        op: 'update',
+        id: 'existingTag',
+        fields: { isArea: true, areaOrder: 'a7' }
+      }
+    ]);
+  });
+});
+
 describe('Outbox.pending / pendingKeys', () => {
   it('merges fields across units, later wins, and reports create/tombstone', async () => {
     const { outbox } = await Outbox.open(new MemoryStore(), USER);

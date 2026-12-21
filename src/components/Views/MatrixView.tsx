@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useFocus } from '../../focus';
 import { useThings } from '../../state';
 import { useFilterByTags } from '../../utils/filterByTags';
 import { AppMain } from '../AppMain';
@@ -20,10 +21,11 @@ import {
 // still shows its cells, not the generic list placeholder.
 export function MatrixView() {
   const { data, now } = useThings();
+  const { focus } = useFocus();
   const [schedule, setSchedule] = useState<MatrixSchedule>('all');
   const [filter, setFilter] = useState<MatrixFilter>(DEFAULT_MATRIX_FILTER);
 
-  const scoped = filterMatrixItems(matrixScheduleItems(schedule, data, now), filter);
+  const scoped = filterMatrixItems(matrixScheduleItems(schedule, data, now, focus), filter);
   const items = useFilterByTags(scoped);
 
   return (
@@ -35,7 +37,7 @@ export function MatrixView() {
             onScheduleChange={setSchedule}
             filter={filter}
             onFilterChange={setFilter}
-            projects={pickableProjects(data, now)}
+            projects={pickableProjects(data, now, focus)}
           />
           <EisenhowerMatrix items={items} data={data} now={now} />
         </>

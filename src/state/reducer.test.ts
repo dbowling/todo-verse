@@ -50,6 +50,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     importance: null,
     createdAt: new Date('2026-01-01T12:00:00Z'),
     tagIds: [],
+    areaOrder: {},
     ...overrides
   };
 }
@@ -310,7 +311,9 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
 
   it('createTag dedupes case-insensitively', () => {
     const dispatched: Action[] = [];
-    let data = dataOf({ tags: [{ id: 'tag-existing', name: 'Work' }] });
+    let data = dataOf({
+      tags: [{ id: 'tag-existing', name: 'Work', isArea: false, areaOrder: null }]
+    });
     const dispatch = (action: Action) => {
       dispatched.push(action);
       data = reducer(data, action);
@@ -330,7 +333,9 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
   });
 
   it('createTag creates a new tag when the name does not match case-insensitively', () => {
-    let data = dataOf({ tags: [{ id: 'tag-existing', name: 'Work' }] });
+    let data = dataOf({
+      tags: [{ id: 'tag-existing', name: 'Work', isArea: false, areaOrder: null }]
+    });
     const dispatch = (action: Action) => {
       data = reducer(data, action);
     };
@@ -352,8 +357,8 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
     const taskWithBoth = makeTask({ id: 't2', tagIds: ['tag-a', 'tag-b'] });
     const data = dataOf({
       tags: [
-        { id: 'tag-a', name: 'work' },
-        { id: 'tag-b', name: 'Work' }
+        { id: 'tag-a', name: 'work', isArea: false, areaOrder: null },
+        { id: 'tag-b', name: 'Work', isArea: false, areaOrder: null }
       ],
       tasks: [task, taskWithBoth]
     });
@@ -364,6 +369,66 @@ describe('reducer business rules (DATA_MODEL.md §3)', () => {
     expect(next.tasks.find(t => t.id === 't1')!.tagIds).toEqual(['tag-b']);
     // Already had tag-b — merging tag-a in must not create a duplicate.
     expect(next.tasks.find(t => t.id === 't2')!.tagIds).toEqual(['tag-b']);
+  });
+});
+
+// AF7 (AREAS_AND_OKRS §3.6 "Tag merge"): the merge moves each project's per-area key to the survivor, and the
+// survivor is an area if either tag was.
+describe('MERGE_TAG: areas (AF7)', () => {
+  const area = (id: string, areaOrder: string | null) => ({
+    id,
+    name: 'Work',
+    isArea: areaOrder !== null,
+    areaOrder
+  });
+
+  it('moves areaOrder keys from the loser to the survivor, keeping the survivor key when both exist', () => {
+    const data = dataOf({
+      tags: [area('tag-a', 'a0'), area('tag-b', 'a1')],
+      projects: [
+        makeProject({ id: 'p1', areaOrder: { 'tag-a': 'a3', other: 'a1' } }),
+        makeProject({ id: 'p2', areaOrder: { 'tag-a': 'a4', 'tag-b': 'a9' } }),
+        makeProject({ id: 'p3', areaOrder: {} })
+      ]
+    });
+    const next = reducer(data, { type: 'MERGE_TAG', fromId: 'tag-a', toId: 'tag-b' });
+    expect(next.projects.map(p => p.areaOrder)).toEqual([
+      { other: 'a1', 'tag-b': 'a3' },
+      { 'tag-b': 'a9' },
+      {}
+    ]);
+  });
+
+  it('a survivor that was not an area becomes one and takes the loser areaOrder', () => {
+    const data = dataOf({ tags: [area('tag-a', 'a2'), area('tag-b', null)] });
+    const next = reducer(data, { type: 'MERGE_TAG', fromId: 'tag-a', toId: 'tag-b' });
+    expect(next.tags).toEqual([{ id: 'tag-b', name: 'Work', isArea: true, areaOrder: 'a2' }]);
+  });
+
+  it('an area survivor keeps its own areaOrder, and a plain loser changes nothing about it', () => {
+    const both = reducer(dataOf({ tags: [area('tag-a', 'a2'), area('tag-b', 'a5')] }), {
+      type: 'MERGE_TAG',
+      fromId: 'tag-a',
+      toId: 'tag-b'
+    });
+    expect(both.tags).toEqual([{ id: 'tag-b', name: 'Work', isArea: true, areaOrder: 'a5' }]);
+
+    const plainLoser = reducer(dataOf({ tags: [area('tag-a', null), area('tag-b', 'a5')] }), {
+      type: 'MERGE_TAG',
+      fromId: 'tag-a',
+      toId: 'tag-b'
+    });
+    expect(plainLoser.tags[0]).toMatchObject({ isArea: true, areaOrder: 'a5' });
+  });
+
+  it('a survivor not in the store yet is left to the server record: keys still move, nothing is invented', () => {
+    const data = dataOf({
+      tags: [area('tag-a', 'a2')],
+      projects: [makeProject({ id: 'p1', areaOrder: { 'tag-a': 'a3' } })]
+    });
+    const next = reducer(data, { type: 'MERGE_TAG', fromId: 'tag-a', toId: 'tag-b' });
+    expect(next.tags).toEqual([]);
+    expect(next.projects[0].areaOrder).toEqual({ 'tag-b': 'a3' });
   });
 });
 

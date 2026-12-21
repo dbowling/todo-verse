@@ -3,6 +3,8 @@ import clsx from 'clsx';
 import type { Tag } from '../../models/types';
 import { useTagsFilter } from '../../state';
 import { useDropTarget } from '../../dnd';
+import { AreaGlyph } from '../AreaGlyph';
+import { TagContextMenu } from '../TagContextMenu';
 
 // Ports `../app/components/tags-filter-item.js` + `../app/templates/components/tags-filter-item.hbs`.
 //
@@ -58,16 +60,19 @@ export function TagsFilterItem({ item, selectItem, toggleItem, ...rest }: TagsFi
   };
 
   return (
-    <div
-      ref={setNodeRef}
-      className={clsx('c-tags-filter__item', { 'is-selected': isSelected }, dropClassName)}
-      onPointerDown={handlePointerDown}
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
-      {...rest}
-    >
-      {item.name}
-    </div>
+    <TagContextMenu tag={item}>
+      <div
+        ref={setNodeRef}
+        className={clsx('c-tags-filter__item', { 'is-selected': isSelected }, dropClassName)}
+        onPointerDown={handlePointerDown}
+        onMouseDown={handleMouseDown}
+        onClick={handleClick}
+        {...rest}
+      >
+        <AreaGlyph tag={item} />
+        {item.name}
+      </div>
+    </TagContextMenu>
   );
 }
 

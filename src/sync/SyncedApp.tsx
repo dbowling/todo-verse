@@ -166,6 +166,9 @@ function SyncedInner({ pb, store, userId, initialData, onUserSignedIn }: SyncedI
   const syncRef = useRef<ThingsSync>(null);
   const dataRef = useRef<ThingsData>(initialData);
   const flagsControl = useFlagsControl();
+  // AF3: Focus (and later the area-group collapse state) lives per device in the same `KeyValueStore`,
+  // under this user's namespace (`toverse.focus.v1.<userId>`) — never in the outbox or synced.
+  const deviceState = useMemo(() => ({ state: store, userId }), [store, userId]);
 
   // A stable proxy: `SyncEngine` is constructed once (below) and needs a `ThingsSync` handle before
   // `ThingsProvider` — and therefore `syncRef.current` — exists. Every method just dereferences the ref at
@@ -280,7 +283,7 @@ function SyncedInner({ pb, store, userId, initialData, onUserSignedIn }: SyncedI
         }}
       >
         <RollbackBanner />
-        <ThingsApp />
+        <ThingsApp deviceState={deviceState} />
         {import.meta.env.DEV && <DevMenu mode="pocketbase" />}
         {showLoginOverlay && <LoginScreen overlay onSubmit={handleOverlaySignIn} />}
       </ThingsProvider>
